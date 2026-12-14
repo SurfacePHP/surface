@@ -168,6 +168,20 @@ jobs:
           xcrun simctl io "$device" screenshot artifacts/ios.png
           cp "$result" artifacts/ios-result.json
           python3 -c 'import json; x=json.load(open("artifacts/ios-result.json")); assert x == {"ok": True, "platform": "ios", "classCount": 1, "animation": True}, x'
+      - name: Package interactive counter for iOS Simulator
+        if: inputs.ios_only
+        run: |
+          set -euo pipefail
+          project="$RUNNER_TEMP/counter"
+          output="$RUNNER_TEMP/ios-counter"
+          mkdir -p "$project"
+          cp templates/app.php "$project/"
+          SURFACE_APPLE_APP_ID=dev.surfacephp.counter APPLE_APP_OUTPUT="$output" \
+            bash platform/apple/build-app.sh "$APPLE_TARGET" "$project"
+          bundle="$(find "$output" -name SurfacePHP.app -type d -print -quit)"
+          codesign --verify --strict "$bundle"
+          ditto -c -k --norsrc --keepParent "$bundle" artifacts/SurfacePHP.app.zip
+          unzip -tq artifacts/SurfacePHP.app.zip
       - uses: actions/upload-artifact@v4
         if: always()
         with:
