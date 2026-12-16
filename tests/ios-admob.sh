@@ -2,6 +2,7 @@
 set -euo pipefail
 device="$1"
 app="${SURFACE_APPLE_APP_ID:?}"
+open -a "$DEVELOPER_DIR/Applications/Simulator.app" --args -CurrentDeviceUDID "$device"
 tools="$RUNNER_TEMP/ads-tools"
 mkdir -p "$tools"
 curl -fsSL --retry 3 https://github.com/cameroncooke/AXe/releases/download/v2.3.0/AXe-macOS-v2.3.0-universal.tar.gz -o "$tools/axe.tgz"
@@ -30,7 +31,7 @@ for format in banner interstitial rewarded; do
             if jq -e 'any(..|objects; .AXLabel=="Test mode") and
                 any(..|objects; .AXLabel=="Close Advertisement") and
                 any(..|objects; .type=="Application" and .frame.width==402 and .frame.height==874)' "$tree" >/dev/null; then
-                "$tools/axe" tap --udid "$device" -x 378 -y 86
+                "$tools/axe" tap --udid "$device" -x 378 -y 86 || continue
             fi
         fi
     done
