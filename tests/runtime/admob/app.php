@@ -9,16 +9,22 @@ use Surface\AdMob\AdMob;
 use Surface\{App, Column, Signal, Text};
 
 $status = new Signal('Initializing AdMob');
-$save = static function (bool $loaded, ?string $error = null) use ($status): void {
-    $status->set($error ?? 'Test banner loaded');
+$format = getenv('AD_TEST_FORMAT') ?: 'banner';
+$save = static function (bool|array $result, ?string $error = null) use ($status, $format): void {
+    $status->set($error ?? "$format: " . json_encode($result));
     file_put_contents(
-        getenv('SURFACE_DATA_DIR') . '/admob.json',
-        json_encode(compact('loaded', 'error'), JSON_THROW_ON_ERROR),
+        getenv('SURFACE_DATA_DIR') . "/$format.json",
+        json_encode(compact('format', 'result', 'error'), JSON_THROW_ON_ERROR),
     );
 };
 $fail = static fn(Throwable $error) => $save(false, $error->getMessage());
 App::run(fn() => new Column('demo', [new Text('status', $status->get())], padding: 24));
-AdMob::initialize()->then(static function () use ($status, $save, $fail): void {
-    $status->set('Loading test banner');
-    AdMob::banner()->then(static fn(bool $loaded) => $save($loaded), $fail);
+AdMob::initialize()->then(static function () use ($status, $save, $fail, $format): void {
+    $status->set("Loading test $format");
+    $request = match ($format) {
+        'banner' => AdMob::banner(),
+        'interstitial' => AdMob::interstitial(),
+        'rewarded' => AdMob::rewarded(),
+    };
+    $request->then($save, $fail);
 }, $fail);

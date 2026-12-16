@@ -183,22 +183,15 @@ jobs:
           bash platform/apple/build-app.sh "$APPLE_TARGET" tests/runtime/admob
           bundle="$(find "dist/apple/$APPLE_TARGET" -name SurfacePHP.app -type d -print -quit)"
           codesign --verify --strict "$bundle"
+          export DEVELOPER_DIR="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer"
+          xcodebuild -version
           xcrun simctl list devices available -j > artifacts/simulators.json
           device="$(php tests/simulator.php artifacts/simulators.json)"
           xcrun simctl bootstatus "$device" -b
           trap 'xcrun simctl shutdown "$device" || true' EXIT
           xcrun simctl install "$device" "$bundle"
-          xcrun simctl launch --stdout="$PWD/artifacts/stdout.log" --stderr="$PWD/artifacts/stderr.log" "$device" "$SURFACE_APPLE_APP_ID"
-          data="$(xcrun simctl get_app_container "$device" "$SURFACE_APPLE_APP_ID" data)"
-          result="$data/Library/Application Support/SurfacePHP/admob.json"
-          for attempt in {1..100}; do
-            [[ -s "$result" ]] && break
-            sleep 1
-          done
-          xcrun simctl io "$device" screenshot artifacts/admob.png
-          cp "$result" artifacts/admob.json
-          cat artifacts/admob.json
-          php -r 'exit((json_decode(file_get_contents("artifacts/admob.json"))->loaded ?? false) === true ? 0 : 1);'
+          ditto -c -k --keepParent "$bundle" artifacts/AdMob.app.zip
+          bash tests/ios-admob.sh "$device"
       - name: Build iOS application
         if: ${{ !inputs.admob }}
         run: |
