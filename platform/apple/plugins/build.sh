@@ -11,7 +11,7 @@ ids=()
 objects=()
 compile() {
     xcrun --sdk "$sdk" clang -target "$clang_target" -isysroot "$SDKROOT" \
-        -fobjc-arc -fblocks -I "$common" -c "$1" -o "$2"
+        -fobjc-arc -fblocks -I "$common" ${SURFACE_ADMOB_FRAMEWORKS:+-F"$SURFACE_ADMOB_FRAMEWORKS"} -c "$1" -o "$2"
     objects+=("$2")
 }
 compile "$common/SurfaceApplePlugin.m" "$output/common.o"

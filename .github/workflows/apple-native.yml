@@ -3,6 +3,10 @@ name: Apple native SDK smoke
 on:
   workflow_dispatch:
     inputs:
+      admob:
+        description: Test the local AdMob package on the iOS simulator
+        type: boolean
+        default: false
       ios_only:
         description: Run just the iOS simulator build and smoke test
         type: boolean
@@ -46,7 +50,7 @@ env:
 
 jobs:
   macos:
-    if: ${{ !inputs.ios_only }}
+    if: ${{ !inputs.ios_only && !inputs.admob }}
     runs-on: macos-15
     timeout-minutes: 90
     steps:
@@ -127,7 +131,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          submodules: ${{ inputs.ios_only && 'recursive' || 'false' }}
+          submodules: ${{ inputs.ios_only && !inputs.admob && 'recursive' || 'false' }}
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
@@ -147,7 +151,7 @@ jobs:
           xcodebuild -version
           xcrun simctl list devices available
       - name: Validate all iOS plugin sources before building the runtime
-        if: inputs.ios_only
+        if: inputs.ios_only && !inputs.admob
         run: |
           composer --working-dir=apps/surface-go install --no-interaction --no-progress
           php platform/apple/plugins/select.php apps/surface-go > "$RUNNER_TEMP/plugins.txt"
@@ -166,12 +170,43 @@ jobs:
           php-paths: |
             .surface/apple/php-8.5.12/*/*/install.*
             .surface/apple/php-8.5.12/*/*/install-path
+      - name: Build and launch the AdMob demo
+        if: inputs.admob
+        env:
+          SURFACE_ADMOB_APP_ID: ca-app-pub-3940256099942544~1458002511
+          SURFACE_APPLE_APP_ID: dev.surfacephp.admob
+          CARGO_BUILD_JOBS: 3
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          composer --working-dir=tests/runtime/admob install --no-interaction --no-progress
+          bash platform/apple/build-app.sh "$APPLE_TARGET" tests/runtime/admob
+          bundle="$(find "dist/apple/$APPLE_TARGET" -name SurfacePHP.app -type d -print -quit)"
+          codesign --verify --strict "$bundle"
+          xcrun simctl list devices available -j > artifacts/simulators.json
+          device="$(php tests/simulator.php artifacts/simulators.json)"
+          xcrun simctl bootstatus "$device" -b
+          trap 'xcrun simctl shutdown "$device" || true' EXIT
+          xcrun simctl install "$device" "$bundle"
+          xcrun simctl launch --stdout="$PWD/artifacts/stdout.log" --stderr="$PWD/artifacts/stderr.log" "$device" "$SURFACE_APPLE_APP_ID"
+          data="$(xcrun simctl get_app_container "$device" "$SURFACE_APPLE_APP_ID" data)"
+          result="$data/Library/Application Support/SurfacePHP/admob.json"
+          for attempt in {1..100}; do
+            [[ -s "$result" ]] && break
+            sleep 1
+          done
+          xcrun simctl io "$device" screenshot artifacts/admob.png
+          cp "$result" artifacts/admob.json
+          cat artifacts/admob.json
+          php -r 'exit((json_decode(file_get_contents("artifacts/admob.json"))->loaded ?? false) === true ? 0 : 1);'
       - name: Build iOS application
+        if: ${{ !inputs.admob }}
         run: |
           mkdir -p artifacts
           SURFACE_APPLE_APP_ID=dev.surfacephp.smoke \
             bash platform/apple/build-app.sh "$APPLE_TARGET" tests/runtime/apple
       - name: Launch iOS simulator application
+        if: ${{ !inputs.admob }}
         run: |
           set -euo pipefail
           xcrun simctl list devices available -j > artifacts/simulators.json
@@ -191,7 +226,7 @@ jobs:
           cp "$result" artifacts/ios-result.json
           php tests/smoke.php ios
       - name: Package interactive counter using the simulator smoke runtime
-        if: inputs.ios_only
+        if: inputs.ios_only && !inputs.admob
         run: |
           set -euo pipefail
           smoke="$(find "dist/apple/$APPLE_TARGET" -name SurfacePHP.app -type d -print -quit)"
@@ -204,7 +239,7 @@ jobs:
           ditto -c -k --norsrc --keepParent "$bundle" artifacts/SurfacePHP.app.zip
           unzip -tq artifacts/SurfacePHP.app.zip
       - name: Build and launch Surface Go on the iOS simulator
-        if: inputs.ios_only
+        if: inputs.ios_only && !inputs.admob
         run: |
           set -euo pipefail
           bash apps/surface-go/build-ios.sh "$APPLE_TARGET"

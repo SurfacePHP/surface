@@ -81,6 +81,17 @@ foreach ($application->getElementsByTagName('provider') as $provider) {
 }
 
 $plugins = array_filter(discover($project));
+if (isset($plugins['admob'])) {
+    $adsId = getenv('SURFACE_ADMOB_APP_ID');
+    ensure(
+        is_string($adsId) && preg_match('/^ca-app-pub-\d{16}~\d{10}$/D', $adsId),
+        'Set SURFACE_ADMOB_APP_ID to the Android AdMob app ID (not an ad unit ID)',
+    );
+    element($application, 'meta-data', ['name' => 'com.google.android.gms.ads.APPLICATION_ID', 'value' => $adsId]);
+    element($application, 'meta-data', ['name' => 'com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT', 'value' => 'true']);
+    file_put_contents("$stage/application-id", $appId);
+    $manifest->removeAttribute('package');
+}
 $runtime = getenv('SURFACE_FULL_RUNTIME') === '1' ? FEATURES : nativeFeatures($project);
 $runtimeFile = "$stage/assets/surface-runtime-features";
 if (is_file($runtimeFile)) {

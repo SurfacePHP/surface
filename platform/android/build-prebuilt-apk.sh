@@ -35,7 +35,9 @@ trap 'rm -rf -- "$stage"' EXIT
 mkdir -p "$stage/assets/surface-app/app" "$stage/lib"
 cp -a -- "$template/assets/." "$stage/assets/"
 sdk_php "$template/prepare-app.php" "$sdk_root/sdk" "$stage" "$project" "$template/AndroidManifest.xml"
-if [[ -d "$stage/plugin-java" ]]; then
+if [[ -d "$stage/plugin-java/admob" ]]; then
+    bash "$template/build-admob.sh" "$stage" "$sdk" "$template"
+elif [[ -d "$stage/plugin-java" ]]; then
     [[ -f "$template/SurfacePlugin.java" ]] || {
         echo "Java plugins require a newer Android SDK template or a source APK build: bash platform/android/build-apk.sh" >&2
         exit 1
@@ -64,10 +66,12 @@ for abi in arm64-v8a x86_64; do
     sdk_php "$sdk_root/plugins.php" stage "$project" "android/$abi" "$stage/lib/$abi" "$sdk_root/plugins"
 done
 
+if [[ ! -d "$stage/plugin-java/admob" ]]; then
 res_args=()
 if [[ -d "$template/res" ]]; then res_args=(-S "$template/res"); fi
 "$tools/aapt" package -f -I "$jar" "${res_args[@]+"${res_args[@]}"}" -M "$stage/AndroidManifest.xml" \
     --ignore-assets "__surface_unused_aapt_ignore_pattern__" -A "$stage/assets" -F "$stage/unaligned.apk"
+fi
 sdk_php "$template/apk-payload.php" append "$stage" "$template"
 
 # Keep the development signing key local and private.

@@ -1,0 +1,11 @@
+{
+    "name": "surfacephp/admob-smoke",
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../../../packages/admob",
+            "options": {"symlink": false, "versions": {"surfacephp/admob": "dev-main"}}
+        }
+    ],
+    "require": {"surfacephp/admob": "dev-main"}
+}

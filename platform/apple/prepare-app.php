@@ -64,6 +64,15 @@ if (str_starts_with($platform, 'iPhone')) {
             $enabled[$package->extra->surfacephp->plugin] = true;
         }
     }
+    if (isset($enabled['admob'])) {
+        $adsId = getenv('SURFACE_ADMOB_APP_ID');
+        ensure(
+            is_string($adsId) && preg_match('/^ca-app-pub-\d{16}~\d{10}$/D', $adsId),
+            'Set SURFACE_ADMOB_APP_ID to the iOS AdMob app ID',
+        );
+        $info['GADApplicationIdentifier'] = $adsId;
+        $info['GADDelayAppMeasurementInit'] = true;
+    }
     if (isset($enabled['force_update']) && getenv('SURFACE_APP_STORE_ID')) {
         $info['SurfaceAppStoreID'] = getenv('SURFACE_APP_STORE_ID');
     }

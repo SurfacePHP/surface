@@ -6,7 +6,8 @@ require is_file(__DIR__ . '/../cli.php') ? __DIR__ . '/../cli.php' : __DIR__ . '
 
 [, $action, $stage, $template] = $argv;
 $files = [];
-foreach ($action === 'append' ? ['lib'] : ['lib', 'assets'] as $directory) {
+$includeAssets = $action !== 'append' || is_dir("$stage/plugin-java/admob");
+foreach ($includeAssets ? ['lib', 'assets'] : ['lib'] as $directory) {
     $tree = new RecursiveDirectoryIterator("$stage/$directory", FilesystemIterator::SKIP_DOTS);
     foreach (new RecursiveIteratorIterator($tree) as $path => $item) {
         if ($item->isFile()) {
@@ -27,9 +28,7 @@ $apk = new ZipArchive();
 if ($action === 'append') {
     ensure($apk->open("$stage/unaligned.apk") === true, 'Cannot open APK');
     foreach ($files as $name => $path) {
-        if (!str_starts_with($name, 'assets/')) {
-            ensure($apk->addFile($path, $name), "Cannot add $name");
-        }
+        ensure($apk->addFile($path, $name), "Cannot add $name");
     }
     ensure($apk->close(), 'Cannot write APK');
     exit();

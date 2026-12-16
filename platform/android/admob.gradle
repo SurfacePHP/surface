@@ -1,0 +1,29 @@
+buildscript {
+    repositories { google(); mavenCentral() }
+    dependencies { classpath 'com.android.tools.build:gradle:8.13.2' }
+}
+apply plugin: 'com.android.application'
+repositories { google(); mavenCentral() }
+
+android {
+    namespace = project.property('surfaceId')
+    compileSdk = 36
+    packaging.jniLibs.useLegacyPackaging = true
+    defaultConfig {
+        minSdk = 33
+        targetSdk = 33
+    }
+    sourceSets.main {
+        manifest.srcFile 'AndroidManifest.xml'
+        java.srcDirs = ['plugin-java', 'host-java']
+        res.srcDirs = ['res']
+    }
+    buildTypes.release.minifyEnabled = false
+    lint.checkReleaseBuilds = false
+}
+
+dependencies {
+    implementation 'com.google.android.gms:play-services-ads:25.6.0'
+    implementation fileTree(dir: 'plugin-jars', include: ['*.jar'])
+    if (file('host-api.jar').exists()) compileOnly files('host-api.jar')
+}

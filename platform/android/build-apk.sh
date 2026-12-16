@@ -145,6 +145,9 @@ for abi in "${abis[@]}"; do
     fi
 done
 
+if [[ -d "$stage/plugin-java/admob" ]]; then
+    bash "$root/platform/android/build-admob.sh" "$stage" "$sdk" "$root/platform/android" "$nsh_java"
+else
 # NSH embeds its assets; package without -S.
 plugin_sources=()
 if [[ -d "$stage/plugin-java" ]]; then
@@ -167,6 +170,7 @@ mapfile -d '' classes < <(find "$stage/classes" -type f -name '*.class' -print0)
 "$tools/d8" --lib "$jar" --min-api 33 --output "$stage/dex" "${classes[@]}" "${extra_jars[@]}"
 "$tools/aapt" package -f -I "$jar" -M "$manifest" \
     --ignore-assets "__surface_unused_aapt_ignore_pattern__" -A "$stage/assets" -F "$stage/unaligned.apk"
+fi
 php "$root/platform/android/apk-payload.php" append "$stage" "$stage/dex"
 
 # Local development signing only; never use this key for production distribution.
