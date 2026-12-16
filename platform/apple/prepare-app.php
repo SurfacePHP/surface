@@ -59,19 +59,16 @@ if (str_starts_with($platform, 'iPhone')) {
         !$project || getenv('SURFACE_FULL_RUNTIME') === '1' ? FEATURES : nativeFeatures($project),
         true,
     );
+    $pluginInfo = [];
     foreach (installedPackages($project) as $package) {
         if (isset($package->extra->surfacephp->plugin)) {
-            $enabled[$package->extra->surfacephp->plugin] = true;
+            $meta = $package->extra->surfacephp;
+            $enabled[$meta->plugin] = true;
+            foreach (pluginSettings($meta->plugin, $meta->ios->infoPlist ?? new stdClass()) as $key => $value) {
+                ensure(!isset($pluginInfo[$key]) || $pluginInfo[$key] === $value, "Conflicting Info.plist key: $key");
+                $pluginInfo[$key] = $value;
+            }
         }
-    }
-    if (isset($enabled['admob'])) {
-        $adsId = getenv('SURFACE_ADMOB_APP_ID');
-        ensure(
-            is_string($adsId) && preg_match('/^ca-app-pub-\d{16}~\d{10}$/D', $adsId),
-            'Set SURFACE_ADMOB_APP_ID to the iOS AdMob app ID',
-        );
-        $info['GADApplicationIdentifier'] = $adsId;
-        $info['GADDelayAppMeasurementInit'] = true;
     }
     if (isset($enabled['force_update']) && getenv('SURFACE_APP_STORE_ID')) {
         $info['SurfaceAppStoreID'] = getenv('SURFACE_APP_STORE_ID');
@@ -135,6 +132,11 @@ if (str_starts_with($platform, 'iPhone')) {
         ...$info['UISupportedInterfaceOrientations'],
         'UIInterfaceOrientationPortraitUpsideDown',
     ];
+    foreach ($pluginInfo as $key => $value) {
+        ensure(!isset($info[$key]) && !preg_match('/^(CFBundle|NSAppTransportSecurity)/', $key),
+            "Reserved Info.plist key: $key");
+        $info[$key] = $value;
+    }
 }
 writeJson("$bundle/Info.plist", $info);
 run(['plutil', '-convert', 'xml1', "$bundle/Info.plist"]);

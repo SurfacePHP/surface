@@ -54,11 +54,11 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: ${{ inputs.private_plugins && 'recursive' || 'false' }}
           persist-credentials: false
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.4'
           tools: composer:v2
@@ -115,7 +115,7 @@ jobs:
           esac
           php scripts/package-sdk-release.php "dist/surface-sdk-macos-$arch" "$target" artifacts/release
           php tests/sdk-release.php "dist/surface-sdk-macos-$arch" artifacts/release
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: macos-native-smoke
@@ -129,10 +129,11 @@ jobs:
       CARGO_BUILD_JOBS: 1
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: ${{ inputs.ios_only && !inputs.admob && 'recursive' || 'false' }}
-      - uses: shivammathur/setup-php@v2
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.4'
           tools: composer:v2
@@ -246,7 +247,7 @@ jobs:
           xcrun simctl spawn "$device" launchctl list | awk '/dev.surfacephp.go/ && $1 ~ /^[0-9]+$/ { found=1 } END { exit !found }'
           xcrun simctl io "$device" screenshot artifacts/surface-go.png
           ditto -c -k --keepParent "$bundle" artifacts/SurfaceGo.app.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: ios-native-smoke
@@ -259,7 +260,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Verify AdMob simulator build provenance
@@ -267,15 +268,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BUILD_RUN: ${{ inputs.simulator_run }}
         run: |
+          [[ "$BUILD_RUN" =~ ^[0-9]+$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" |
             jq -e '.event == "workflow_dispatch" and .head_branch == env.GITHUB_REF_NAME and .path == ".github/workflows/apple-native.yml" and .head_repository.full_name == env.GITHUB_REPOSITORY'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.simulator_run }}
           name: ios-native-smoke
           path: simulator
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.4'
           coverage: none
@@ -293,7 +295,7 @@ jobs:
           trap 'xcrun simctl shutdown "$device" || true' EXIT
           xcrun simctl install "$device" simulator/SurfacePHP.app
           bash tests/ios-admob.sh "$device"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: admob-retest
@@ -306,11 +308,11 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
           persist-credentials: false
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.4'
           tools: composer:v2
@@ -323,7 +325,7 @@ jobs:
           [[ "$BUILD_RUN" =~ ^[0-9]+$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" |
             jq -e '.event == "workflow_dispatch" and .conclusion == "success" and .head_branch == env.GITHUB_REF_NAME and .path == ".github/workflows/apple-native.yml" and .head_repository.full_name == env.GITHUB_REPOSITORY'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.simulator_run }}
@@ -338,7 +340,7 @@ jobs:
             args+=(--plugins)
           fi
           php tests/ios-go.php simulator/SurfacePHP.app ${args[@]+"${args[@]}"}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: ios-go-pairing

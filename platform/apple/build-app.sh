@@ -27,7 +27,7 @@ PHP_LINK_LIBS="$(php "$root/platform/apple/link-options.php" "$PHP_CONFIG")"
 export PHP_LINK_LIBS
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/target/apple}"
 cd "$root"
-unset SURFACE_ADMOB_FRAMEWORKS
+unset SURFACE_APPLE_FRAMEWORKS SURFACE_APPLE_WEAK_FRAMEWORKS SURFACE_APPLE_SWIFT_LIBS
 
 if [[ -n "$project" ]]; then
     selection="$(php "$root/platform/apple/plugins/select.php" "$project")"
@@ -35,11 +35,7 @@ if [[ -n "$project" ]]; then
         plugin_sources=()
         while IFS= read -r line; do plugin_sources+=("$line"); done <<< "$selection"
         plugin_build="$CARGO_TARGET_DIR/plugin-build/$target"
-        for plugin in "${plugin_sources[@]}"; do
-            if [[ "${plugin%%=*}" == admob ]]; then
-                source "$root/platform/apple/plugins/admob.sh"
-            fi
-        done
+        source "$root/platform/apple/plugins/libraries.sh"
         bash "$root/platform/apple/plugins/build.sh" "$target" "$plugin_build" "${plugin_sources[@]}"
         export SURFACE_APPLE_PLUGIN_REGISTRY="$plugin_build/registry.c"
         export SURFACE_APPLE_PLUGIN_LIB_DIR="$plugin_build"
@@ -99,9 +95,10 @@ bundle="$stage/SurfacePHP.app"
 mkdir "$bundle"
 cp "$CARGO_TARGET_DIR/$target/release/surface" "$bundle/surface"
 cp "$root/NSH-LICENSE" "$bundle/NSH-LICENSE"
-if [[ -n "${SURFACE_ADMOB_FRAMEWORKS:-}" ]]; then
-    for name in GoogleMobileAds UserMessagingPlatform; do
-        privacy="$SURFACE_ADMOB_FRAMEWORKS/$name.framework/PrivacyInfo.xcprivacy"
+if [[ -n "${SURFACE_APPLE_FRAMEWORKS:-}" ]]; then
+    for framework in "$SURFACE_APPLE_FRAMEWORKS"/*.framework; do
+        name="$(basename "$framework" .framework)"
+        privacy="$framework/PrivacyInfo.xcprivacy"
         if [[ -f "$privacy" ]]; then
             mkdir "$bundle/$name.bundle"
             cp "$privacy" "$bundle/$name.bundle/"

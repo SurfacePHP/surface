@@ -75,16 +75,21 @@ fn main() {
     );
     let name = env::var("PHP_LINK_NAME").unwrap_or_else(|_| "php".into());
     println!("cargo:rustc-link-lib={kind}={name}");
-    println!("cargo:rerun-if-env-changed=SURFACE_ADMOB_FRAMEWORKS");
-    if let Ok(path) = env::var("SURFACE_ADMOB_FRAMEWORKS") {
-        println!("cargo:rerun-if-env-changed=SURFACE_ADMOB_SWIFT_LIBS");
-        let swift = env::var("SURFACE_ADMOB_SWIFT_LIBS").expect("Missing Swift library path");
+    println!("cargo:rerun-if-env-changed=SURFACE_APPLE_WEAK_FRAMEWORKS");
+    if let Ok(names) = env::var("SURFACE_APPLE_WEAK_FRAMEWORKS") {
+        for name in names.split_whitespace() {
+            println!("cargo:rustc-link-arg=-Wl,-weak_framework,{name}");
+        }
+    }
+    println!("cargo:rerun-if-env-changed=SURFACE_APPLE_FRAMEWORKS");
+    if let Ok(path) = env::var("SURFACE_APPLE_FRAMEWORKS") {
+        println!("cargo:rerun-if-env-changed=SURFACE_APPLE_SWIFT_LIBS");
+        let swift = env::var("SURFACE_APPLE_SWIFT_LIBS").expect("Missing Swift library path");
         let sdk = env::var("SDKROOT").expect("Missing Apple SDK");
         println!("cargo:rustc-link-search=native={swift}");
         println!("cargo:rustc-link-search=native={sdk}/usr/lib/swift");
         println!("cargo:rustc-link-search=framework={path}");
         println!("cargo:rustc-link-arg=-ObjC");
-        println!("cargo:rustc-link-arg=-Wl,-weak_framework,MarketplaceKit");
     }
     if let Ok(libs) = env::var("PHP_LINK_LIBS") {
         for library in libs.split_whitespace() {

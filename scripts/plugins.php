@@ -84,6 +84,30 @@ function nativeFeatures(string $project): array
     return array_keys($selected);
 }
 
+// Only the plugin's own explicitly named build variables may enter a bundle.
+function pluginSettings(string $id, mixed $settings): array
+{
+    ensure(is_object($settings), "Expected a settings object for '$id'");
+    $values = [];
+    foreach ($settings as $key => $value) {
+        ensure(preg_match('/^[A-Za-z][A-Za-z0-9_.-]*$/D', $key) === 1, "Invalid setting name for '$id'");
+        if (is_object($value)) {
+            $env = $value->env ?? '';
+            $prefix = 'SURFACE_' . strtoupper($id) . '_';
+            ensure(is_string($env) && str_starts_with($env, $prefix) && preg_match('/^[A-Z0-9_]+$/D', $env),
+                "Invalid environment variable for '$id'");
+            $pattern = $value->pattern ?? '.+';
+            ensure(is_string($pattern) && !str_contains($pattern, '#'), "Invalid pattern for $env");
+            $value = getenv($env);
+            ensure(is_string($value) && $value !== '' && preg_match("#^(?:$pattern)$#D", $value),
+                "Missing or invalid $env for plugin '$id'");
+        }
+        ensure(is_string($value) || is_bool($value) || is_int($value), "Invalid value for $key");
+        $values[$key] = $value;
+    }
+    return $values;
+}
+
 function androidPlugin(string $project, object $package, string $id, mixed $android): array
 {
     ensure(is_object($android), "Invalid Android metadata for plugin '$id'");
@@ -142,10 +166,24 @@ function androidPlugin(string $project, object $package, string $id, mixed $andr
         "Invalid Android permissions for plugin '$id'",
     );
     $libraries = $android['libraries'];
-    ensure(
-        is_array($libraries) && array_all($libraries, fn($l) => $l === 'zxing-core'),
-        "Unsupported Android libraries for plugin '$id'",
-    );
+    ensure(is_array($libraries) && array_is_list($libraries), "Invalid libraries for '$id'");
+    foreach ($libraries as $index => $path) {
+        if ($path === 'zxing-core') {
+            continue;
+        }
+        ensure(is_string($path) && preg_match('~^(?:[\w.-]+/)*[\w.-]+\.(jar|aar|dex)$~D', $path)
+            && !in_array('..', explode('/', $path), true), "Invalid Android library for '$id'");
+        $file = realpath("$base/$path");
+        ensure($file && is_file($file) && !is_link("$base/$path") && str_starts_with($file, $base . DIRECTORY_SEPARATOR),
+            "Missing or unsafe Android library '$path' for '$id'");
+        $libraries[$index] = $file;
+    }
+    $maven = $android['maven'] ?? [];
+    ensure(is_array($maven) && array_is_list($maven) && array_all($maven, fn($entry) =>
+        is_string($entry) && preg_match('/^[\w.-]+:[\w.-]+:\d[\w.-]*$/D', $entry)
+        && !str_contains($entry, '..') && !str_ends_with(strtoupper($entry), '-SNAPSHOT')),
+        "Expected pinned Maven coordinates for '$id'");
+    $metadata = $android['metadata'] ?? new stdClass();
     $features = [];
     ensure(is_array($android['features']), "Invalid Android features for plugin '$id'");
     foreach ($android['features'] as $entry) {
@@ -159,7 +197,7 @@ function androidPlugin(string $project, object $package, string $id, mixed $andr
         );
         $features[$feature] = $required;
     }
-    return compact('class', 'sources', 'files', 'permissions', 'libraries', 'features');
+    return compact('class', 'sources', 'files', 'permissions', 'libraries', 'features', 'maven', 'metadata');
 }
 
 function discover(string $project): array
