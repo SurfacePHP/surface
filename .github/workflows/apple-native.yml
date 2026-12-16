@@ -251,8 +251,55 @@ jobs:
         with:
           name: ios-native-smoke
           path: artifacts/
+  admob-retest:
+    if: inputs.admob && inputs.simulator_run
+    permissions:
+      actions: read
+      contents: read
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify AdMob simulator build provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN: ${{ inputs.simulator_run }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" |
+            jq -e '.event == "workflow_dispatch" and .head_branch == env.GITHUB_REF_NAME and .path == ".github/workflows/apple-native.yml" and .head_repository.full_name == env.GITHUB_REPOSITORY'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.simulator_run }}
+          name: ios-native-smoke
+          path: simulator
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: none
+      - name: Recheck Google demo formats
+        env:
+          SURFACE_APPLE_APP_ID: dev.surfacephp.admob
+        run: |
+          set -euo pipefail
+          mkdir artifacts
+          ditto -x -k simulator/AdMob.app.zip simulator
+          export DEVELOPER_DIR="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer"
+          xcrun simctl list devices available -j > artifacts/simulators.json
+          device="$(php tests/simulator.php artifacts/simulators.json)"
+          xcrun simctl bootstatus "$device" -b
+          trap 'xcrun simctl shutdown "$device" || true' EXIT
+          xcrun simctl install "$device" simulator/SurfacePHP.app
+          bash tests/ios-admob.sh "$device"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: admob-retest
+          path: artifacts/
   preview:
-    if: inputs.ios_only && inputs.simulator_run
+    if: inputs.ios_only && inputs.simulator_run && !inputs.admob
     permissions:
       actions: read
       contents: read

@@ -25,9 +25,12 @@ for format in banner interstitial rewarded; do
             xcrun simctl io "$device" screenshot "artifacts/$format-close.png"
             tree="artifacts/$format-ui.json"
             "$tools/axe" describe-ui --udid "$device" > "$tree" || continue
-            label="$(jq -r '.. | objects | (.AXLabel // .label // empty) | strings | select(test("^(close( (ad|advertisement|button))?|dismiss( ad)?|done|x|×)$";"i"))' "$tree" | head -1)"
-            if [[ -n "$label" ]]; then
-                "$tools/axe" tap --udid "$device" --label "$label" || true
+            # Google's demo WebView exposes a disabled, sometimes mirrored AX button.
+            # Use the visible X only on the verified test creative and device size.
+            if jq -e 'any(..|objects; .AXLabel=="Test mode") and
+                any(..|objects; .AXLabel=="Close Advertisement") and
+                any(..|objects; .type=="Application" and .frame.width==402 and .frame.height==874)' "$tree" >/dev/null; then
+                "$tools/axe" tap --udid "$device" -x 378 -y 86
             fi
         fi
     done
