@@ -5,6 +5,7 @@ param(
     [Parameter(Position=2)][string]$Output,
     [switch]$NoReload,
     [switch]$Release,
+    [switch]$Installer,
     [switch]$Check,
     [switch]$Rollback
 )
@@ -63,6 +64,16 @@ function Stage-NativePlugins($destination) {
     }
 }
 
+function Sign-Program($path, $cert) {
+    $sign = @{Certificate=$cert; HashAlgorithm='SHA256'}
+    if ($env:SURFACE_WINDOWS_TIMESTAMP_URL) { $sign.TimestampServer = $env:SURFACE_WINDOWS_TIMESTAMP_URL }
+    $result = Set-AuthenticodeSignature -LiteralPath $path @sign
+    $checked = Get-AuthenticodeSignature -LiteralPath $path
+    if ($result.Status -ne 'Valid' -or $checked.Status -ne 'Valid' -or $checked.SignerCertificate.Thumbprint -ne $cert.Thumbprint) {
+        throw "Authenticode verification failed: $($checked.StatusMessage)"
+    }
+}
+
 if ($Command -eq 'build') {
     if ($Release) {
         $thumb = $env:SURFACE_WINDOWS_CERT_THUMBPRINT
@@ -72,11 +83,12 @@ if ($Command -eq 'build') {
         $cert = Get-Item -LiteralPath "Cert:\CurrentUser\My\$thumb"
         if (-not $cert.HasPrivateKey) { throw 'The signing certificate has no private key.' }
     }
-    if (-not $Output) { $Output = "$projectDir.surface" }
+    if (-not $Output) { $Output = if ($Installer) { "$projectDir-setup.exe" } else { "$projectDir.surface" } }
+    if ($Installer -and [IO.Path]::GetExtension($Output) -ne '.exe') { throw "Installer output must end in .exe: $Output" }
     $outputDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Output)
     if ((Test-Path $outputDir) -or
         $outputDir.StartsWith("$projectDir\", [StringComparison]::OrdinalIgnoreCase)) {
-        throw "Output must be a new directory outside the project: $outputDir"
+        throw "Output must be a new path outside the project: $outputDir"
     }
     $parent = Split-Path -Parent $outputDir
     if (-not (Test-Path $parent -PathType Container)) {
@@ -97,16 +109,19 @@ if ($Command -eq 'build') {
             "$root/LICENSE", "$root/PHP-LICENSE", "$root/NSH-LICENSE" $staging -Recurse
         Stage-NativePlugins "$staging/app-plugins"
         Set-Content "$staging/app-id" -Encoding ASCII -Value $env:SURFACE_APP_ID
-        Set-Content "$staging/app-name" -Encoding UTF8 -Value (Split-Path -Leaf $projectDir)
+        $name = if ($Installer -and $env:SURFACE_APP_LABEL) { $env:SURFACE_APP_LABEL } else { Split-Path -Leaf $projectDir }
+        Set-Content "$staging/app-name" -Encoding UTF8 -Value $name
         # Windows ships bsdtar; keep installed Composer dependencies but
         # exclude local build state and conventional environment secrets.
+        # Git Bash puts its own tar, which rejects drive letters, first in PATH.
+        $tar = "$env:SystemRoot/System32/tar.exe"
         $archive = "$staging/project.tar"
-        tar.exe -cf $archive -C $projectDir --exclude=.git --exclude=.surface `
+        & $tar -cf $archive -C $projectDir --exclude=.git --exclude=.surface `
             --exclude=target --exclude=.env --exclude='.env.*' --exclude=auth.json `
             --exclude=.npmrc --exclude='*.pem' --exclude='*.key' --exclude='*.p12' `
             --exclude='*.pfx' --exclude='*.jks' --exclude='*.keystore' --exclude=id_rsa --exclude=id_ed25519 .
         if ($LASTEXITCODE -ne 0) { throw 'Project archive failed.' }
-        tar.exe -xf $archive -C "$staging/app"
+        & $tar -xf $archive -C "$staging/app"
         if ($LASTEXITCODE -ne 0) { throw 'Project extraction failed.' }
         Remove-Item -LiteralPath $archive
         Set-Content "$staging/run.cmd" -Encoding ASCII -Value @(
@@ -114,19 +129,24 @@ if ($Command -eq 'build') {
             '"%~dp0app.exe"',
             'exit /b %ERRORLEVEL%'
         )
-        if ($Release) {
-            $sign = @{Certificate=$cert; HashAlgorithm='SHA256'}
-            if ($env:SURFACE_WINDOWS_TIMESTAMP_URL) { $sign.TimestampServer = $env:SURFACE_WINDOWS_TIMESTAMP_URL }
-            $result = Set-AuthenticodeSignature -LiteralPath "$staging/app.exe" @sign
-            $checked = Get-AuthenticodeSignature -LiteralPath "$staging/app.exe"
-            if ($result.Status -ne 'Valid' -or $checked.Status -ne 'Valid' -or $checked.SignerCertificate.Thumbprint -ne $thumb) {
-                throw "Authenticode verification failed: $($checked.StatusMessage)"
-            }
+        if ($Release) { Sign-Program "$staging/app.exe" $cert }
+        if ($Installer) {
+            $version = if ($env:SURFACE_APP_VERSION) { $env:SURFACE_APP_VERSION } else { '0.1.0' }
+            $options = @("$root/surface-setup.exe", $staging, "$staging.exe", $version)
+            if ($env:SURFACE_APP_PUBLISHER) { $options += $env:SURFACE_APP_PUBLISHER }
+            & "$root/surface-pack.exe" @options
+            if ($LASTEXITCODE -ne 0) { throw 'Packing the installer failed.' }
+            if ($Release) { Sign-Program "$staging.exe" $cert }
+            Move-Item -LiteralPath "$staging.exe" -Destination $outputDir
+            Write-Host "Installer written to $outputDir"
+        } else {
+            Move-Item -LiteralPath $staging -Destination $outputDir
+            Write-Host "Native app installed at $outputDir\app.exe"
         }
-        Move-Item -LiteralPath $staging -Destination $outputDir
-        Write-Host "Native app installed at $outputDir\app.exe"
     } finally {
-        if (Test-Path $staging) { Remove-Item -LiteralPath $staging -Recurse -Force }
+        foreach ($path in $staging, "$staging.exe") {
+            if (Test-Path $path) { Remove-Item -LiteralPath $path -Recurse -Force }
+        }
     }
     exit 0
 }

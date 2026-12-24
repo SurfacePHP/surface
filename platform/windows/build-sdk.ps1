@@ -43,6 +43,13 @@ try {
     Pop-Location
 }
 
+# Its .cargo/config.toml applies only when Cargo runs in its folder.
+Push-Location "$PSScriptRoot/installer"
+try {
+    cargo build --locked --target $target --profile $Profile --bins --target-dir "$root/target/installer"
+    if ($LASTEXITCODE -ne 0) { throw 'Installer build failed.' }
+} finally { Pop-Location }
+
 if (Test-Path -LiteralPath $destination) {
     Remove-Item -LiteralPath $destination -Recurse -Force
 }
@@ -50,6 +57,7 @@ New-Item -ItemType Directory -Force "$destination/sdk", "$destination/ext" | Out
 Copy-Item "$root/target/$target/$buildProfile/surface.exe" "$destination/surface-native.exe" -Force
 Copy-Item "$root/target/$target/$buildProfile/surface-full.exe" "$destination/surface-app.exe" -Force
 Copy-Item "$root/target/$target/$buildProfile/surface-core.exe" $destination -Force
+Copy-Item "$root/target/installer/$target/$buildProfile/surface-pack.exe", "$root/target/installer/$target/$buildProfile/surface-setup.exe" $destination -Force
 Copy-Item "$root/scripts/cli.php" $destination -Force
 Copy-Item "$php/php.exe", "$php/*.dll" $destination -Force
 # Enable extensions matching the Linux runtime feature set.

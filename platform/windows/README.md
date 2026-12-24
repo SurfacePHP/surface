@@ -20,6 +20,16 @@ $sdk = "$PWD\dist\surface-sdk-windows-x64-release"
 & "$env:TEMP\surface-windows-demo.surface\run.cmd"
 ```
 
+`build --installer` packs that folder into one setup program instead. See
+[Getting started](../../docs/wiki/Getting-Started.md#build-a-windows-installer).
+Its source is in `installer/`, a separate crate because it must run without PHP
+or the Visual C++ runtime. Test it, then the SDK command that uses it:
+
+```powershell
+cd platform\windows\installer; cargo test; cd ..\..\..
+.\tests\windows-installer.ps1 $sdk
+```
+
 The runtime test checks the embedded extension set and in-memory SQLite;
 the demo's `check` prints its count before and after two button events.
 The `run` command opens the NSH UI; click Increment to verify interaction.
