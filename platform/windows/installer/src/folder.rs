@@ -181,15 +181,17 @@ fn remove_files(dir: &Path, files: &[PathBuf]) -> Result<()> {
         if path.exists() {
             fs::remove_file(&path).with_context(|| format!("Cannot remove {}", path.display()))?;
         }
-        for folder in file
-            .ancestors()
-            .skip(1)
-            .filter(|folder| !folder.as_os_str().is_empty())
-        {
-            // Fails while it still contains something, and then its parents do too.
-            if fs::remove_dir(dir.join(folder)).is_err() {
-                break;
-            }
+    }
+    remove_empty_folders(dir)
+}
+
+fn remove_empty_folders(dir: &Path) -> Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            remove_empty_folders(&entry.path())?;
+            // Fails while it still contains something, which is then kept.
+            let _ = fs::remove_dir(entry.path());
         }
     }
     Ok(())

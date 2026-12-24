@@ -71,7 +71,7 @@ pub struct Package {
 }
 
 impl Package {
-    /// Extracts every file and returns their paths, with `/` between folders.
+    /// Extracts everything and returns the paths of the files, with `/` between folders.
     pub fn extract(
         &mut self,
         to: &Path,
@@ -86,6 +86,10 @@ impl Package {
         for index in 0..self.archive.len() {
             let mut entry = self.archive.by_index(index)?;
             let name = entry.name()?.into_owned();
+            if let Some(folder) = name.strip_suffix('/') {
+                fs::create_dir_all(to.join(relative(folder)?))?;
+                continue;
+            }
             let path = to.join(relative(&name)?);
             fs::create_dir_all(path.parent().context("Missing folder")?)?;
             let mut file = File::create_new(&path)
@@ -209,6 +213,13 @@ fn write_archive(folder: &Path, to: Section) -> Result<()> {
     let mut pending = vec![folder.to_owned()];
     while let Some(directory) = pending.pop() {
         let mut entries = fs::read_dir(&directory)?.collect::<io::Result<Vec<_>>>()?;
+        if entries.is_empty() {
+            // Applications can depend on an empty folder, such as one for their cache.
+            zip.add_directory(
+                archive_name(folder, &directory)?,
+                SimpleFileOptions::default(),
+            )?;
+        }
         entries.sort_by_key(|entry| entry.file_name());
         for entry in entries {
             let (path, kind) = (entry.path(), entry.file_type()?);
@@ -217,25 +228,26 @@ fn write_archive(folder: &Path, to: Section) -> Result<()> {
                 continue;
             }
             ensure!(kind.is_file(), "Unsupported file: {}", path.display());
-            let name = path
-                .strip_prefix(folder)?
-                .iter()
-                .map(|part| {
-                    part.to_str()
-                        .with_context(|| format!("Unsupported name: {}", path.display()))
-                })
-                .collect::<Result<Vec<_>>>()?
-                .join("/");
-            relative(&name)?;
+            let large = entry.metadata()?.len() >= u32::MAX as u64;
             zip.start_file(
-                name,
-                SimpleFileOptions::default().large_file(entry.metadata()?.len() >= u32::MAX as u64),
+                archive_name(folder, &path)?,
+                SimpleFileOptions::default().large_file(large),
             )?;
             io::copy(&mut File::open(&path)?, &mut zip)?;
         }
     }
     zip.finish()?;
     Ok(())
+}
+
+fn archive_name(folder: &Path, path: &Path) -> Result<String> {
+    let parts = path.strip_prefix(folder)?.iter().map(|part| {
+        part.to_str()
+            .with_context(|| format!("Unsupported name: {}", path.display()))
+    });
+    let name = parts.collect::<Result<Vec<_>>>()?.join("/");
+    relative(&name)?;
+    Ok(name)
 }
 
 fn digest(file: &mut File, start: u64, length: u64) -> Result<Vec<u8>> {

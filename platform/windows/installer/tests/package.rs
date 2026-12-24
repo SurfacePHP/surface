@@ -206,3 +206,23 @@ fn records_the_visual_cpp_runtime_php_was_built_with() {
         Some((14, 44))
     );
 }
+
+#[test]
+fn keeps_empty_folders() {
+    let work = TempDir::new().unwrap();
+    let path = |name: &str| work.path().join(name);
+    stub(&path("stub.exe"));
+    write(&path("built"), FILES);
+    fs::create_dir_all(path("built/app/storage/cache")).unwrap();
+    package::write(
+        &path("stub.exe"),
+        &path("built"),
+        &app(),
+        &path("Setup.exe"),
+    )
+    .unwrap();
+    let mut package = package::open(&path("Setup.exe")).unwrap().unwrap();
+    let files = package.extract(&path("out"), &mut |_, _| {}).unwrap();
+    assert!(path("out/app/storage/cache").is_dir());
+    assert_eq!(files.len(), FILES.len(), "only files are recorded");
+}

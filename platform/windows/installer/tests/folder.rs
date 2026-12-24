@@ -270,3 +270,12 @@ fn waits_for_files_windows_releases_shortly_after_the_application_closed() {
     release_later();
     test.uninstall().unwrap();
 }
+
+#[test]
+fn uninstalling_does_not_keep_empty_folders() {
+    let test = Test::new();
+    test.install("1.0", ONE).unwrap();
+    fs::create_dir_all(test.dir().join("app/storage/cache")).unwrap();
+    test.uninstall().unwrap();
+    assert!(test.siblings().is_empty());
+}
