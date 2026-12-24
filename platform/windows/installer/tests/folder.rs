@@ -1,0 +1,272 @@
+mod common;
+use common::{app, stub, write};
+use installer::{folder, package};
+use std::{
+    fs::{self, File},
+    path::{Path, PathBuf},
+};
+use tempfile::TempDir;
+
+struct Test {
+    work: TempDir,
+}
+
+impl Test {
+    fn new() -> Self {
+        let work = TempDir::new().unwrap();
+        stub(&work.path().join("stub.exe"));
+        fs::create_dir(work.path().join("trash")).unwrap();
+        fs::create_dir(work.path().join("programs")).unwrap();
+        Self { work }
+    }
+
+    fn dir(&self) -> PathBuf {
+        self.work.path().join("programs/dev.example.hello")
+    }
+
+    fn install(&self, version: &str, files: &[(&str, &str)]) -> anyhow::Result<()> {
+        let path = |name: &str| self.work.path().join(format!("{name}-{version}"));
+        let (built, setup) = (path("built"), path("setup"));
+        write(&built, files);
+        let mut details = app();
+        details.version = version.into();
+        package::write(&self.work.path().join("stub.exe"), &built, &details, &setup)?;
+        let mut package = package::open(&setup)?.unwrap();
+        folder::install(&setup, &mut package, &self.dir(), &mut |_, _| {})
+    }
+
+    fn uninstall(&self) -> anyhow::Result<folder::Record> {
+        folder::uninstall(&self.dir(), &self.work.path().join("trash"))
+    }
+
+    /// Everything beside the installed folder, where interrupted work would be left behind.
+    fn siblings(&self) -> Vec<String> {
+        names(&self.work.path().join("programs"))
+    }
+}
+
+fn names(dir: &Path) -> Vec<String> {
+    let mut names: Vec<_> = fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    names
+}
+
+const ONE: &[(&str, &str)] = &[
+    ("app.exe", "one"),
+    ("app/app.php", "one"),
+    ("app/old/gone.php", "one"),
+];
+const TWO: &[(&str, &str)] = &[("app.exe", "two"), ("app/app.php", "two")];
+
+#[test]
+fn installs_the_application_with_an_uninstaller() {
+    let test = Test::new();
+    test.install("1.0", ONE).unwrap();
+    assert_eq!(
+        fs::read_to_string(test.dir().join("app/app.php")).unwrap(),
+        "one"
+    );
+    assert!(
+        package::open(&test.dir().join("uninstall.exe"))
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(
+        folder::record(&test.dir()).unwrap().unwrap().app.version,
+        "1.0"
+    );
+    assert_eq!(test.siblings(), ["dev.example.hello"]);
+}
+
+#[test]
+fn an_update_replaces_the_files_of_the_old_version() {
+    let test = Test::new();
+    test.install("1.0", ONE).unwrap();
+    test.install("2.0", TWO).unwrap();
+    assert_eq!(
+        fs::read_to_string(test.dir().join("app.exe")).unwrap(),
+        "two"
+    );
+    assert!(!test.dir().join("app/old").exists());
+    assert_eq!(
+        folder::record(&test.dir()).unwrap().unwrap().app.version,
+        "2.0"
+    );
+    assert_eq!(test.siblings(), ["dev.example.hello"]);
+}
+
+#[test]
+fn an_update_keeps_files_it_did_not_install() {
+    let test = Test::new();
+    test.install("1.0", ONE).unwrap();
+    write(&test.dir(), &[("app/storage/notes.txt", "mine")]);
+    test.install("2.0", TWO).unwrap();
+    assert_eq!(
+        fs::read_to_string(test.dir().join("app/storage/notes.txt")).unwrap(),
+        "mine"
+    );
+}
+
+#[test]
+fn refuses_a_folder_that_belongs_to_something_else() {
+    let test = Test::new();
+    write(&test.dir(), &[("photo.jpg", "mine")]);
+    let error = test.install("1.0", ONE).unwrap_err().to_string();
+    assert!(error.contains("already contains other files"), "{error}");
+    assert_eq!(names(&test.dir()), ["photo.jpg"]);
+}
+
+#[test]
+#[cfg(windows)]
+fn an_update_changes_nothing_while_the_application_runs() {
+    let test = Test::new();
+    test.install("1.0", ONE).unwrap();
+    let running = File::open(test.dir().join("app.exe")).unwrap();
+    let error = test.install("2.0", TWO).unwrap_err().to_string();
+    drop(running);
+    assert!(error.contains("Close Hello"), "{error}");
+    assert_eq!(
+        fs::read_to_string(test.dir().join("app.exe")).unwrap(),
+        "one"
+    );
+    assert_eq!(test.siblings(), ["dev.example.hello"]);
+}
+
+#[test]
+fn a_failed_update_leaves_the_old_version_in_place() {
+    let test = Test::new();
+    test.install("1.0", ONE).unwrap();
+    // The uninstaller's name is taken, so this version cannot be completed.
+    test.install("2.0", &[("app.exe", "two"), ("uninstall.exe", "")])
+        .unwrap_err();
+    assert_eq!(
+        fs::read_to_string(test.dir().join("app/app.php")).unwrap(),
+        "one"
+    );
+    assert_eq!(test.siblings(), ["dev.example.hello"]);
+}
+
+#[test]
+fn an_update_continues_after_an_interrupted_one() {
+    let test = Test::new();
+    test.install("1.0", ONE).unwrap();
+    write(&test.dir(), &[("app/storage/notes.txt", "mine")]);
+    let beside = |suffix: &str| {
+        test.work
+            .path()
+            .join(format!("programs/dev.example.hello{suffix}"))
+    };
+    fs::rename(test.dir(), beside(".surface-old")).unwrap();
+    write(&beside(".surface-new"), &[("app.exe", "half")]);
+    test.install("2.0", TWO).unwrap();
+    assert_eq!(
+        fs::read_to_string(test.dir().join("app/app.php")).unwrap(),
+        "two"
+    );
+    assert_eq!(
+        fs::read_to_string(test.dir().join("app/storage/notes.txt")).unwrap(),
+        "mine"
+    );
+    assert_eq!(test.siblings(), ["dev.example.hello"]);
+}
+
+#[test]
+fn uninstalling_removes_the_folder() {
+    let test = Test::new();
+    test.install("1.0", ONE).unwrap();
+    assert_eq!(test.uninstall().unwrap().app.name, "Hello");
+    assert!(test.siblings().is_empty());
+}
+
+#[test]
+fn uninstalling_keeps_files_it_did_not_install() {
+    let test = Test::new();
+    test.install("1.0", ONE).unwrap();
+    write(&test.dir(), &[("app/storage/notes.txt", "mine")]);
+    test.uninstall().unwrap();
+    assert_eq!(
+        fs::read_to_string(test.dir().join("app/storage/notes.txt")).unwrap(),
+        "mine"
+    );
+    assert_eq!(names(&test.dir()), ["app", "uninstall.json"]);
+    assert_eq!(names(&test.dir().join("app")), ["storage"]);
+}
+
+#[test]
+#[cfg(windows)]
+fn uninstalling_changes_nothing_while_the_application_runs() {
+    let test = Test::new();
+    test.install("1.0", ONE).unwrap();
+    let before = names(&test.dir());
+    let running = File::open(test.dir().join("app.exe")).unwrap();
+    let error = test.uninstall().unwrap_err().to_string();
+    drop(running);
+    assert!(error.contains("Close Hello"), "{error}");
+    assert_eq!(names(&test.dir()), before);
+    test.uninstall().unwrap();
+}
+
+#[test]
+fn uninstalling_refuses_a_folder_it_did_not_install() {
+    let test = Test::new();
+    write(&test.dir(), &[("photo.jpg", "mine")]);
+    let error = test.uninstall().unwrap_err().to_string();
+    assert!(error.contains("not installed"), "{error}");
+    assert_eq!(names(&test.dir()), ["photo.jpg"]);
+}
+
+#[test]
+fn installs_again_over_files_an_uninstall_kept() {
+    let test = Test::new();
+    test.install("1.0", ONE).unwrap();
+    write(&test.dir(), &[("app/storage/notes.txt", "mine")]);
+    test.uninstall().unwrap();
+    test.install("2.0", TWO).unwrap();
+    assert_eq!(
+        fs::read_to_string(test.dir().join("app/app.php")).unwrap(),
+        "two"
+    );
+    assert_eq!(
+        fs::read_to_string(test.dir().join("app/storage/notes.txt")).unwrap(),
+        "mine"
+    );
+}
+
+#[test]
+fn uninstalling_never_leaves_the_folder() {
+    let test = Test::new();
+    test.install("1.0", ONE).unwrap();
+    write(&test.work.path().join("programs"), &[("other.txt", "mine")]);
+    let path = test.dir().join("uninstall.json");
+    fs::write(
+        &path,
+        fs::read_to_string(&path)
+            .unwrap()
+            .replace("app/old/gone.php", "../other.txt"),
+    )
+    .unwrap();
+    let error = test.uninstall().unwrap_err().to_string();
+    assert!(error.contains("Unsafe path"), "{error}");
+    assert!(test.work.path().join("programs/other.txt").exists());
+}
+
+#[test]
+#[cfg(windows)]
+fn waits_for_files_windows_releases_shortly_after_the_application_closed() {
+    let test = Test::new();
+    test.install("1.0", ONE).unwrap();
+    let release_later = || {
+        let file = File::open(test.dir().join("app.exe")).unwrap();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+            drop(file);
+        })
+    };
+    release_later();
+    test.install("2.0", TWO).unwrap();
+    release_later();
+    test.uninstall().unwrap();
+}

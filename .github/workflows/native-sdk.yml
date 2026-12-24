@@ -313,6 +313,14 @@ jobs:
           & "$sdk/surface.cmd" check templates
           if ($LASTEXITCODE -ne 0) { throw 'Native CLI check failed' }
       - uses: ./.github/actions/build-studio
+      - name: Test the installer
+        run: |
+          Push-Location platform/windows/installer
+          cargo test --locked --no-fail-fast --target-dir ../../../target/installer
+          $code = $LASTEXITCODE
+          Pop-Location
+          if ($code -ne 0) { throw 'Installer tests failed' }
+          ./tests/windows-installer.ps1 dist/surface-sdk-windows-x64-release
       - name: Verify Authenticode with an ephemeral certificate
         run: ./tests/windows-release.ps1 dist/surface-sdk-windows-x64-release
       - name: Package SDK and verify ZIP update and rollback

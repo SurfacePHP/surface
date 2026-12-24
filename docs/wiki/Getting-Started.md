@@ -128,6 +128,33 @@ PHP source is not obfuscated or compiled.
 Linux packaging supports `--format appimage`, `flatpak`, `pacman`, `deb`
 and `rpm`. See [Linux packaging](../../docs/linux-packaging.md).
 
+## Build a Windows installer
+
+On Windows, `--installer` packs the app into one setup program:
+
+```powershell
+$env:SURFACE_APP_ID = 'dev.example.hello'
+$env:SURFACE_APP_LABEL = 'Hello'
+$env:SURFACE_APP_VERSION = '1.0.0'
+$env:SURFACE_APP_PUBLISHER = 'Example'
+surface build hello hello-setup.exe --platform windows --installer
+```
+
+It installs for the current user without administrator rights, adds the app to
+the Start menu and to the installed apps in Windows Settings, and offers a
+desktop shortcut. Running a newer setup updates the app. Uninstalling keeps the
+app's saved data.
+
+Choose `SURFACE_APP_ID` once and keep it: it names the installation folder, and
+a setup with another ID installs a second app. Without it, the ID depends on the
+project's path. The version defaults to `0.1.0`.
+
+Setup checks for the Visual C++ x64 runtime that PHP needs and links to
+Microsoft's download when it is missing. For unattended installation use
+`hello-setup.exe --silent`, optionally with `--desktop-shortcut`. The exit code
+is 0 for success and 1 for failure. Uninstall with `uninstall.exe --silent` in
+the installation folder.
+
 ## Android
 
 To preview your app on a phone, use [Surface Go](Surface-Go.md).
@@ -177,7 +204,8 @@ the project directory.
   `Cert:\CurrentUser\My`. Optionally set `SURFACE_WINDOWS_TIMESTAMP_URL`.
   `surface build hello hello-release --platform windows --release` signs
   `app.exe`. Distribute the whole output directory; the signature covers the
-  launcher only.
+  launcher only. With `--installer` the setup program is signed as well, and
+  its signature covers everything in it.
 - On macOS, export `SURFACE_APP_VERSION=1.0.0` and `SURFACE_APP_BUILD=1`
   for both Apple targets. For desktop, set `SURFACE_MACOS_APP_ID` and
   `SURFACE_MACOS_SIGN_IDENTITY` (full `Developer ID Application: …` name).

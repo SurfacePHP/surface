@@ -27,6 +27,12 @@ try {
     if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $env:SURFACE_WINDOWS_CERT_THUMBPRINT) {
         throw 'Unexpected Authenticode signature'
     }
+    & $cli build templates "$work/Setup.exe" --platform windows --release --installer
+    if ($LASTEXITCODE -ne 0) { throw 'Windows installer release failed' }
+    $signature = Get-AuthenticodeSignature -LiteralPath "$work/Setup.exe"
+    if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $env:SURFACE_WINDOWS_CERT_THUMBPRINT) {
+        throw 'Unexpected installer signature'
+    }
     if (Test-Path "$output/test.cer") { throw 'Test certificate copied to package' }
 } finally {
     $env:SURFACE_WINDOWS_CERT_THUMBPRINT = $previous
