@@ -64,6 +64,24 @@ function Stage-NativePlugins($destination) {
     }
 }
 
+# Virus scanners hold files for a moment after they were written.
+function Invoke-Patiently([scriptblock]$step) {
+    for ($try = 1; ; $try++) {
+        try { & $step; return } catch { if ($try -eq 20) { throw } }
+        Start-Sleep -Milliseconds 500
+    }
+}
+
+# Remove-Item cannot delete paths over 260 characters, which deep vendor folders reach here.
+function Remove-Path($path) {
+    if (Test-Path -LiteralPath $path -PathType Container) {
+        cmd.exe /d /c rd /s /q "\\?\$path" 2>$null
+        if (Test-Path -LiteralPath $path) { throw "Cannot remove $path" }
+    } elseif (Test-Path -LiteralPath $path) {
+        Remove-Item -LiteralPath $path -Force
+    }
+}
+
 function Sign-Program($path, $cert) {
     $sign = @{Certificate=$cert; HashAlgorithm='SHA256'}
     if ($env:SURFACE_WINDOWS_TIMESTAMP_URL) { $sign.TimestampServer = $env:SURFACE_WINDOWS_TIMESTAMP_URL }
@@ -137,15 +155,15 @@ if ($Command -eq 'build') {
             & "$root/surface-pack.exe" @options
             if ($LASTEXITCODE -ne 0) { throw 'Packing the installer failed.' }
             if ($Release) { Sign-Program "$staging.exe" $cert }
-            Move-Item -LiteralPath "$staging.exe" -Destination $outputDir
+            Invoke-Patiently { Move-Item -LiteralPath "$staging.exe" -Destination $outputDir }
             Write-Host "Installer written to $outputDir"
         } else {
-            Move-Item -LiteralPath $staging -Destination $outputDir
+            Invoke-Patiently { Move-Item -LiteralPath $staging -Destination $outputDir }
             Write-Host "Native app installed at $outputDir\app.exe"
         }
     } finally {
         foreach ($path in $staging, "$staging.exe") {
-            if (Test-Path $path) { Remove-Item -LiteralPath $path -Recurse -Force }
+            Invoke-Patiently { Remove-Path $path }
         }
     }
     exit 0

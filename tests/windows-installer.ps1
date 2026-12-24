@@ -35,9 +35,30 @@ try {
     & $cli build $templates "$work/Setup.exe" --platform windows --installer
     Assert ($LASTEXITCODE -ne 0) 'Replaced an existing setup program'
 
+    # Virus scanners hold files that were just written, also after the setup program is finished.
+    $scanner = Start-Job -ArgumentList $work {
+        param($work)
+        while (-not ($file = Get-Item "$work/.surface-build-*/app/app.php" -Force -ErrorAction SilentlyContinue)) { Start-Sleep -Milliseconds 20 }
+        $held = [IO.File]::Open($file.FullName, 'Open', 'Read', 'Read')
+        while (-not (Test-Path "$work/Scanned.exe")) { Start-Sleep -Milliseconds 20 }
+        Start-Sleep -Seconds 2
+        $held.Dispose()
+    }
+    # The job must be waiting before the build makes the folder.
+    while ($scanner.State -eq 'NotStarted') { Start-Sleep -Milliseconds 50 }
+    & $cli build $templates "$work/Scanned.exe" --platform windows --installer
+    Assert ($LASTEXITCODE -eq 0) 'The build failed because a scanner held a file'
+    $scanner | Wait-Job | Receive-Job
+    Assert (-not (Get-ChildItem $work -Force -Filter '.surface-build-*')) 'The build left its working folder behind'
+
     Copy-Item $templates "$work/hello" -Recurse
+    # Fits in the project, but passes Windows' limit of 260 characters in the longer working folder.
+    $deep = "$work/hello/" + 'd' * 60
+    New-Item -ItemType Directory $deep | Out-Null
+    Set-Content ("$deep/" + 'f' * (240 - $deep.Length) + '.txt') 'deep'
     & $cli build "$work/hello" --installer
-    Assert ($LASTEXITCODE -eq 0 -and (Test-Path "$work/hello-setup.exe")) 'No setup program beside the project'
+    Assert ($LASTEXITCODE -eq 0 -and (Test-Path "$work/hello-setup.exe")) 'No setup program for a project with long paths'
+    Assert (-not (Get-ChildItem $work -Force -Filter '.surface-build-*')) 'The build left long paths behind'
 
     Invoke-Setup "$work/Setup.exe"
     foreach ($file in 'app.exe', 'php8.dll', 'app/app.php', 'uninstall.exe') {
