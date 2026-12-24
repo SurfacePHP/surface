@@ -100,13 +100,15 @@ if ($Command -eq 'build') {
         Set-Content "$staging/app-name" -Encoding UTF8 -Value (Split-Path -Leaf $projectDir)
         # Windows ships bsdtar; keep installed Composer dependencies but
         # exclude local build state and conventional environment secrets.
+        # Git Bash puts its own tar, which rejects drive letters, first in PATH.
+        $tar = "$env:SystemRoot/System32/tar.exe"
         $archive = "$staging/project.tar"
-        tar.exe -cf $archive -C $projectDir --exclude=.git --exclude=.surface `
+        & $tar -cf $archive -C $projectDir --exclude=.git --exclude=.surface `
             --exclude=target --exclude=.env --exclude='.env.*' --exclude=auth.json `
             --exclude=.npmrc --exclude='*.pem' --exclude='*.key' --exclude='*.p12' `
             --exclude='*.pfx' --exclude='*.jks' --exclude='*.keystore' --exclude=id_rsa --exclude=id_ed25519 .
         if ($LASTEXITCODE -ne 0) { throw 'Project archive failed.' }
-        tar.exe -xf $archive -C "$staging/app"
+        & $tar -xf $archive -C "$staging/app"
         if ($LASTEXITCODE -ne 0) { throw 'Project extraction failed.' }
         Remove-Item -LiteralPath $archive
         Set-Content "$staging/run.cmd" -Encoding ASCII -Value @(
