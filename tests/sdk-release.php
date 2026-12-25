@@ -182,6 +182,16 @@ touch($marker);
 $package = new ZipArchive();
 ensure($package->open("$release/surface-sdk-$target.zip") === true, 'Invalid SDK archive');
 $withStudio = $package->locateName('studio/start.php') !== false;
+if ($withStudio) {
+    $studioVersion = readJson(ROOT . '/scripts/component-versions.json')->studio;
+    ensure($package->getFromName('studio/component-version') === $studioVersion, 'Wrong Studio component version');
+}
+if (is_file("$source/android/runtime.json")) {
+    ensure(
+        $package->statName('android/runtime.zip')['comp_method'] === ZipArchive::CM_STORE,
+        'Compressed the Android runtime twice',
+    );
+}
 $package->close();
 ensure($withStudio || ($argv[3] ?? '') === '--sdk-only', 'Release must include Studio');
 if ($withStudio) {
@@ -200,12 +210,48 @@ foreach (['--check' => '0.0.0', $version => $version] as $action => $expected) {
     );
     if ($withStudio) {
         ensure(trim(file_get_contents("$sdk/studio/studio-version")) === $expected, 'Studio update mismatch');
+        if ($action !== '--check') {
+            ensure(file_get_contents("$sdk/studio/component-version") === $studioVersion, 'Wrong Studio after upgrade');
+        }
     }
 }
 if ($withStudio) {
     ensure(is_file("$sdk/studio/start.php") && is_file("$sdk/studio/public/build/app.js"), 'Studio is incomplete');
 } else {
     ensure(!is_dir("$sdk/studio") && !is_file("$sdk/studio.sha256"), 'Unexpected private Studio content');
+}
+if (is_file("$source/android/runtime.json")) {
+    $index = readJson("$sdk/android/runtime.json");
+    ensure(
+        is_executable("$sdk/android/surface-android-libraries")
+        && is_executable("$sdk/surface-watch")
+        && hash_file('sha256', "$sdk/surface-watch") === hash_file('sha256', "$source/surface-watch")
+        && is_file("$sdk/android/host-api.jar")
+        && hash_file('sha256', "$sdk/android/host-api.jar") === hash_file('sha256', "$source/android/host-api.jar")
+        && hash_file('sha256', "$sdk/android/runtime.zip") === $index->sha256
+        && count((array) $index->libraries) === 4 && !is_dir("$sdk/android/lib"),
+        'Incorrect installed Android runtime',
+    );
+    $runtime = new ZipArchive();
+    ensure(
+        $runtime->open("$sdk/android/runtime.zip", ZipArchive::RDONLY | ZipArchive::CHECKCONS) === true
+        && $runtime->numFiles === 4,
+        'Invalid Android runtime archive',
+    );
+    foreach (['arm64-v8a', 'x86_64'] as $abi) {
+        foreach (['libnsh.so', 'libphp.so'] as $file) {
+            $name = "lib/$abi/$file";
+            $entry = $runtime->getStream($name);
+            $hash = hash_init('sha256');
+            ensure(
+                is_resource($entry) && hash_update_stream($hash, $entry) > 0
+                && hash_final($hash) === $index->libraries->$name,
+                "Incorrect Android runtime library: $name",
+            );
+            fclose($entry);
+        }
+    }
+    $runtime->close();
 }
 verifyCatalog(json_decode(output([$cli, '--nsh-api']), flags: JSON_THROW_ON_ERROR));
 run([$cli, 'check', 'templates']);
@@ -237,5 +283,6 @@ clearstatcache();
 ensure(is_file($marker) && trim(file_get_contents("$sdk/sdk-version")) === '0.0.0', 'Rollback failed');
 if ($withStudio) {
     ensure(trim(file_get_contents("$sdk/studio/studio-version")) === '0.0.0', 'Studio rollback failed');
+    ensure(!file_exists("$sdk/studio/component-version"), 'Stale Studio marker after rollback');
 }
 echo "$target: ZIP upgrade, native catalog, CLI and rollback passed\n";

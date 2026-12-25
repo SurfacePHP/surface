@@ -1,5 +1,9 @@
 //! Test host for SurfacePHP's native GPU renderer integration.
 #[cfg(target_os = "linux")]
+#[path = "../runtime/linux_renderer.rs"]
+mod linux_renderer;
+
+#[cfg(target_os = "linux")]
 mod linux {
     use nsh_gpu::{wgpu, GpuFrame, GpuRenderer};
     use serde_json::Value;
@@ -67,6 +71,7 @@ mod linux {
 
 #[cfg(target_os = "linux")]
 fn main() -> std::process::ExitCode {
+    linux_renderer::configure_renderer();
     linux::run()
 }
 

@@ -1,13 +1,13 @@
 [package]
 name = "surface-nsh-backend"
-version = "0.1.0"
+version = "1.0.0-rc.2"
 edition = "2021"
 
 [features]
 default = ["full"]
 full = ["camera", "location", "photos", "push", "share", "speech", "editor", "rich-editor", "charts", "terminal", "highlight", "math", "emoji-picker", "clipboard", "files", "haptics", "notifications", "network"]
 clipboard = []
-files = []
+files = ["dep:image", "dep:libc"]
 haptics = []
 notifications = []
 network = []
@@ -16,7 +16,7 @@ location = ["nsh-extra/location"]
 photos = ["nsh-extra/photos"]
 push = ["nsh-extra/push", "dep:ureq"]
 share = ["nsh-extra/share"]
-speech = ["nsh-extra/speech"]
+speech = ["nsh-extra/speech", "dep:libc"]
 editor = ["nsh-base/editor"]
 rich-editor = ["nsh-base/rich-editor"]
 charts = ["nsh-base/plot"]
@@ -32,11 +32,17 @@ nsh-extra = { git = "https://github.com/longbridge/nsh", rev = "b799cb02bf7b01ff
 base64 = "0.22"
 serde_json = "1"
 
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = { version = "0.2", optional = true }
+
+[target.'cfg(any(target_os = "linux", target_os = "windows"))'.dependencies]
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "gif", "webp"], optional = true }
+
 [target.'cfg(target_os = "android")'.dependencies]
 tokio = { version = "1", features = ["sync"] }
 
 [target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]
-ureq = { version = "3.5", optional = true }
+ureq = { version = "3.5.2", optional = true }
 
 [dev-dependencies]
 nsh-testing = { git = "https://github.com/longbridge/nsh", version = "0.10.1", rev = "b799cb02bf7b01ffec81b2d2df6b42fee56f9b74" }

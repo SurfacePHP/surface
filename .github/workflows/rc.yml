@@ -1,0 +1,69 @@
+name: SurfacePHP release candidate
+
+on:
+  push:
+    branches: ['ci/rc/1.0.0-rc.*']
+
+# No job in this workflow can publish a release, create tags or modify the source.
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: release-candidate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  source:
+    if: github.repository == 'SurfacePHP/surface' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify candidate pins and public sources
+        run: |
+          python3 scripts/rc-source.py "$GITHUB_REF_NAME"
+          python3 scripts/component-versions.py
+          python3 scripts/package-catalog.py candidate/catalog --dev-client tools/local-dev-client
+          tar -C candidate -cf catalog.tar catalog
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: rc-catalog
+          path: catalog.tar
+          if-no-files-found: error
+          retention-days: 7
+
+  sdk:
+    needs: source
+    uses: ./.github/workflows/native-sdk.yml
+    with:
+      candidate: true
+
+  apple:
+    needs: source
+    uses: ./.github/workflows/apple-native.yml
+    with:
+      candidate: true
+
+  apple-plugins:
+    needs: source
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [ios, macos]
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: python3 -B tests/${{ matrix.target }}-probes.py --plugins plugins --report probes.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: rc-${{ matrix.target }}-probes
+          path: probes.json
+          if-no-files-found: error
+          retention-days: 7

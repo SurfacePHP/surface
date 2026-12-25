@@ -171,6 +171,15 @@ function androidPlugin(string $project, object $package, string $id, mixed $andr
     );
     $libraries = $android['libraries'];
     ensure(is_array($libraries) && array_is_list($libraries), "Invalid libraries for '$id'");
+    $generated = $android['generatedLibraries'] ?? [];
+    ensure(
+        is_array($generated) && array_is_list($generated) && array_all(
+            $generated,
+            static fn($path) => is_string($path) && in_array($path, $libraries, true)
+                && preg_match('/^[\w-]+\.aar$/D', $path),
+        ),
+        "Invalid generated libraries for '$id'",
+    );
     foreach ($libraries as $index => $path) {
         if ($path === 'zxing-core') {
             continue;
@@ -181,9 +190,24 @@ function androidPlugin(string $project, object $package, string $id, mixed $andr
             && !in_array('..', explode('/', $path), true),
             "Invalid Android library for '$id'",
         );
-        $file = realpath("$base/$path");
+        $parent = $base;
+        if (in_array($path, $generated, true) && is_file("$project/.surface/local/state.json")) {
+            // Keep app-specific inputs outside the Composer tree. A config
+            // generated for a different application ID must never be reused.
+            $appId = getenv('SURFACE_ANDROID_APP_ID');
+            ensure(
+                is_string($appId) && preg_match('/^[a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z][a-zA-Z0-9_]*)+$/D', $appId),
+                "Set SURFACE_ANDROID_APP_ID before configuring '$id'",
+            );
+            $parent = realpath($project);
+            foreach (['.surface', 'android', $appId, $id] as $segment) {
+                $parent .= DIRECTORY_SEPARATOR . $segment;
+                ensure(!is_link($parent), "Invalid generated library directory for '$id'");
+            }
+        }
+        $file = realpath("$parent/$path");
         ensure(
-            $file && is_file($file) && !is_link("$base/$path") && str_starts_with($file, $base . DIRECTORY_SEPARATOR),
+            $file && is_file($file) && !is_link("$parent/$path") && str_starts_with($file, $parent . DIRECTORY_SEPARATOR),
             "Missing or unsafe Android library '$path' for '$id'",
         );
         $libraries[$index] = $file;
@@ -217,7 +241,23 @@ function androidPlugin(string $project, object $package, string $id, mixed $andr
         );
         $features[$feature] = $required;
     }
-    return compact('class', 'sources', 'files', 'permissions', 'libraries', 'features', 'maven', 'metadata');
+    $appLinkHost = null;
+    if (array_key_exists('appLinks', $android)) {
+        ensure(is_bool($android['appLinks']), "Invalid App Links declaration for '$id'");
+        $name = 'SURFACE_' . strtoupper($id) . '_HOST';
+        if ($android['appLinks'] && ($host = getenv($name)) !== false) {
+            ensure(validDomainName($host), "Invalid $name for plugin '$id'");
+            $appLinkHost = $host;
+        }
+    }
+    return compact('class', 'sources', 'files', 'permissions', 'libraries', 'features', 'maven', 'metadata', 'appLinkHost');
+}
+
+function validDomainName(string $host): bool
+{
+    return strlen($host) <= 253 && str_contains($host, '.') && !str_ends_with($host, '.')
+        && filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)
+        && preg_match('/\.[a-z][a-z0-9-]*$/D', $host) && strtolower($host) === $host;
 }
 
 function androidSettings(array $plugins): array
@@ -237,7 +277,7 @@ function androidSettings(array $plugins): array
     return [$metadata, $maven];
 }
 
-function discover(string $project): array
+function nativePackages(string $project): array
 {
     $plugins = [];
     foreach (installedPackages($project) as $package) {
@@ -249,11 +289,20 @@ function discover(string $project): array
         ensure(is_string($id) && preg_match('/^[a-z][a-z0-9_]{0,63}$/D', $id), 'Invalid SurfacePHP plugin id');
         ensure(!property_exists($meta, 'abi') || $meta->abi === 1, "Unsupported native plugin ABI for '$id'");
         ensure(!array_key_exists($id, $plugins), "Duplicate SurfacePHP plugin id: $id");
+        $plugins[$id] = [$package, $meta];
+    }
+    ksort($plugins);
+    return $plugins;
+}
+
+function discover(string $project): array
+{
+    $plugins = [];
+    foreach (nativePackages($project) as $id => [$package, $meta]) {
         $plugins[$id] = property_exists($meta, 'android')
             ? androidPlugin($project, $package, $id, $meta->android)
             : null;
     }
-    ksort($plugins);
     return $plugins;
 }
 
@@ -383,9 +432,9 @@ function selectedLibrary(string $platform, string $name): ?string
     $version = trim(file_get_contents(__DIR__ . '/sdk-version'));
     ensure(preg_match('/^\d+\.\d+\.\d+(?:-[a-z0-9.]+)?$/D', $version) === 1, 'Invalid SDK version');
     $asset = str_replace('/', '-', $key);
-    $local = getenv('SURFACE_PLUGIN_ASSETS');
+    $local = getenv('SURFACE_PLUGIN_ASSETS') ?: localReleaseDirectory();
     $url = $local
-        ? 'file://' . (PHP_OS_FAMILY === 'Windows' ? '/' : '') . str_replace('\\', '/', "$local/$asset")
+        ? localFileUrl("$local/$asset")
         : "https://github.com/SurfacePHP/surface/releases/download/v$version/$asset";
     directory($cache);
     $temp = temporary($cache, '.download-');
@@ -407,6 +456,93 @@ function selectedLibrary(string $platform, string $name): ?string
     }
 }
 
+/** Keep per-app settings out of the SDK's shared native libraries. */
+function stageUpdateSettings(string $destination): void
+{
+    $build = getenv('SURFACE_APP_BUILD');
+    $url = getenv('SURFACE_UPDATE_URL');
+    $settings = [];
+    if ($build !== false) {
+        ensure(
+            (bool) preg_match('/^[1-9][0-9]*$/D', $build) && (string) (int) $build === $build,
+            'SURFACE_APP_BUILD must be a positive integer',
+        );
+        $settings['build'] = $build;
+    }
+    if ($url !== false) {
+        $parts = parse_url($url);
+        ensure(
+            strlen($url) <= 2048 && !str_contains($url, '\\') && filter_var($url, FILTER_VALIDATE_URL)
+            && ($parts['scheme'] ?? null) === 'https' && !empty($parts['host'])
+            && !isset($parts['user']) && !isset($parts['pass']),
+            'SURFACE_UPDATE_URL must be an HTTPS page without credentials',
+        );
+        $settings['url'] = $url;
+    }
+    if ($settings) {
+        writeJson("$destination/force-update.json", $settings);
+    }
+}
+
+/** Only declared, public connection details can be embedded in a desktop app. */
+function stageDesktopSettings(string $id, mixed $fields, string $destination): void
+{
+    $names = ['origin' => 'ORIGIN', 'rpId' => 'RP_ID', 'ca' => 'CA_FILE'];
+    ensure(
+        is_array($fields) && array_is_list($fields)
+        && array_all($fields, static fn($field) => is_string($field) && isset($names[$field]))
+        && count($fields) === count(array_unique($fields)),
+        "Invalid desktop settings for '$id'",
+    );
+    $settings = [];
+    foreach ($fields as $field) {
+        $name = 'SURFACE_' . strtoupper($id) . '_' . $names[$field];
+        $value = getenv($name);
+        if ($value === false) {
+            continue;
+        }
+        $message = "Invalid $name for plugin '$id'";
+        if ($field === 'ca') {
+            // Never copy an arbitrary file, private key or trailing PEM object.
+            ensure(
+                (str_starts_with($value, '/') || preg_match('~^[A-Za-z]:[/\\\\]~', $value))
+                && !is_link($value) && is_file($value) && filesize($value) <= 65536
+                && function_exists('openssl_x509_read'),
+                $message,
+            );
+            $pem = file_get_contents($value, length: 65537);
+            ensure(
+                is_string($pem) && strlen($pem) <= 65536
+                && preg_match('~\A-----BEGIN CERTIFICATE-----\r?\n[A-Za-z0-9+/=\r\n]+-----END CERTIFICATE-----\s*\z~', $pem)
+                && ($cert = @openssl_x509_read($pem)) && openssl_x509_export($cert, $public)
+                && trim(str_replace("\r\n", "\n", $pem)) === trim($public)
+                && str_contains(openssl_x509_parse($cert)['extensions']['basicConstraints'] ?? '', 'CA:TRUE'),
+                $message,
+            );
+            $settings[$field] = $public;
+            continue;
+        }
+        if ($field === 'rpId') {
+            ensure(validDomainName($value), $message);
+            $settings[$field] = $value;
+            continue;
+        }
+        ensure(
+            preg_match('~\Ahttps://([A-Za-z0-9.-]{1,253})(?::([1-9][0-9]{0,4}))?/?\z~', $value, $parts)
+            && (int) ($parts[2] ?? 443) <= 65535
+            && !str_ends_with($parts[1], '.')
+            && filter_var($parts[1], FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)
+            && (!preg_match('/(?:^|\.)(?:[0-9]+|0x[0-9a-f]+)$/iD', $parts[1])
+                || filter_var($parts[1], FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)),
+            $message,
+        );
+        $settings[$field] = rtrim($value, '/');
+    }
+    if ($settings) {
+        writeJson("$destination/$id.settings.json", $settings);
+    }
+}
+
 function stagePlugins(string $project, string $platform, string $destination, string $fallback): void
 {
     ensure(
@@ -419,25 +555,33 @@ function stagePlugins(string $project, string $platform, string $destination, st
     );
     directory($destination);
     $override = getenv('SURFACE_PLUGIN_CACHE');
-    $caches = $override ? [$override] : ["$project/.surface/plugins", $fallback];
-    // These mobile packages have no desktop library. Keep native dependencies
-    // such as Device mandatory even when a project also targets Android.
-    $mobileOnly = [
-        'background_tasks',
-        'ble',
-        'calendar',
-        'contacts',
-        'force_update',
-        'native_maps',
-        'nfc',
-        'qr_scanner',
-        'screenshots',
-        'shortcuts',
-        'text_to_speech',
-    ];
+    $caches = $override ? [$override] : ["$project/.surface/plugins", "$project/.surface/local/native", $fallback];
     $unavailable = [];
-    foreach (discover($project) as $id => $android) {
-        $name = match (explode('/', $platform)[0]) {
+    $os = explode('/', $platform)[0];
+    foreach (nativePackages($project) as $id => [$package, $meta]) {
+        if ($os === 'android' && property_exists($meta, 'android')) {
+            androidPlugin($project, $package, $id, $meta->android);
+            continue;
+        }
+        if ($os !== 'android') {
+            $desktop = $meta->desktopPlatforms ?? ($id === 'nfc' ? [] : ['linux', 'macos', 'windows']);
+            ensure(
+                is_array($desktop) && array_is_list($desktop)
+                && array_all($desktop, static fn($p) => in_array($p, ['linux', 'macos', 'windows'], true)),
+                "Invalid desktop platforms for '$id'",
+            );
+            if (!in_array($os, $desktop, true)) {
+                $unavailable[] = $id;
+                continue;
+            }
+            if ($id === 'force_update' && $package->name === 'surfacephp/force-update') {
+                stageUpdateSettings($destination);
+            }
+            if (property_exists($meta, 'desktopSettings')) {
+                stageDesktopSettings($id, $meta->desktopSettings, $destination);
+            }
+        }
+        $name = match ($os) {
             'windows' => "surface_plugin_$id.dll",
             'macos' => "libsurface_plugin_$id.dylib",
             default => "libsurface_plugin_$id.so",
@@ -457,19 +601,12 @@ function stagePlugins(string $project, string $platform, string $destination, st
             copy($library, "$destination/$name");
             continue;
         }
-        if ($android !== null && str_starts_with($platform, 'android/')) {
-            continue;
-        }
-        if ($android !== null && in_array($id, $mobileOnly, true)) {
-            $unavailable[] = $id;
-            continue;
-        }
         throw new RuntimeException(
             "Missing binary for SurfacePHP plugin '$id' on $platform (set SURFACE_PLUGIN_CACHE or build the plugin)",
         );
     }
     if ($unavailable) {
-        fwrite(STDERR, "Mobile plugins unavailable on $platform: " . implode(', ', $unavailable) . "\n");
+        fwrite(STDERR, "Plugins unavailable on $platform: " . implode(', ', $unavailable) . "\n");
     }
 }
 
@@ -487,7 +624,10 @@ if (realpath($argv[0]) === __FILE__) {
         case 'stage':
             stagePlugins(...array_slice($argv, 2));
             break;
+        case 'stage-project':
+            stageProject($argv[2], $argv[3], ($argv[4] ?? 'native') !== 'native');
+            break;
         default:
-            throw new RuntimeException('Expected features, all, discover or stage');
+            throw new RuntimeException('Expected features, all, discover, stage or stage-project');
     }
 }

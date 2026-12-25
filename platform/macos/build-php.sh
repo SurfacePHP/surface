@@ -25,17 +25,18 @@ tar -xf "$archive" -C "$source" --strip-components=1
     export LIBXML_CFLAGS="-I$SDKROOT/usr/include/libxml2" LIBXML_LIBS="-lxml2"
     export SQLITE_CFLAGS="-I$SDKROOT/usr/include" SQLITE_LIBS="-lsqlite3"
     export CC="$(xcrun --find clang)" CXX="$(xcrun --find clang++)"
+    deps="$source/surface-libs"
+    bash "$root/platform/macos/build-php-libs.sh" "$deps"
+    source "$root/platform/macos/php-profile.sh"
+    surface_php_profile "$deps"
     # Make the Darwin host explicit: PHP's Embed configure checks host_alias.
     triplet="$(build/config.guess)"
     ./configure --build="$triplet" --host="$triplet" --prefix="$prefix" \
-        --enable-embed=shared --disable-all --enable-cli --disable-cgi \
-        --disable-phpdbg --without-pear --without-pcre-jit \
-        --disable-opcache-jit --enable-ctype --enable-filter \
-        --enable-tokenizer --enable-session --enable-fileinfo --enable-pcntl --enable-posix --enable-phar --with-zlib \
-        --enable-pdo --with-pdo-sqlite --with-iconv="$SDKROOT/usr" --with-libxml --enable-xml --enable-dom \
-        --enable-mbstring --disable-mbregex
+        "${php_features[@]}" --with-iconv="$SDKROOT/usr"
     make -j"${JOBS:-$(sysctl -n hw.ncpu)}"
     make install
+    cp "$deps/OPENSSL-LICENSE" "$deps/LIBZIP-LICENSE" "$work/"
+    check_surface_php "$prefix/bin/php"
 )
 test -x "$prefix/bin/php-config"
 test -x "$prefix/bin/php"

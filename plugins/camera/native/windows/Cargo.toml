@@ -1,0 +1,16 @@
+[package]
+name="surface-plugin-camera-windows"
+version="1.0.0-rc.2"
+edition="2021"
+license="MIT"
+
+[lib]
+name="surface_plugin_camera"
+crate-type=["cdylib"]
+path="lib.rs"
+
+[dependencies]
+serde_json="1"
+tempfile="3"
+wait-timeout="0.2"
+zune-jpeg="0.5.17"

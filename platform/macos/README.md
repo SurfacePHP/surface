@@ -6,8 +6,8 @@ artifact exists yet.
 
 ## Build the SDK on a Mac
 
-Install Apple Xcode command-line tools (`xcode-select --install`), PHP 8.4+,
-Rust/Cargo and the native Rust target. Build on a native Apple Silicon or
+Install Apple Xcode command-line tools (`xcode-select --install`), PHP 8.4.1+,
+Composer, Python 3, CMake, Perl, pkg-config, Rust/Cargo and the native Rust target. Build on a native Apple Silicon or
 Intel host (do not mix Rosetta and native toolchains), with the checkout path
 free of whitespace.
 
@@ -21,9 +21,13 @@ PHP 8.5.12 is downloaded from php.net and its SHA-256 verified; alternatively
 set `PHP_SOURCE_ARCHIVE` to that exact release archive. The build uses the
 Apple SDK, a deployment target of macOS 14.0 (required by NSH), and a separate
 prefix for each host architecture. It enables the Embed shared SAPI plus PHP
-CLI with minimal built-in modules (including JSON, ctype and session). This
-does not provide the full Linux SDK extension set (e.g. PDO/SQLite, curl, XML,
-OpenSSL, mbstring, intl). It intentionally uses no Homebrew dependencies.
+CLI with built-in modules including JSON, ctype, session, PDO/SQLite, XML,
+DOM, mbstring, OpenSSL and ZIP. Composer's artifact repository requires
+`ext-zip`, including when it runs under `php -n`. The build verifies and
+statically links OpenSSL 3.5.10 and libzip 1.12.1. Set `OPENSSL_SOURCE_ARCHIVE`
+and `LIBZIP_SOURCE_ARCHIVE` to absolute paths to the corresponding `.tar.gz`
+files for an offline build. The runtime uses system zlib and has no Homebrew
+library dependencies. The configuration omits the curl and intl extensions.
 NSH and Rust dependencies come from the locked Cargo dependency graph.
 
 The SDK is created at `dist/surface-sdk-macos-arm64` or
@@ -60,10 +64,32 @@ read-only application content; do not store persistent state inside the bundle.
 Local ad-hoc signing is for development. Developer ID signing, hardened runtime
 and notarization are separate, untested distribution steps.
 
+Build a project-specific `.app` to test permissions. The installed camera,
+location, speech and Bluetooth features supply default explanations; set
+`SURFACE_MACOS_CAMERA_REASON`, `SURFACE_MACOS_LOCATION_REASON`,
+`SURFACE_MACOS_MICROPHONE_REASON`, `SURFACE_MACOS_SPEECH_REASON` or
+`SURFACE_MACOS_BLUETOOTH_REASON` to give the user the purpose in your app.
+With Permissions alone only explicit camera, location and microphone reasons
+are included. A missing usage description rejects a new prompt in the plugin.
+`python3 tests/apple-privacy.py` checks key selection and the absence of
+unrelated keys with stand-ins for the Apple command-line tools.
+
 On macOS, verify the builder's headless checks succeed, then move the SDK
 to a different directory and check again. Open the packaged app and confirm the
 sample counter renders and changes from 0 to 2 after two clicks. Test on each
 architecture before claiming native support.
+
+`platform/macos/stage-ios.sh` includes the current working sources in the
+iOS builder. It also works from a restored source snapshot. Run
+`python3 tests/ios-builder.py` with Python 3.12+ to check the archive,
+Cargo metadata and generated registry without Xcode. Compiling and running
+the resulting mobile app requires Xcode and the iOS SDK. The installed iOS
+builder reuses the SDK's production PHP files and Composer dependencies.
+It does not run Composer for every bundle. Install the app's own dependencies
+before building. The first native build may still fetch PHP sources, Cargo
+crates and any configured XCFrameworks. For offline local
+package installation, set `SURFACE_COMPOSER_PHAR` to the verified Composer
+2.11.3 PHAR when building the SDK and package it with a local catalog.
 
 ## System WebKit feasibility
 

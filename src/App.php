@@ -168,6 +168,15 @@ final class App
         $calls = NshCallbacks::calls();
         if ($calls !== []) {
             $snapshot['calls'] = $calls;
+        } elseif (
+            PHP_SAPI === 'embed'
+            && self::$preview === null
+            && !NshCallbacks::hasHandles()
+            && !NativeRequest::hasPending()
+        ) {
+            // Only the local embedded host consumes this hint. Preview workers
+            // must keep polling for edits, reconnects and remote completions.
+            $snapshot['idle'] = true;
         }
         $snapshot = json_encode($snapshot, JSON_THROW_ON_ERROR);
 

@@ -7,7 +7,7 @@ out="$(realpath -m "$2")"
 archive=surface-sdk-linux-x64.zip
 manifest=install-linux-x64.txt
 read -r version digest < "$release/$manifest"
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ && "$digest" =~ ^[0-9a-f]{64}$ ]]
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[1-9][0-9]*)?$ && "$digest" =~ ^[0-9a-f]{64}$ ]]
 [[ "$(sha256sum < "$release/$archive" | cut -d' ' -f1)" == "$digest" ]]
 [[ "$(unzip -p "$release/$archive" studio/studio-version)" == "$version" ]]
 [[ "$(unzip -p "$release/$archive" studio/studio-revision)" == "$(cat "$here/../../../scripts/studio-revision")" ]]
@@ -17,6 +17,7 @@ mkdir -m700 "$out"
 work="$(mktemp -d "$out/.build.XXXXXXXX")"
 trap 'rm -rf "$work"' EXIT
 cd "$work"
+umask 022
 id=dev.surfacephp.Studio
 icon="share/icons/hicolor/scalable/apps/$id.svg"
 desktop="share/applications/$id.desktop"
@@ -25,6 +26,11 @@ install -Dm755 "$here/surface" usr/bin/surface
 install -Dm644 "$here/$id.desktop" "usr/$desktop"
 install -Dm644 "$here/../../../resources/branding/mark.svg" "usr/$icon"
 install -m644 "$release/$archive" "$release/$manifest" usr/share/surfacephp/
+if unzip -Z1 "$release/$archive" | grep -Fx catalog.sha256 >/dev/null; then
+    # The ZIP and its pinned offline catalog remain independent artifacts.
+    python3 "$here/offline.py" "$release" "$work/offline.zip"
+    unzip -q offline.zip -d usr/share/surfacephp
+fi
 mkdir -p usr/share/licenses/surfacephp
 unzip -p "$release/$archive" LICENSE > usr/share/licenses/surfacephp/LICENSE
 base="surfacephp-$version-x86_64"
@@ -65,8 +71,14 @@ cp usr/bin/surface "usr/$desktop" "usr/$icon" "$out/aur/"
 (
     cd "$out/aur"
     sums="$(sha256sum surface "$id.desktop" "$id.svg" | cut -d' ' -f1 | paste -sd' ')"
-    sed -e "s/@ARCH_VERSION@/${version/-beta./beta}/g" -e "s/@VERSION@/$version/g" \
+    arch_version="${version/-beta./beta}"
+    sed -e "s/@ARCH_VERSION@/${arch_version/-rc./rc}/g" -e "s/@VERSION@/$version/g" \
         -e "s/@SUMS@/$digest $sums/" "$here/PKGBUILD.in" > PKGBUILD
+    if [[ -f "$work/offline.zip" ]]; then
+        cp "$work/offline.zip" "surface-offline-$version.zip"
+        printf '\nsource+=(surface-offline-%s.zip)\nnoextract+=(surface-offline-%s.zip)\nsha256sums+=(%s)\n' \
+            "$version" "$version" "$(sha256sum < "$work/offline.zip" | cut -d' ' -f1)" >> PKGBUILD
+    fi
     makepkg --printsrcinfo > .SRCINFO
 )
 cp "$out/aur/"* arch/
@@ -77,7 +89,8 @@ mkdir AppDir
 mv usr AppDir/
 ln -s "usr/$desktop" "AppDir/$id.desktop"
 ln -s "usr/$icon" "AppDir/$id.svg"
-ln -s "$id.svg" AppDir/.DirIcon
+rsvg-convert -w 256 -h 256 "AppDir/$id.svg" -o "AppDir/$id.png"
+ln -s "$id.png" AppDir/.DirIcon
 cat > AppDir/AppRun <<'EOF'
 #!/bin/bash
 if [[ $# == 0 ]]; then set -- studio; fi
@@ -95,7 +108,7 @@ sed -i '2i if [[ $# == 0 ]]; then set -- studio; fi' build/files/bin/surface
 flatpak build-finish --command=surface --share=ipc --share=network --socket=wayland \
     --socket=fallback-x11 --device=dri --filesystem='~/SurfaceProjects:create' build
 branch=stable
-if [[ "$version" == *-beta.* ]]; then branch=beta; fi
+if [[ "$version" == *-beta.* || "$version" == *-rc.* ]]; then branch=beta; fi
 flatpak build-export repo build "$branch"
 flatpak build-bundle --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo repo "$out/$base.flatpak" "$id" "$branch"
 (cd "$out" && sha256sum ./*.deb ./*.rpm ./*.pkg.tar.zst ./*.AppImage ./*.flatpak > SHA256SUMS)

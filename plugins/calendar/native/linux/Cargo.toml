@@ -1,0 +1,17 @@
+[package]
+name="surface-plugin-calendar-linux"
+version="1.0.0-rc.2"
+edition="2021"
+license="MIT"
+
+[lib]
+name="surface_plugin_calendar"
+crate-type=["cdylib"]
+path="lib.rs"
+
+[dependencies]
+serde_json="1"
+open="5"
+tempfile="3"
+chrono="0.4"
+uuid={version="1",features=["v4"]}

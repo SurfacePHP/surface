@@ -8,8 +8,8 @@ foreach ($plugin in Get-ChildItem "$root/plugins" -Directory) {
     $slug = $plugin.Name
     $manifest = if ($slug -eq 'device') { "$($plugin.FullName)/Cargo.toml" } else { "$($plugin.FullName)/native/windows/Cargo.toml" }
     if (-not (Test-Path $manifest)) { continue }
-    $targetDir = "$root/.surface/plugin-target/$slug/windows"
-    cargo build --manifest-path $manifest --target-dir $targetDir --target $target --release
+    $targetDir = "$root/.surface/plugin-target/windows"
+    cargo build --locked --manifest-path $manifest --target-dir $targetDir --target $target --release
     if ($LASTEXITCODE -ne 0) { throw "Plugin build failed: $slug" }
     $id = $slug.Replace('-', '_')
     Copy-Item "$targetDir/$target/release/surface_plugin_$id.dll" $destination -Force

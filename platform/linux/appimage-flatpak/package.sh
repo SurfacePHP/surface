@@ -60,9 +60,25 @@ if [[ "$format" == appimage ]]; then
     install -m 644 "$here/surface.svg" "$appdir/usr/share/icons/hicolor/scalable/apps/$id.svg"
     ln -s "usr/share/applications/$id.desktop" "$appdir/$id.desktop"
     ln -s "usr/share/icons/hicolor/scalable/apps/$id.svg" "$appdir/$id.svg"
-    ln -s "$id.svg" "$appdir/.DirIcon"
+    if command -v rsvg-convert >/dev/null; then
+        rsvg-convert -w 256 -h 256 "$here/surface.svg" -o "$appdir/$id.png"
+        ln -s "$id.png" "$appdir/.DirIcon"
+    elif command -v magick >/dev/null; then
+        magick -background none "$here/surface.svg" -resize 256x256 "$appdir/$id.png"
+        ln -s "$id.png" "$appdir/.DirIcon"
+    else
+        fail "Install rsvg-convert or ImageMagick to generate the AppImage PNG icon"
+    fi
+    # The private staging parent stays 0700; installed content is read-only
+    # to users other than the packager, even when the source umask was 077.
+    chmod -R a+rX,go-w "$appdir"
+    runtime=()
+    if [[ -n "${APPIMAGE_RUNTIME:-}" ]]; then
+        [[ -f "$APPIMAGE_RUNTIME" ]] || fail "APPIMAGE_RUNTIME must point to the verified runtime for $arch"
+        runtime=(--runtime-file "$(realpath -- "$APPIMAGE_RUNTIME")")
+    fi
     # The official AppImage tool can run without FUSE.
-    ARCH="$arch" APPIMAGE_EXTRACT_AND_RUN=1 "$tool" --no-appstream "$appdir" "$staging/result.AppImage"
+    ARCH="$arch" APPIMAGE_EXTRACT_AND_RUN=1 "$tool" --no-appstream "${runtime[@]}" "$appdir" "$staging/result.AppImage"
     chmod 755 "$staging/result.AppImage"
     mv -nT -- "$staging/result.AppImage" "$output"
     [[ ! -e "$staging/result.AppImage" ]] || fail "Destination already exists: $output"
@@ -91,6 +107,7 @@ else
     install -m 755 "$here/flatpak-launcher.sh" "$build/files/bin/surface"
     install -m 644 "$staging/$id.desktop" "$build/files/share/applications/$id.desktop"
     install -m 644 "$here/surface.svg" "$build/files/share/icons/hicolor/scalable/apps/$id.svg"
+    chmod -R a+rX,go-w "$build/files"
     flatpak build-finish --command=surface --share=ipc --share=network \
         --socket=x11 --socket=wayland --socket=pulseaudio --device=dri "$build"
     flatpak build-export "$staging/repo" "$build" stable

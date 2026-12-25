@@ -38,7 +38,19 @@ function validateSdk(string $root, ?string $expected = null): string
         'Darwin' => 'Surface.app/Contents/MacOS/surface.bin',
         default => 'surface.bin',
     };
-    ensure(is_file("$root/$launcher") && is_file("$root/$runtime"), 'Archive is not a complete SDK for this platform');
+    $php = match (PHP_OS_FAMILY) {
+        'Windows' => 'php.exe',
+        'Darwin' => 'Surface.app/Contents/MacOS/php',
+        default => 'php.bin',
+    };
+    foreach ([$launcher, $runtime, $php, 'cli.php', 'update-sdk.php', 'plugins.php', 'templates/app.php', 'templates/composer.json'] as $file) {
+        ensure(is_file("$root/$file") && !is_link("$root/$file"), "Incomplete SDK: $file");
+    }
+    if (PHP_OS_FAMILY !== 'Windows') {
+        foreach ([$launcher, $runtime, $php] as $file) {
+            ensure(is_executable("$root/$file"), "SDK file is not executable: $file");
+        }
+    }
     $file = "$root/sdk-version";
     $version = is_file($file) ? version(trim(file_get_contents($file))) : '0.1.0';
     ensure(
@@ -53,9 +65,8 @@ function channel(string $root): string
     $base = getenv('SURFACE_RELEASE_INDEX')
     ?: (is_file("$root/release-index-url") ? trim(file_get_contents("$root/release-index-url")) : '');
     ensure($base !== '', 'No release channel configured. Set SURFACE_RELEASE_INDEX to the official release-index URL.');
-    if (!str_contains($base, '://') && is_file($base)) {
-        $path = str_replace('\\', '/', realpath($base));
-        $base = 'file://' . (PHP_OS_FAMILY === 'Windows' ? '/' : '') . str_replace('%', '%25', $path);
+    if (!str_contains($base, '://')) {
+        $base = localFileUrl($base);
     }
     return $base;
 }
@@ -118,7 +129,8 @@ function archivePath(string $root, string $name): string
         $name !== ''
         && !str_starts_with($name, '/')
         && !strpbrk($name, "\\:\0")
-        && !in_array('..', explode('/', $name), true),
+        && !str_contains($name, '//')
+        && !array_intersect(['.', '..'], explode('/', $name)),
         "Unsafe archive path: $name",
     );
     return "$root/$name";
@@ -141,7 +153,8 @@ function extractSdk(string $archive, string $root): string
     $isZip = file_get_contents($archive, length: 2) === 'PK';
     if ($isZip && class_exists(ZipArchive::class)) {
         $zip = new ZipArchive();
-        ensure($zip->open($archive, ZipArchive::RDONLY) === true, 'Invalid ZIP archive');
+        ensure($zip->open($archive, ZipArchive::RDONLY | ZipArchive::CHECKCONS) === true, 'Invalid ZIP archive');
+        ensure($zip->numFiles <= 100000, 'Too many SDK archive entries');
         for ($i = 0; $i < $zip->numFiles; ++$i) {
             $entry = $zip->statIndex($i);
             $name = $entry['name'];
@@ -158,6 +171,7 @@ function extractSdk(string $archive, string $root): string
                 $stream = $zip->getStreamIndex($i);
                 writeMember($path, $entry['size'], $mode, $stream, $total);
                 fclose($stream);
+                ensure(hash_file('crc32b', $path) === sprintf('%08x', $entry['crc']), "Corrupt SDK member: $name");
             }
         }
         $zip->close();

@@ -1,6 +1,11 @@
 name: Apple native SDK smoke
 
 on:
+  workflow_call:
+    inputs:
+      candidate:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       ios_only:
@@ -70,12 +75,16 @@ jobs:
       - uses: ./.github/actions/native-cache
         with:
           platform: macos
-          php-hash: ${{ hashFiles('platform/macos/build-php.sh') }}
+          php-hash: ${{ hashFiles('platform/macos/build-php*.sh', 'platform/macos/php-profile.sh') }}
           php-paths: |
             .surface/macos/php-8.5.12/*/install
             .surface/macos/php-8.5.12/*/PHP-LICENSE
+            .surface/macos/php-8.5.12/*/OPENSSL-LICENSE
+            .surface/macos/php-8.5.12/*/LIBZIP-LICENSE
+      - uses: ./.github/actions/rc-catalog
+        if: inputs.candidate
       - name: Build plugins
-        if: inputs.private_plugins
+        if: inputs.private_plugins || inputs.candidate
         run: bash platform/macos/build-plugins.sh
       - name: Build SDK
         run: bash platform/macos/build-sdk.sh
@@ -103,6 +112,7 @@ jobs:
       - uses: ./.github/actions/build-studio
       - name: Package SDK
         run: |
+          if [[ -n "${SURFACE_LOCAL_CATALOG:-}" ]]; then test "$SURFACE_PACKAGE_MODE" = --with-studio; fi
           arch="$(uname -m)"
           case "$arch" in
             arm64) target=macos-arm64 ;;
@@ -155,8 +165,8 @@ jobs:
       - name: Validate all iOS plugin sources before building the runtime
         if: inputs.ios_only && steps.go.outputs.hit != 'true'
         run: |
-          composer --working-dir=apps/surface-go install --no-interaction --no-progress
-          php platform/apple/plugins/select.php apps/surface-go > "$RUNNER_TEMP/plugins.txt"
+          python3 apps/surface-go/prepare.py "$RUNNER_TEMP/surface-go"
+          php platform/apple/plugins/select.php "$RUNNER_TEMP/surface-go" > "$RUNNER_TEMP/plugins.txt"
           test "$(wc -l < "$RUNNER_TEMP/plugins.txt")" -eq 23
           while IFS= read -r plugin; do
             echo "Checking ${plugin%%=*}"

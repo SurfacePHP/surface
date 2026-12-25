@@ -90,8 +90,13 @@ function checkAction(string $id, Signal $devices, Signal $page, Signal $photos):
             yield NativeMaps::show(48.858_37, 2.294_48, 'Tour Eiffel');
             return 'Открыта карта Парижа';
         case 'version':
-            $v = yield ForceUpdate::check(2);
-            return 'Версия ' . $v['installed'] . ($v['required'] ? ' < 2: нужно обновление' : ': актуальна');
+            $fixture = __DIR__ . '/vendor/surface-test-build.txt';
+            $build = is_file($fixture) ? (int) file_get_contents($fixture) : (yield ForceUpdate::check(1))['installed'];
+            $v = yield ForceUpdate::check($build + 1);
+            if ($build < 1 || $v['installed'] !== $build || $v['minimum'] !== $build + 1 || $v['required'] !== true) {
+                throw new RuntimeException('Неверное сравнение версий');
+            }
+            return 'Нужно обновление: ' . $build . ' < ' . $v['minimum'];
         case 'store':
             yield ForceUpdate::openStore();
             return 'Тестовый APK не опубликован в магазине';

@@ -1,0 +1,9 @@
+/vendor/
+/composer.lock
+/.env*
+/storage/
+/dist/
+*.apk
+*.ipa
+*.keystore
+google-services.json

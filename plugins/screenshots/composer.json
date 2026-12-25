@@ -1,0 +1,25 @@
+{
+    "name": "surfacephp/screenshots",
+    "description": "App window PNG capture and FLAG_SECURE protection for SurfacePHP",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4",
+        "surfacephp/surface": ">=1.0.0-rc.1 <2.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Surface\\Screenshots\\": "src/"
+        }
+    },
+    "extra": {
+        "surfacephp": {
+            "plugin": "screenshots",
+            "android": {
+                "class": "dev.surfacephp.plugins.screenshots.Screenshots",
+                "sources": "android",
+                "permissions": ["android.permission.DETECT_SCREEN_RECORDING"]
+            }
+        }
+    }
+}

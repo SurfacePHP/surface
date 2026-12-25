@@ -3965,7 +3965,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "surface"
-version = "0.6.1"
+version = "1.0.0-rc.2"
 dependencies = [
  "cc",
  "libloading",
@@ -3982,9 +3982,11 @@ dependencies = [
 
 [[package]]
 name = "surface-nsh-backend"
-version = "0.1.0"
+version = "1.0.0-rc.2"
 dependencies = [
  "base64 0.22.1",
+ "image",
+ "libc",
  "nsh-base",
  "nsh-core",
  "nsh-extra",

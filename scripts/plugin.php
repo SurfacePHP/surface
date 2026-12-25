@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/build.php';
 
-const SKELETON = ROOT . '/tools/plugin-skeleton';
+define('SKELETON', is_file(__DIR__ . '/sdk-version') ? __DIR__ . '/plugin-skeleton' : ROOT . '/tools/plugin-skeleton');
 
 const DEFAULTS = ['php' => '^8.4', 'surfacephp/surface' => '>=0.1.0 <2.0'];
 
@@ -21,10 +21,21 @@ function names(string $slug): array
     return [str_replace('-', '_', $slug), str_replace('-', '', ucwords($slug, '-'))];
 }
 
+function pluginVendor(string $vendor): string
+{
+    return $vendor === 'surfacephp' ? 'Surface' : names($vendor)[1];
+}
+
 function createPlugin(array $args): void
 {
+    ensure(isset($args[0]), 'Specify a plugin name');
     $slug = $args[0];
     [$plugin, $class] = names($slug);
+    $vendor = $args['vendor'] ?? 'surfacephp';
+    $namespace = pluginVendor($vendor);
+    $java = str_replace('-', '_', $vendor);
+    // Check PHP keywords before creating any files.
+    token_get_all("<?php namespace $namespace\\$class; final class $class {}", TOKEN_PARSE);
     $feature = $args['feature'] ?? null;
     ensure(isset($args['android']) !== isset($feature), 'Choose --android or --feature');
     ensure(!isset($feature) || preg_match(FEATURE_NAME, $feature), 'Invalid feature name');
@@ -33,8 +44,9 @@ function createPlugin(array $args): void
         ? ['features' => [$feature]]
         : [
             'plugin' => $plugin,
+            'desktopPlatforms' => [],
             'android' => [
-                'class' => "dev.surfacephp.plugins.$plugin.$class",
+                'class' => "dev.$java.plugins.$plugin.$class",
                 'sources' => 'android',
                 'permissions' => [],
             ],
@@ -43,12 +55,12 @@ function createPlugin(array $args): void
     ensure(is_file(SKELETON . '/LICENSE'), 'Initialize tools/plugin-skeleton first');
     mkdir($path, 0755, true);
     writeJson("$path/composer.json", [
-        'name' => "surfacephp/$slug",
+        'name' => "$vendor/$slug",
         'description' => $description,
         'type' => 'library',
         'license' => 'MIT',
         'require' => DEFAULTS,
-        'autoload' => ['psr-4' => ["Surface\\$class\\" => 'src/']],
+        'autoload' => ['psr-4' => ["$namespace\\$class\\" => 'src/']],
         'extra' => ['surfacephp' => $metadata],
     ]);
     file_put_contents("$path/.gitignore", implode("\n", IGNORE_RULES) . "\n");
@@ -60,6 +72,9 @@ function createPlugin(array $args): void
         '@DESCRIPTION@' => htmlspecialchars($description),
         '@CLASS@' => $class,
         '@PLUGIN@' => $plugin,
+        '@VENDOR@' => $vendor,
+        '@NAMESPACE@' => $namespace,
+        '@JAVA_VENDOR@' => $java,
         '@SLUG@' => $slug,
         '@SETUP@' => $feature ? "Rebuild your app with the `$feature` feature." : 'Rebuild your Android app.',
         '@INTRO@' => $feature ? 'In your component tree:' : 'From a button handler:',
@@ -80,19 +95,20 @@ function createPlugin(array $args): void
     echo "$path\n";
 }
 
-function validatePlugin(string $path, object $data): void
+function validatePlugin(string $path, object $data, string $vendor): void
 {
     $slug = basename($path);
     [$plugin, $class] = names($slug);
+    $namespace = pluginVendor($vendor);
     // Preserve the package's capitalization of acronyms in PSR-4 paths.
     foreach ($data->autoload->{'psr-4'} ?? [] as $prefix => $directory) {
-        if (strcasecmp($prefix, "Surface\\$class\\") === 0) {
-            $class = substr($prefix, strlen('Surface\\'), -1);
+        if (strcasecmp($prefix, "$namespace\\$class\\") === 0) {
+            $class = substr($prefix, strlen($namespace) + 1, -1);
             break;
         }
     }
     ensure(
-        $data->name === "surfacephp/$slug"
+        $data->name === "$vendor/$slug"
         && $data->license === 'MIT'
         && $data->type === 'library'
         && is_object($data->require),
@@ -101,7 +117,7 @@ function validatePlugin(string $path, object $data): void
     foreach (['LICENSE', 'README.md', "src/$class.php"] as $file) {
         ensure(is_file("$path/$file"), "Missing $path/$file");
     }
-    ensure($data->autoload->{'psr-4'}->{"Surface\\$class\\"} === 'src/', "Incorrect namespace: $path");
+    ensure($data->autoload->{'psr-4'}->{"$namespace\\$class\\"} === 'src/', "Incorrect namespace: $path");
     $meta = $data->extra->surfacephp;
     $features = $meta->features ?? [];
     ensure(
@@ -124,7 +140,9 @@ function validatePlugin(string $path, object $data): void
             "Missing Android entry class: $path",
         );
     }
-    output(['composer', 'validate', '--no-check-publish', '--no-interaction', '--no-plugins', '--quiet'], $path);
+    $phar = __DIR__ . '/composer.phar';
+    $composer = is_file($phar) ? [PHP_BINARY, $phar] : composerCommand();
+    output([...$composer, 'validate', '--no-check-publish', '--no-interaction', '--no-plugins', '--quiet'], $path);
     foreach (filesIn("$path/src") as $source) {
         if (str_ends_with($source, '.php')) {
             output([PHP_BINARY, '-l', $source]);
@@ -135,19 +153,23 @@ function validatePlugin(string $path, object $data): void
 $command = $argv[1];
 array_splice($argv, 1, 1);
 if ($command === 'new') {
-    createPlugin(options(['feature', 'directory', 'description'], ['android']));
+    createPlugin(options(['feature', 'directory', 'description', 'vendor'], ['android']));
     exit();
 }
 ensure(in_array($command, ['check', 'adopt', 'sync'], true), 'Expected new, check, adopt or sync');
 $paths = [];
 $write = false;
 $sdk = null;
+$vendor = 'surfacephp';
 for ($i = 1; $i < count($argv); ++$i) {
     $arg = $argv[$i];
     if ($arg === '--write' && $command !== 'check') {
         $write = true;
     } elseif (($arg === '--sdk' || str_starts_with($arg, '--sdk=')) && $command === 'sync') {
         $sdk = $arg === '--sdk' ? $argv[++$i] : substr($arg, 6);
+    } elseif ($arg === '--vendor' || str_starts_with($arg, '--vendor=')) {
+        $vendor = $arg === '--vendor' ? ($argv[++$i] ?? '') : substr($arg, 9);
+        pluginVendor($vendor);
     } else {
         ensure(!str_starts_with($arg, '-'), "Unexpected option $arg");
         $paths[] = $arg;
@@ -163,7 +185,7 @@ foreach ($paths as $path) {
     $ignore = "$path/.gitignore";
     ensure(!is_link($path) && !is_link($manifest) && !is_link($ignore), "Refusing symlink: $path");
     $data = readJson($manifest);
-    validatePlugin($path, $data);
+    validatePlugin($path, $data, $vendor);
     $current = is_file($ignore) ? file_get_contents($ignore) : '';
     $missing = array_diff(IGNORE_RULES, preg_split('/\R/', $current));
     if ($missing) {

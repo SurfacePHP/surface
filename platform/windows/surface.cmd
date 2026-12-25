@@ -6,23 +6,39 @@ set "SURFACE_PHP_EXTENSION_DIR=%~dp0ext"
 if /I "%~1"=="update" goto update
 if /I "%~1"=="upgrade" goto update
 if /I "%~1"=="--version" goto version
+if /I "%~1"=="--help" goto help
+if /I "%~1"=="help" goto help
+if "%~1"=="" goto help
 if /I "%~1"=="--nsh-api" goto catalog
 if /I "%~1"=="--nsh-components" goto catalog
 if /I "%~1"=="go" goto go
 if /I "%~1"=="studio" goto studio
+if /I "%~1"=="plugin" goto plugin
 if /I "%~1"=="dev" goto go
-if /I "%~1"=="build" goto build
 if /I "%~1"=="check" if /I "%~2"=="--platform" goto mobile
 if /I "%~1"=="check" if /I "%~3"=="--platform" goto mobile
-"%ps%" -NoProfile -ExecutionPolicy Bypass -File "%~dp0surface.ps1" %*
+"%~dp0php.exe" "%~dp0windows-build.php" %*
 exit /b %ERRORLEVEL%
+
+:help
+echo SurfacePHP for Windows x64
+echo   surface new ^<directory^>
+echo   surface check [project] [--platform android^|ios]
+echo   surface run [project] [-NoReload]
+echo   surface build [project] [output] [--platform windows] [--release]
+echo   surface plugin list ^| sync ^| update [--dry-run] ^| add ^<name^>... ^| remove ^<name^>...
+echo   surface plugin new ^<name^> --android ^| --feature ^<name^>
+echo   surface dev [project] [--port ^<port^>]
+echo   surface studio [--no-open]
+echo   surface update [--check] [version] ^| --rollback
+exit /b 0
 
 :studio
 "%~dp0php.exe" "%~dp0studio.php" %2 %3
 exit /b %ERRORLEVEL%
 
-:build
-"%~dp0php.exe" "%~dp0windows-build.php" %*
+:plugin
+"%~dp0php.exe" "%~dp0local-plugins.php" %*
 exit /b %ERRORLEVEL%
 
 :mobile

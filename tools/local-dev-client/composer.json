@@ -1,0 +1,15 @@
+{
+    "name": "surfacephp/dev-client",
+    "description": "Mobile pairing launcher for SurfacePHP development builds",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4.1"
+    },
+    "suggest": {
+        "surfacephp/qr-scanner": "Enable pairing by scanning a QR code"
+    },
+    "scripts": {
+        "test": "@php tests/launcher.php"
+    }
+}

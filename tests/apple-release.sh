@@ -39,7 +39,8 @@ case "$mode" in
 JSON
         SURFACE_APPLE_BACKGROUND_AUDIO=1 SURFACE_APPLE_NSCameraUsageDescription='Capture and scan' \
             SURFACE_APPLE_NSLocationWhenInUseUsageDescription='Locate and select' \
-            php "$root/platform/apple/prepare-app.php" "$root" "$work/stage" "$work/project" iPhoneOS 17.0 18.0
+            php "$root/platform/apple/prepare-app.php" "$root" "$work/stage" "$work/project" iPhoneOS 17.0 18.0 \
+                "$sdk/Surface.app/Contents/Resources/sdk"
         plist="$work/stage/Info.plist"
         [[ "$(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw -o - "$plist")" == "$SURFACE_APPLE_APP_ID" ]]
         [[ "$(plutil -extract FirebaseMessagingAutoInitEnabled raw -o - "$plist")" == false ]]

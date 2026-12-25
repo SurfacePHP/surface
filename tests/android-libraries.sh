@@ -2,8 +2,15 @@
 # Offline integration check: a Java plugin consumes three local library formats.
 set -euo pipefail
 template="$(realpath "${1:?Pass the SDK android template directory}")"
+tests="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Android/Sdk}}"
 tools="$sdk/build-tools/36.0.0"
+if [[ -f "$template/runtime.json" ]]; then
+    # Every full SDK has exactly the two compile-time host interfaces.
+    diff -u <(printf '%s\n' 'dev/surfacephp/app/SurfacePlugin$WindowProtection.class' \
+        'dev/surfacephp/app/SurfacePlugin.class') \
+        <(unzip -Z1 "$template/host-api.jar" | grep -v '/$' | LC_ALL=C sort)
+fi
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 cd "$work"
@@ -46,7 +53,7 @@ export SURFACE_ANDROID_APP_ID=dev.surfacephp.libraries SURFACE_ANDROID_LABEL=Lib
 export GRADLE=/nonexistent SURFACE_FIXTURE_KEY=sample
 bash "$template/build-apk.sh"
 unzip -p test.apk assets/library.txt | grep -Fx 'fixture asset'
-if unzip -Z1 test.apk | grep -E 'vendor/example/fixture/.*\.(jar|aar|dex)$'; then
+if unzip -Z1 test.apk | grep -E 'vendor/example/fixture/.*\.(jar|aar|dex)$|(^|/)host-api\.jar$'; then
     echo 'Build-only archives leaked into PHP assets' >&2
     exit 1
 fi
@@ -54,5 +61,17 @@ fi
 grep -F 'example.label' manifest.txt
 grep -F 'sample' manifest.txt
 grep -F 'android.permission.VIBRATE' manifest.txt
-unzip -p test.apk 'classes*.dex' > classes.bin
-for class in Value Label Extra Fixture; do grep -aq "Lexample/$class;" classes.bin; done
+python3 -B - "$tests" "$template" <<'PY'
+from pathlib import Path
+import sys
+import zipfile
+
+sys.path.insert(0, sys.argv[1])
+from android_build import template_runtime, verify_dex, verify_runtime
+
+apk = Path("test.apk")
+with zipfile.ZipFile(apk) as archive:
+    count = verify_dex(archive, ["example." + name for name in ("Value", "Label", "Extra", "Fixture")], scanner=False)
+payload = verify_runtime(apk, template_runtime(Path(sys.argv[2])))
+print("Verified one definition for each host and plugin class across", count, "DEX files; runtime:", payload or "legacy")
+PY

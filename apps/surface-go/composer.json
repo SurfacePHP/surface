@@ -1,0 +1,91 @@
+{
+    "name": "surfacephp/go",
+    "type": "project",
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../../plugins/*",
+            "options": {
+                "symlink": false,
+                "reference": "config",
+                "versions": {
+                    "surfacephp/background-tasks": "1.0.0-rc.2",
+                    "surfacephp/ble": "1.0.0-rc.2",
+                    "surfacephp/calendar": "1.0.0-rc.2",
+                    "surfacephp/contacts": "1.0.0-rc.2",
+                    "surfacephp/force-update": "1.0.0-rc.2",
+                    "surfacephp/native-maps": "1.0.0-rc.2",
+                    "surfacephp/nfc": "1.0.0-rc.2",
+                    "surfacephp/screenshots": "1.0.0-rc.2",
+                    "surfacephp/shortcuts": "1.0.0-rc.2",
+                    "surfacephp/text-to-speech": "1.0.0-rc.2",
+                    "surfacephp/biometrics": "1.0.0-rc.2",
+                    "surfacephp/camera": "1.0.0-rc.2",
+                    "surfacephp/charts": "1.0.0-rc.1",
+                    "surfacephp/clipboard": "1.0.0-rc.2",
+                    "surfacephp/editor": "1.0.0-rc.1",
+                    "surfacephp/emoji-picker": "1.0.0-rc.1",
+                    "surfacephp/files": "1.0.0-rc.2",
+                    "surfacephp/haptics": "1.0.0-rc.2",
+                    "surfacephp/location": "1.0.0-rc.2",
+                    "surfacephp/math": "1.0.0-rc.1",
+                    "surfacephp/network": "1.0.0-rc.2",
+                    "surfacephp/notifications": "1.0.0-rc.2",
+                    "surfacephp/permissions": "1.0.0-rc.2",
+                    "surfacephp/photos": "1.0.0-rc.1",
+                    "surfacephp/push": "1.0.0-rc.1",
+                    "surfacephp/qr-scanner": "1.0.0-rc.2",
+                    "surfacephp/rich-editor": "1.0.0-rc.1",
+                    "surfacephp/secure-storage": "1.0.0-rc.2",
+                    "surfacephp/share": "1.0.0-rc.2",
+                    "surfacephp/speech": "1.0.0-rc.1",
+                    "surfacephp/syntax-highlight": "1.0.0-rc.1",
+                    "surfacephp/terminal": "1.0.0-rc.1",
+                    "surfacephp/device": "1.0.0-rc.2"
+                }
+            }
+        },
+        {
+            "packagist.org": false
+        }
+    ],
+    "require": {
+        "php": "^8.4.1",
+        "surfacephp/background-tasks": "1.0.0-rc.2",
+        "surfacephp/ble": "1.0.0-rc.2",
+        "surfacephp/calendar": "1.0.0-rc.2",
+        "surfacephp/contacts": "1.0.0-rc.2",
+        "surfacephp/force-update": "1.0.0-rc.2",
+        "surfacephp/native-maps": "1.0.0-rc.2",
+        "surfacephp/nfc": "1.0.0-rc.2",
+        "surfacephp/screenshots": "1.0.0-rc.2",
+        "surfacephp/shortcuts": "1.0.0-rc.2",
+        "surfacephp/text-to-speech": "1.0.0-rc.2",
+        "surfacephp/biometrics": "1.0.0-rc.2",
+        "surfacephp/camera": "1.0.0-rc.2",
+        "surfacephp/charts": "1.0.0-rc.1",
+        "surfacephp/clipboard": "1.0.0-rc.2",
+        "surfacephp/editor": "1.0.0-rc.1",
+        "surfacephp/emoji-picker": "1.0.0-rc.1",
+        "surfacephp/files": "1.0.0-rc.2",
+        "surfacephp/haptics": "1.0.0-rc.2",
+        "surfacephp/location": "1.0.0-rc.2",
+        "surfacephp/math": "1.0.0-rc.1",
+        "surfacephp/network": "1.0.0-rc.2",
+        "surfacephp/notifications": "1.0.0-rc.2",
+        "surfacephp/permissions": "1.0.0-rc.2",
+        "surfacephp/photos": "1.0.0-rc.1",
+        "surfacephp/push": "1.0.0-rc.1",
+        "surfacephp/qr-scanner": "1.0.0-rc.2",
+        "surfacephp/rich-editor": "1.0.0-rc.1",
+        "surfacephp/secure-storage": "1.0.0-rc.2",
+        "surfacephp/share": "1.0.0-rc.2",
+        "surfacephp/speech": "1.0.0-rc.1",
+        "surfacephp/syntax-highlight": "1.0.0-rc.1",
+        "surfacephp/terminal": "1.0.0-rc.1",
+        "surfacephp/device": "1.0.0-rc.2"
+    },
+    "provide": {
+        "surfacephp/surface": "1.0.0-rc.2"
+    }
+}

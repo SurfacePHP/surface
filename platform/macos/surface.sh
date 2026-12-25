@@ -95,6 +95,10 @@ case "${1:-help}" in
         cp "$root/templates/app.php" "$root/templates/composer.json" "$2/"
         printf '/vendor/\n/dist/\n/.surface/\n' > "$2/.gitignore"
         ;;
+    plugin)
+        shift
+        exec "$php" "$root/local-plugins.php" "$@"
+        ;;
     studio)
         shift
         exec "$php" "$root/studio.php" "$@"
@@ -112,5 +116,5 @@ case "${1:-help}" in
         [[ $# -eq 1 ]] || exit 2
         exec "$root/Surface.app/Contents/MacOS/surface.bin" "$1"
         ;;
-    *) echo "Usage: surface {new|run|check|build|studio|upgrade|go|dev} [project] [output.app]; check --platform android|ios; build --platform ios [--dev]; run --no-reload disables live reload" ;;
+    *) echo "Usage: surface {new|run|check|build|plugin|studio|upgrade|go|dev} [project] [output.app]; check --platform android|ios; build --platform ios [--dev]; run --no-reload disables live reload" ;;
 esac

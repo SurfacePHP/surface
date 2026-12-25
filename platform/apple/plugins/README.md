@@ -68,9 +68,10 @@ success alone does not guarantee visible delivery.
 
 Network.framework does not expose Android's Internet capability validation
 or billing metering; those fields are null. `expensive` reports Apple's
-separate expensive-network flag. iPad hardware may lack haptics. Grant
-`com.apple.developer.nfc.readersession.formats` with `NDEF` in the signed
-device profile and entitlements before using NFC. Set usage descriptions
+separate expensive-network flag. iPad hardware may lack haptics. Enable
+Near Field Communication Tag Reading in Xcode. Check the
+[reader session formats](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.nfc.readersession.formats)
+in the device profile and signed entitlements before using NFC. Set usage descriptions
 with `SURFACE_APPLE_<Info.plist key>` for the permissions your application
 requests. Simulator builds cannot validate hardware behavior. Background
 refresh runs only when iOS schedules it, and alerts require notification

@@ -1,0 +1,15 @@
+[package]
+name="surface-plugin-qr-scanner-windows"
+version="1.0.0-rc.2"
+edition="2021"
+license="MIT"
+
+[lib]
+name="surface_plugin_qr_scanner"
+crate-type=["cdylib"]
+path="lib.rs"
+
+[dependencies]
+serde_json="1"
+image={version="0.25",default-features=false,features=["jpeg","png"]}
+rxing={version="0.9.4",default-features=false,features=["decoders","full_barcode_format_support","encoding_rs"]}

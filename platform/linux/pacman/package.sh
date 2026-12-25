@@ -7,6 +7,9 @@ output="$(realpath -m "$2")"
 app_id="$3"
 version="$4"
 label="$5"
+if [[ $version =~ ^([0-9]+\.[0-9]+\.[0-9]+)-(beta|rc)\.([1-9][0-9]*)$ ]]; then
+    version="${BASH_REMATCH[1]}${BASH_REMATCH[2]}${BASH_REMATCH[3]}"
+fi
 [[ -x "$bundle/surface" && -d "$bundle/app" ]] || { echo "Invalid application bundle" >&2; exit 1; }
 [[ "$app_id" =~ ^[a-z0-9][a-z0-9._-]*$ && "$version" =~ ^[0-9][0-9a-zA-Z._+]*$ && -n "$label" && "$label" != *$'\n'* && "$label" != *$'\r'* ]] \
     || { echo "Invalid package metadata" >&2; exit 1; }
@@ -39,6 +42,7 @@ options=('!strip' '!debug' '!lto')
 package() {
     install -d "$pkgdir/opt/$pkgname" "$pkgdir/usr/bin" "$pkgdir/usr/share/applications"
     cp -a "$SURFACE_PACKAGE_BUNDLE/." "$pkgdir/opt/$pkgname/"
+    chmod -R a+rX,go-w "$pkgdir/opt/$pkgname"
     printf '#!/bin/sh\nexec /opt/%s/surface "$@"\n' "$pkgname" > "$pkgdir/usr/bin/$pkgname"
     chmod 755 "$pkgdir/usr/bin/$pkgname"
     printf '[Desktop Entry]\nType=Application\nName=%s\nExec=%s\nTerminal=false\nCategories=Utility;\n' \

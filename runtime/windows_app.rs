@@ -5,6 +5,14 @@ fn main() {
     if let Err(error) = surface::packaged_windows_main() {
         use std::os::windows::ffi::OsStrExt;
 
+        if std::env::args_os()
+            .nth(1)
+            .is_some_and(|arg| arg == "--check")
+        {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+
         #[link(name = "user32")]
         extern "system" {
             fn MessageBoxW(
@@ -24,12 +32,7 @@ fn main() {
         let text = wide(&error);
         let caption = wide("SurfacePHP");
         unsafe {
-            MessageBoxW(
-                std::ptr::null_mut(),
-                text.as_ptr(),
-                caption.as_ptr(),
-                0x10,
-            );
+            MessageBoxW(std::ptr::null_mut(), text.as_ptr(), caption.as_ptr(), 0x10);
         }
         std::process::exit(1);
     }

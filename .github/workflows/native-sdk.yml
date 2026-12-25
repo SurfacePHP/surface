@@ -1,6 +1,11 @@
 name: Native SDK verification
 
 on:
+  workflow_call:
+    inputs:
+      candidate:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       platform:
@@ -103,10 +108,44 @@ jobs:
         run: php tests/nsh.php
 
   android-template:
-    if: inputs.private_plugins && inputs.platform != 'windows' && inputs.platform != 'web-probes' && inputs.platform != 'backend'
+    if: inputs.candidate || (inputs.private_plugins && inputs.platform != 'windows' && inputs.platform != 'web-probes' && inputs.platform != 'backend')
     uses: ./.github/workflows/android-native.yml
     with:
       template: true
+      candidate: ${{ inputs.candidate || false }}
+
+  android-web:
+    if: inputs.candidate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, x86_64]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: 'ndk;25.2.9519653'
+      - name: Build web PHP CLI and verify symbols
+        env:
+          ABI: ${{ matrix.abi }}
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/25.2.9519653"
+          sudo apt-get update
+          sudo apt-get install -y autoconf bison re2c libxml2-dev
+          export PHP_SOURCE_ARCHIVE="$RUNNER_TEMP/php.tar.xz"
+          curl --proto '=https' --retry 3 -fsSL https://www.php.net/distributions/php-8.5.12.tar.xz -o "$PHP_SOURCE_ARCHIVE"
+          bash platform/android/web/build-cli.sh "$ABI"
+          tar -C .surface/android/web-php -cf web-cli.tar "$ABI/install"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: rc-web-${{ matrix.abi }}
+          path: web-cli.tar
+          if-no-files-found: error
+          retention-days: 3
 
   linux-build:
     if: inputs.platform != 'windows' && inputs.platform != 'web-probes' && inputs.platform != 'backend'
@@ -141,13 +180,20 @@ jobs:
           php-paths: |
             .surface/runtime
             .surface/php-8.5.12/source/LICENSE
+      - uses: ./.github/actions/rc-catalog
+        if: inputs.candidate
       - name: Build and validate plugins
-        if: inputs.private_plugins
+        if: inputs.private_plugins || inputs.candidate
         run: |
           composer plugin:check
           bash scripts/build-plugins.sh linux
       - name: Build embedded SDK
         run: bash scripts/build-linux-sdk.sh
+      - name: Inspect Linux runtime and watcher
+        if: inputs.candidate
+        run: |
+          python3 tests/linux-runtime.py dist/surface-sdk-release/surface --require-relr
+          php tests/watch-project.php
       - name: Preserve Linux executables and separate plugin assets
         run: |
           mkdir -p .surface/plugins/linux
@@ -160,8 +206,8 @@ jobs:
           compression-level: 1
 
   linux:
-    needs: [linux-build, android-template]
-    if: ${{ !cancelled() && needs.linux-build.result == 'success' && (!inputs.private_plugins || needs.android-template.result == 'success') }}
+    needs: [linux-build, android-template, android-web]
+    if: ${{ !cancelled() && needs.linux-build.result == 'success' && (!inputs.candidate || needs.android-web.result == 'success') && (!(inputs.private_plugins || inputs.candidate) || needs.android-template.result == 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -185,24 +231,39 @@ jobs:
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good xvfb xauth at-spi2-core mesa-vulkan-drivers \
             libzip4t64 libonig5 libsodium23 libcurl4t64 libicu74
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: inputs.private_plugins
+        if: inputs.private_plugins || inputs.candidate
         with:
           name: android-template
           path: dist
       - name: Include and exercise the Android builder
-        if: inputs.private_plugins
+        if: inputs.private_plugins || inputs.candidate
         run: |
           tar -C dist/surface-sdk-release -xf dist/android-template.tar android
           tar -C .surface -xf dist/android-template.tar plugins/android
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+          python3 tests/android-runtime-archive.py dist/surface-sdk-release/android/surface-android-libraries
           bash tests/android-libraries.sh dist/surface-sdk-release/android
           bash tests/android-release.sh dist/surface-sdk-release/surface
       - name: Verify Surface Go bindings
-        if: inputs.private_plugins
+        if: inputs.private_plugins || inputs.candidate
         run: |
           composer install --no-interaction --prefer-dist
-          composer install --working-dir=apps/surface-go --no-interaction
-          php tests/plugin-packages.php dist/surface-sdk-release/surface
+          python3 tests/go-prepare.py
+          python3 apps/surface-go/prepare.py "$RUNNER_TEMP/surface-go"
+          php tests/plugin-packages.php dist/surface-sdk-release/surface "$RUNNER_TEMP/surface-go"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: inputs.candidate
+        with:
+          pattern: rc-web-*
+          path: dist/web-cli
+      - name: Assemble both Android Web runtimes
+        if: inputs.candidate
+        run: |
+          mkdir -p .surface/android/web-php
+          for abi in arm64-v8a x86_64; do
+            tar -C .surface/android/web-php -xf "dist/web-cli/rc-web-$abi/web-cli.tar"
+          done
+          bash scripts/build-android-web-sdk.sh dist/surface-sdk-release
       - name: Test CLI and updater
         run: |
           SURFACE_TEST_CORE=1 bash tests/cli.sh dist/surface-sdk-release/surface
@@ -248,14 +309,30 @@ jobs:
           '
           php tests/smoke.php contracts
       - uses: ./.github/actions/build-studio
+      - uses: ./.github/actions/rc-catalog
+        if: inputs.candidate
+      - name: Stage public offline packages
+        if: inputs.candidate
+        run: |
+          test "$SURFACE_PACKAGE_MODE" = --with-studio
+          mkdir -p artifacts/release
+          cp -R candidate/catalog artifacts/release/
+          cp scripts/local-kit/start-studio.sh artifacts/release/
       - name: Package and test installation
         run: |
           php scripts/package-sdk-release.php dist/surface-sdk-release linux-x64 artifacts/release "$SURFACE_PACKAGE_MODE"
           php tests/sdk-release.php dist/surface-sdk-release artifacts/release "$SURFACE_PACKAGE_MODE"
-          SURFACE_RELEASE_BASE="file://$PWD/artifacts/release" \
-            SURFACE_INSTALL_DIR="$RUNNER_TEMP/installed-sdk" sh installer/install.sh
+          SURFACE_INSTALL_DIR="$RUNNER_TEMP/installed-sdk" sh installer/install.sh --from artifacts/release
           bash tests/cli.sh "$RUNNER_TEMP/installed-sdk/surface"
           bash tests/web-cli.sh "$RUNNER_TEMP/installed-sdk/surface"
+      - name: Verify public plugins and build Android launchers
+        if: inputs.candidate
+        run: |
+          python3 tests/acceptance.py artifacts/release --platform linux --combined-only --report artifacts/plugins
+          python3 tests/android-apps.py "$RUNNER_TEMP/installed-sdk/surface" "$RUNNER_TEMP/apps" \
+            --app go --app dev --app custom --app device
+          mkdir artifacts/android
+          cp "$RUNNER_TEMP/apps/"{go.apk,dev.apk,custom.apk,device.apk,results.json} artifacts/android/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -293,8 +370,10 @@ jobs:
             .surface/windows/php-8.5.12/devel
       - name: Validate Core metadata before compiling the full SDK
         run: php scripts/prepare-nsh.php --features=
+      - uses: ./.github/actions/rc-catalog
+        if: inputs.candidate
       - name: Build plugins
-        if: inputs.private_plugins
+        if: inputs.private_plugins || inputs.candidate
         run: ./platform/windows/build-plugins.ps1
       - name: Build SDK
         run: ./platform/windows/build-sdk.ps1
@@ -317,6 +396,7 @@ jobs:
         run: ./tests/windows-release.ps1 dist/surface-sdk-windows-x64-release
       - name: Package SDK and verify ZIP update and rollback
         run: |
+          if ($env:SURFACE_LOCAL_CATALOG -and $env:SURFACE_PACKAGE_MODE -ne '--with-studio') { throw 'Missing Studio' }
           php scripts/package-sdk-release.php dist/surface-sdk-windows-x64-release windows-x64 artifacts/release $env:SURFACE_PACKAGE_MODE
           if ($LASTEXITCODE -ne 0) { throw 'Packaging failed' }
           php tests/sdk-release.php dist/surface-sdk-windows-x64-release artifacts/release $env:SURFACE_PACKAGE_MODE

@@ -1,0 +1,17 @@
+[package]
+name="surface-plugin-location-linux"
+version="1.0.0-rc.2"
+edition="2021"
+license="MIT"
+
+[lib]
+name="surface_plugin_location"
+crate-type=["cdylib"]
+path="lib.rs"
+
+[dependencies]
+serde_json="1"
+zbus={version="5.19",default-features=false,features=["tokio"]}
+getrandom="0.4"
+futures-util="0.3"
+tokio={version="1",features=["rt","time","sync","macros"]}

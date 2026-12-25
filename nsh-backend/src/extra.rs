@@ -298,7 +298,11 @@ fn pick_limit(options: &Options) -> Result<(bool, u32), String> {
 
 #[cfg(all(feature = "speech", target_os = "linux"))]
 #[path = "linux_speech.rs"]
-mod linux_speech;
+pub(crate) mod linux_speech;
+
+#[cfg(all(feature = "files", any(target_os = "linux", target_os = "windows")))]
+#[path = "desktop_photos.rs"]
+mod desktop_photos;
 
 pub(crate) async fn invoke(method: &str, args: &[Value]) -> Result<Value, String> {
     #[cfg(all(feature = "speech", target_os = "linux"))]
@@ -516,6 +520,10 @@ pub(crate) async fn invoke(method: &str, args: &[Value]) -> Result<Value, String
                     Some("current") => picker::PickFormat::Current,
                     _ => return Err("Invalid image picker format".into()),
                 };
+            }
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
+            if request.format == picker::PickFormat::Compatible {
+                return desktop_photos::select(request).await;
             }
             json!(e::pick_images(request)
                 .await

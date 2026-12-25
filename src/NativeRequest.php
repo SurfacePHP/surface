@@ -149,6 +149,12 @@ final class NativeRequest
         return $this;
     }
 
+    /** @internal The embedded host can sleep when no completion needs polling. */
+    public static function hasPending(): bool
+    {
+        return self::$pending !== [];
+    }
+
     /** @internal Called by the host event loop. */
     public static function tick(): bool
     {
@@ -161,14 +167,27 @@ final class NativeRequest
             $callbacks = $request->callbacks;
             $request->callbacks = [];
             $changed = true;
-            foreach ($callbacks as [$success, $error]) {
-                if ($request->error !== null) {
-                    if ($error === null) {
-                        throw $request->error;
+            foreach ($callbacks as $index => [$success, $error]) {
+                try {
+                    if ($request->error !== null) {
+                        if ($error === null) {
+                            throw $request->error;
+                        }
+                        $error($request->error);
+                    } else {
+                        $success($request->value);
                     }
-                    $error($request->error);
-                } else {
-                    $success($request->value);
+                } catch (Throwable $failure) {
+                    // Surface the exception immediately. Resume with the next
+                    // subscriber before any callbacks registered during delivery.
+                    if ($index + 1 < count($callbacks)) {
+                        $request->callbacks = [
+                            ...array_slice($callbacks, $index + 1),
+                            ...$request->callbacks,
+                        ];
+                        self::$pending[$key] = $request;
+                    }
+                    throw $failure;
                 }
             }
         }

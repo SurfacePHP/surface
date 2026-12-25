@@ -1,0 +1,30 @@
+{
+    "name": "surfacephp/biometrics",
+    "description": "Android biometric authentication for SurfacePHP",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4",
+        "surfacephp/surface": ">=0.1.0 <2.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Surface\\Biometrics\\": "src/"
+        }
+    },
+    "extra": {
+        "surfacephp": {
+            "plugin": "biometrics",
+            "android": {
+                "class": "dev.surfacephp.plugins.biometrics.BiometricsPlugin",
+                "sources": "android",
+                "permissions": [
+                    "android.permission.USE_BIOMETRIC"
+                ]
+            }
+        }
+    },
+    "scripts": {
+        "test": "php tests/api.php"
+    }
+}

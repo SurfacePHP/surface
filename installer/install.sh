@@ -19,7 +19,7 @@ case "$(uname -m)" in
 esac
 target="$system-$arch"
 
-for command in curl unzip awk grep mktemp; do
+for command in unzip awk grep mktemp; do
     command -v "$command" >/dev/null 2>&1 || fail "Missing required tool: $command"
 done
 if command -v sha256sum >/dev/null 2>&1; then
@@ -31,22 +31,37 @@ else
 fi
 
 private=false
+local_dir=''
 case "${1:-}" in
+    --from)
+        [ "$#" -eq 2 ] && [ -d "$2" ] || fail "Expected a local release directory"
+        local_dir="$(CDPATH='' cd -- "$2" && pwd -P)"
+        ;;
     --private)
+        [ "$#" -eq 1 ] || fail "Unexpected arguments"
         command -v gh >/dev/null 2>&1 || fail "Private previews require GitHub CLI. Run gh auth login first."
         private=true
         ;;
     '') ;;
-    *) fail "Usage: install.sh [--private]" ;;
+    *) fail "Usage: install.sh [--from <directory> | --private]" ;;
 esac
 base="${SURFACE_RELEASE_BASE:-https://github.com/surfacephp/surface/releases/latest/download}"
 base="${base%/}"
+if [ -n "$local_dir" ]; then
+    base="$local_dir"
+else
 case "$base" in
     https://*) protocol='=https' ;;
-    file://*) protocol='=file' ;;
+    file:///*) protocol='=file' ;;
     *) fail "Release URLs must use HTTPS" ;;
 esac
+command -v curl >/dev/null 2>&1 || fail "Missing required tool: curl"
+fi
 fetch() {
+    if [ -n "$local_dir" ]; then
+        cp "$1" "$2"
+        return
+    fi
     if [ "$private" = true ]; then
         gh release download v0.1.1 -R SurfacePHP/surface -p "${1##*/}" -O "$2"
         return
@@ -85,7 +100,7 @@ fetch "$base/surface-sdk-$target.zip" "$temporary/sdk.zip"
 
 unzip -Z1 "$temporary/sdk.zip" > "$temporary/entries"
 awk '
-    /^\// || /[\\:]/ { exit 1 }
+    /^\// || /[\\:]/ || seen[$0]++ { exit 1 }
     {
         count = split($0, parts, "/")
         for (i = 1; i <= count; i++) {
@@ -98,7 +113,7 @@ if grep -Eq '^[lbcps][rwx-]{9}[[:space:]]' "$temporary/attributes"; then
     fail "SDK archive contains links or special files"
 fi
 mkdir "$temporary/extracted"
-unzip -q "$temporary/sdk.zip" -d "$temporary/extracted"
+unzip -qn "$temporary/sdk.zip" -d "$temporary/extracted" </dev/null
 
 sdk="$temporary/extracted"
 if [ ! -f "$sdk/sdk-version" ]; then
@@ -107,12 +122,25 @@ if [ ! -f "$sdk/sdk-version" ]; then
     sdk="$1"
 fi
 case "$system" in
-    windows) launcher=surface.cmd; runtime=surface-native.exe ;;
-    macos) launcher=surface; runtime=Surface.app/Contents/MacOS/surface.bin ;;
-    linux) launcher=surface; runtime=surface.bin ;;
+    windows) launcher=surface.cmd; runtime=surface-native.exe; php=php.exe ;;
+    macos) launcher=surface; runtime=Surface.app/Contents/MacOS/surface.bin; php=Surface.app/Contents/MacOS/php ;;
+    linux) launcher=surface; runtime=surface.bin; php=php.bin ;;
 esac
-[ -f "$sdk/$launcher" ] && [ -f "$sdk/$runtime" ] && [ -f "$sdk/sdk-version" ] || fail "Incomplete SDK archive"
+for file in "$launcher" "$runtime" "$php" sdk-version cli.php update-sdk.php plugins.php templates/app.php templates/composer.json; do
+    [ -f "$sdk/$file" ] && [ ! -L "$sdk/$file" ] || fail "Incomplete SDK archive: $file"
+done
+if [ "$system" != windows ]; then
+    for file in "$launcher" "$runtime" "$php"; do
+        [ -x "$sdk/$file" ] || fail "SDK executable is missing permissions: $file"
+    done
+fi
 [ "$(cat "$sdk/sdk-version")" = "$version" ] || fail "SDK version mismatch"
+if [ -d "$sdk/studio" ]; then
+    [ "$(cat "$sdk/studio/studio-version")" = "$version" ] || fail "Studio version mismatch"
+    for file in start.php mcp.php public/index.php vendor/autoload.php public/build/app.js public/build/app.css templates/surface-build.yml; do
+        [ -f "$sdk/studio/$file" ] || fail "Incomplete Studio: $file"
+    done
+fi
 if [ "$private" = true ]; then
     fetch "$base/release-index.json" "$temporary/release-index.json"
     cache="$(mktemp -d "$parent/preview-$version.XXXXXX")"

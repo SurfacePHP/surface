@@ -37,4 +37,7 @@ fi
 if [[ -f /.flatpak-info ]]; then
     export SURFACE_STUDIO_DATA="${SURFACE_STUDIO_DATA:-$XDG_DATA_HOME/studio}"
 fi
+if [[ -f "$payload/catalog/catalog.json" && -z "${SURFACE_LOCAL_RELEASE:-}" ]]; then
+    export SURFACE_LOCAL_RELEASE="$payload"
+fi
 exec "$sdk/surface" "$@"

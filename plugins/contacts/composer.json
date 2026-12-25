@@ -1,0 +1,25 @@
+{
+    "name": "surfacephp/contacts",
+    "description": "Phone contact picker and system contact editor for SurfacePHP",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4",
+        "surfacephp/surface": ">=0.1.0 <2.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Surface\\Contacts\\": "src/"
+        }
+    },
+    "extra": {
+        "surfacephp": {
+            "plugin": "contacts",
+            "android": {
+                "class": "dev.surfacephp.plugins.contacts.Contacts",
+                "sources": "android",
+                "permissions": []
+            }
+        }
+    }
+}

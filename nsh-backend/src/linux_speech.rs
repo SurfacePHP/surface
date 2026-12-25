@@ -1,10 +1,11 @@
 //! Optional local dictation for Linux. Audio stays in a private temporary directory.
 use serde_json::{json, Value};
 use std::{
+    ffi::CString,
     fs,
     io::{Read, Write},
-    os::unix::fs::DirBuilderExt,
-    path::PathBuf,
+    os::unix::{ffi::OsStrExt, fs::DirBuilderExt, process::CommandExt},
+    path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
         mpsc::{self, Receiver, Sender, TryRecvError},
@@ -17,9 +18,67 @@ struct Session {
     id: String,
     control: Sender<bool>,
     events: Receiver<Value>,
+    worker: Option<std::thread::JoinHandle<()>>,
     waiting: bool,
 }
 static SESSION: Mutex<Option<Session>> = Mutex::new(None);
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        let _ = self.control.send(false);
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+    }
+}
+
+pub(crate) fn shutdown() {
+    let session = SESSION.lock().unwrap_or_else(|e| e.into_inner()).take();
+    drop(session);
+}
+
+struct Tools {
+    recorder: PathBuf,
+    recognizer: PathBuf,
+}
+
+fn tools() -> Option<Tools> {
+    let path = std::env::var_os("PATH")?;
+    let find = |name: &str| {
+        std::env::split_paths(&path)
+            .filter(|dir| dir.is_absolute())
+            .map(|dir| dir.join(name))
+            .find(|file| {
+                file.is_file()
+                    && CString::new(file.as_os_str().as_bytes())
+                        .is_ok_and(|name| unsafe { libc::access(name.as_ptr(), libc::X_OK) == 0 })
+            })
+    };
+    Some(Tools {
+        recorder: find("ffmpeg")?,
+        recognizer: find("whisper-cli")?,
+    })
+}
+
+fn helper(path: &Path) -> Command {
+    let mut command = Command::new(path);
+    let parent = std::process::id();
+    // A watcher restart, crash or forced termination must not leave a process
+    // recording after the app exits. Recheck the parent to cover a concurrent
+    // exit between fork and prctl. Only async-signal-safe calls after fork.
+    unsafe {
+        command.pre_exec(move || {
+            if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            if libc::getppid() as u32 != parent {
+                return Err(std::io::Error::from_raw_os_error(libc::EINTR));
+            }
+            Ok(())
+        });
+    }
+    command
+}
 
 #[cfg(test)]
 mod tests {
@@ -78,6 +137,7 @@ fn wait(child: &mut Child, control: &Receiver<bool>, limit: u64) -> Result<(), S
 
 fn record(
     dir: Temp,
+    tools: Tools,
     model: PathBuf,
     language: String,
     control: Receiver<bool>,
@@ -85,17 +145,19 @@ fn record(
 ) -> Result<(), String> {
     let wav = dir.0.join("audio.wav");
     let output = dir.0.join("result");
-    let mut recorder = Command::new("ffmpeg")
+    let mut recorder = helper(&tools.recorder)
         .args([
             "-v", "error", "-f", "pulse", "-i", "default", "-t", "30", "-ac", "1", "-ar", "16000",
         ])
         .arg(&wav)
         .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .spawn()
         .map_err(|_| "microphone unavailable")?;
     let _ = events.send(json!({"type":"start"}));
     wait(&mut recorder, &control, 40)?;
-    let mut worker = Command::new("whisper-cli")
+    let mut worker = helper(&tools.recognizer)
         .arg("-m")
         .arg(model)
         .arg("-f")
@@ -116,27 +178,19 @@ fn record(
 
 pub async fn invoke(method: &str, args: &[Value]) -> Result<Value, String> {
     let model = PathBuf::from(std::env::var_os("SURFACE_WHISPER_MODEL").unwrap_or_default());
+    let valid_model = || model.is_absolute() && model.is_file() && fs::File::open(&model).is_ok();
     if method == "Speech.available" {
-        let installed = |name: &str| {
-            std::env::var_os("PATH").is_some_and(|paths| {
-                std::env::split_paths(&paths).any(|dir| dir.join(name).is_file())
-            })
-        };
-        return Ok(json!(
-            model.is_absolute()
-                && model.is_file()
-                && installed("ffmpeg")
-                && installed("whisper-cli")
-        ));
+        return Ok(json!(valid_model() && tools().is_some()));
     }
     if method == "Speech.recognize" {
         let mut slot = SESSION.lock().map_err(|_| "speech unavailable")?;
         if slot.is_some() {
             return Err("speech busy".into());
         }
-        if !model.is_absolute() || !model.is_file() {
+        if !valid_model() {
             return Err("invalid speech model".into());
         }
+        let tools = tools().ok_or("speech tools unavailable")?;
         let language = args
             .first()
             .and_then(|v| v["lang"].as_str())
@@ -164,9 +218,9 @@ pub async fn invoke(method: &str, args: &[Value]) -> Result<Value, String> {
         let dir = Temp(path);
         let (control, commands) = mpsc::channel();
         let (tx, events) = mpsc::channel();
-        std::thread::Builder::new()
+        let worker = std::thread::Builder::new()
             .spawn(move || {
-                let error = record(dir, model, language, commands, &tx).err();
+                let error = record(dir, tools, model, language, commands, &tx).err();
                 let _ = tx.send(json!({"type":"end","error":error}));
             })
             .map_err(|_| "worker unavailable")?;
@@ -174,6 +228,7 @@ pub async fn invoke(method: &str, args: &[Value]) -> Result<Value, String> {
             id: id.clone(),
             control,
             events,
+            worker: Some(worker),
             waiting: false,
         });
         return Ok(json!(id));
@@ -191,7 +246,6 @@ pub async fn invoke(method: &str, args: &[Value]) -> Result<Value, String> {
             };
             match method {
                 "Speech.abort" => {
-                    let _ = session.control.send(false);
                     *slot = None;
                     return Ok(Value::Null);
                 }

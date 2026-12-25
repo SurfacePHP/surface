@@ -12,7 +12,7 @@ is performed by `build-php.sh`. With a preinstalled SDK/NDK, run:
 
 ```sh
 export ANDROID_SDK_ROOT="$HOME/Android/Sdk"
-export PHP_SOURCE_ARCHIVE=/tmp/opencode/surfacephp-8.5.12.tar.xz
+export PHP_SOURCE_ARCHIVE="$PWD/.surface/php-8.5.12/php.tar.xz"
 bash platform/android/build-php.sh arm64-v8a
 bash platform/android/build-php.sh x86_64
 ```
@@ -62,7 +62,7 @@ native API level. No global renderer tool or nightly Rust is required.
 
 ```sh
 export ANDROID_SDK_ROOT="$HOME/Android/Sdk"
-export ANDROID_NDK_HOME=/tmp/opencode/surfacephp-android-toolchain/android-ndk-r25c
+export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/25.2.9519653"
 bash platform/android/build-apk.sh
 ```
 
@@ -96,8 +96,22 @@ bash tests/android-libraries.sh dist/surface-sdk-release/android
 The exporter builds the host-side `surface-android-libraries` tool from
 the same pinned checkout's `nsh-cli/src/android` modules. Local JAR, AAR
 and DEX inputs use this tool, `unzip`, `aapt2`, `javac` and `d8`.
+The template's `host-api.jar` supplies the `SurfacePlugin` interface on
+the compile classpath. Its classes already exist in the host DEX, so the
+JAR is never packaged with applications.
+The template keeps the four precompressed `libnsh.so` and `libphp.so`
+entries for both ABIs in `runtime.zip`. The packager verifies the archive
+against `runtime.json`, copies the compressed bytes into the new APK,
+and verifies the uncompressed SHA-256 of each library in the output.
+Project files, plugins, DEX and signatures are packaged separately.
+Run `python3 tests/android-runtime-archive.py dist/surface-sdk-release/android/surface-android-libraries`
+to exercise this path with synthetic inputs, or add
+`--source-apk dist/surface-android.apk --repeat 3` to time the payload
+step on a plugin-free template.
 Only packages declaring Maven coordinates require Gradle. See
 [native dependencies](../../docs/plugins.md#declaring-native-dependencies).
+Gradle uses one worker by default. Set `SURFACE_GRADLE_WORKERS` to a
+positive integer up to 99 to change this for a build.
 
 The exporter rejects APKs with installed plugins and omits the example
 PHP application. The application packager adds only selected Composer
@@ -165,18 +179,9 @@ Increment twice and saves screenshots/logcat under `.surface/android/gui-test/`.
 
 ## Local evidence
 
-At initial inspection, `~/Android/Sdk` contained Android platform 36, build tools
-36.0.0, platform-tools and command-line tools, but no NDK directory. No
-NDK compiler was found in the home directory, `/opt`, `/usr/local`, or
-`/tmp/opencode`. Stable Rust already has `aarch64-linux-android` and
-`x86_64-linux-android`; no nightly toolchain or renderer packaging tool was installed.
-`adb devices -l` showed `emulator-5554` offline, so no on-device test is
-currently possible.
-
-To test the cross-build without modifying the installed SDK or global
-tooling, the standalone r25c archive was downloaded and extracted under
-`/tmp/opencode/surfacephp-android-toolchain/android-ndk-r25c`. Set
-`ANDROID_NDK_HOME` to that directory if it is still available.
+The cross-build used the standalone Android NDK r25c, SDK platform 36
+and stable Rust targets `aarch64-linux-android` and `x86_64-linux-android`.
+For an isolated NDK installation, set `ANDROID_NDK_HOME` to its root.
 
 **Validated:** both `arm64-v8a` and `x86_64` PHP builds completed successfully
 using that NDK and the pinned PHP release archive. The installed `php-config`
@@ -188,11 +193,7 @@ Both the standalone smoke executable and the existing `runtime/php_bridge.c`
 also compiled and linked against these headers and libraries; the bridge was
 linked with `-shared -fPIC -Wl,--no-undefined`.
 
-Build evidence:
-
-- `/tmp/opencode/surfacephp-android-arm64-retry.log`
-- `/tmp/opencode/surfacephp-android-x86_64.log`
-- `.surface/android/php-8.5.12/{arm64-v8a,x86_64}/install/`
+Build output: `.surface/android/php-8.5.12/{arm64-v8a,x86_64}/install/`.
 
 **APK validated:** the dual-ABI APK was assembled, aligned, signed and
 verified using SDK 36 without installing global tooling. `aapt dump badging`
@@ -204,8 +205,6 @@ system `libamidi`, `libandroid`, `libc`, `libcamera2ndk`, `libdl`, `liblog`,
 APK or the API-33 NDK stubs. Both PHP shared objects have SONAME `libphp.so`
 and require only `libc`, `libdl` and `libm`. The desktop Rust test suite
 also passed after the library entry-point split.
-
-APK build evidence: `/tmp/opencode/surfacephp-android-apk.log`.
 
 **Device test passed:** a separate Android 15 x86_64 emulator was installed
 and booted locally. The original APK exposed several runtime failures,

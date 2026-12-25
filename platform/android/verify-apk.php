@@ -27,14 +27,45 @@ if (isset($argv[2])) {
         "$sdk/build-tools/36.0.0/aapt",
     ]);
 }
-$libraries = [];
-for ($i = 0; $i < $apk->numFiles; ++$i) {
-    $item = $apk->statIndex($i);
+/** Check every byte while extracting at most one ELF at a time. */
+function verifyMember(ZipArchive $apk, int $index, ?string $destination = null): void
+{
+    $item = $apk->statIndex($index);
     $name = $item['name'];
-    ensure(crc32($apk->getFromIndex($i)) === $item['crc'], "Corrupt: $name");
+    $input = $apk->getStreamIndex($index);
+    ensure(is_resource($input), "Cannot open APK member: $name");
+    $output = $destination === null ? null : fopen($destination, 'xb');
+    $crc = hash_init('crc32b');
+    $bytes = 0;
+    try {
+        while (!feof($input)) {
+            $chunk = fread($input, 65536);
+            ensure($chunk !== false && ($chunk !== '' || feof($input)), "Cannot read: $name");
+            $bytes += strlen($chunk);
+            hash_update($crc, $chunk);
+            if ($output !== null) {
+                ensure(fwrite($output, $chunk) === strlen($chunk), "Cannot extract: $name");
+            }
+        }
+    } finally {
+        fclose($input);
+        if (is_resource($output)) {
+            fclose($output);
+        }
+    }
+    ensure($bytes === $item['size'] && hash_final($crc) === sprintf('%08x', $item['crc']), "Corrupt: $name");
+}
+
+$libraries = $names = [];
+for ($i = 0; $i < $apk->numFiles; ++$i) {
+    $name = $apk->getNameIndex($i);
+    ensure(!isset($names[$name]), "Duplicate APK member: $name");
+    $names[$name] = true;
     if (preg_match('~^lib/([^/]+)/([^/]+\.so)$~D', $name, $match)) {
         ensure(isset(TARGETS[$match[1]]), "Unexpected ABI: $name");
-        $libraries[$match[1]][$match[2]] = $name;
+        $libraries[$match[1]][$match[2]] = $i;
+    } else {
+        verifyMember($apk, $i);
     }
 }
 ensure((bool) $libraries, 'No native libraries');
@@ -42,9 +73,10 @@ $temp = temporary(sys_get_temp_dir(), 'surface-elf-');
 try {
     foreach ($libraries as $abi => $files) {
         ensure(isset($files['libnsh.so'], $files['libphp.so']), "Missing runtime for $abi");
-        foreach ($files as $lib => $entry) {
-            $path = "$temp/$lib";
-            file_put_contents($path, $apk->getFromName($entry));
+        foreach ($files as $lib => $index) {
+            $entry = $apk->getNameIndex($index);
+            $path = "$temp/library.so";
+            verifyMember($apk, $index, $path);
             $elf = output([TOOLCHAIN . '/bin/llvm-readelf', '-h', '-d', '--dyn-syms', '--wide', $path]);
             ensure(
                 str_contains($elf, $abi === 'arm64-v8a' ? 'AArch64' : 'Advanced Micro Devices X86-64'),
@@ -69,6 +101,7 @@ try {
                 verifySymbols($abi, $path);
             }
             echo "$entry: DT_NEEDED " . implode(', ', $needed) . "\n";
+            unlink($path);
         }
     }
 } finally {

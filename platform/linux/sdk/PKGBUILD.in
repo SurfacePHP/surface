@@ -18,6 +18,9 @@ sha256sums=(@SUMS@)
 package() {
     local dir="$pkgdir/usr/share/surfacephp"
     install -Dm644 surface-sdk-@VERSION@.zip "$dir/surface-sdk-linux-x64.zip"
+    if [[ ${source[4]:-} == surface-offline-@VERSION@.zip ]]; then
+        unzip -q surface-offline-@VERSION@.zip -d "$dir"
+    fi
     printf '%s %s\n' '@VERSION@' "${sha256sums[0]}" > "$dir/install-linux-x64.txt"
     install -Dm755 surface "$pkgdir/usr/bin/surface"
     install -Dm644 dev.surfacephp.Studio.desktop -t "$pkgdir/usr/share/applications"

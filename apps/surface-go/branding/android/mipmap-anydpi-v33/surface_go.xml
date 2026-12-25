@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/surface_go_background" />
+    <foreground android:drawable="@drawable/surface_go_mark" />
+    <monochrome android:drawable="@drawable/surface_go_mark" />
+</adaptive-icon>

@@ -109,6 +109,8 @@ impl Php {
         let path = CString::new(path.as_os_str().as_encoded_bytes()).map_err(|e| e.to_string())?;
         let _ = native_plugins::configure();
         if unsafe { surface_php_start(path.as_ptr()) } == 0 {
+            #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+            native_plugins::shutdown();
             return Err("Failed to start PHP application".into());
         }
         Ok(Self { _guard: guard })
@@ -179,6 +181,8 @@ impl Php {
 impl Drop for Php {
     fn drop(&mut self) {
         unsafe { surface_php_stop() }
+        #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+        native_plugins::shutdown();
     }
 }
 
@@ -287,7 +291,8 @@ fn idle_worker() {
     let (initial, dispatcher, worker) = start_runtime("tests/runtime/idle/app.php".into()).unwrap();
     let root = node(&initial).unwrap();
     drop(initial);
-    assert_eq!(root.children.len(), 5002);
+    assert_eq!(root.children.len(), 5004);
+    assert!(!root.props.contains_key("_surfaceIdle"));
     let send = |id: &str, name| {
         (dispatcher.0)(SurfaceEvent {
             id: id.into(),
@@ -323,6 +328,11 @@ fn idle_worker() {
     let refreshed = send("", "__tick");
     assert_eq!(refreshed.children[0].text.as_deref(), Some("Count: 2"));
     assert_eq!(send("", "__tick"), idle);
+    assert_eq!(send("release", "click").props["_surfaceIdle"], true);
+    assert!(!send("schedule", "click").props.contains_key("_surfaceIdle"));
+    let completed = send("", "__tick");
+    assert_eq!(completed.children[0].text.as_deref(), Some("Count: 3"));
+    assert_eq!(completed.props["_surfaceIdle"], true);
     worker.stop();
 }
 
@@ -362,12 +372,19 @@ fn run_app(path: &Path) -> Result<ExitCode, String> {
         .ok_or("Application directory unavailable")?
         .to_path_buf();
     #[cfg(target_os = "macos")]
-    if let Some(dir) = native_plugins::configure().filter(|d| d.join("libsurface_plugin_deep_links.dylib").is_file()) {
+    if let Some(dir) = native_plugins::configure()
+        .filter(|d| d.join("libsurface_plugin_deep_links.dylib").is_file())
+    {
         let response = native_plugins::dispatch(b"deep_links", b"scheme", b"{}", Some(dir));
         if let Some(scheme) = response["value"].as_str() {
             nsh_backend::install_link_handler(scheme.to_owned(), |url| {
                 if let Ok(payload) = serde_json::to_vec(&serde_json::json!({"url":url})) {
-                    native_plugins::dispatch(b"deep_links", b"receive", &payload, native_plugins::configure());
+                    native_plugins::dispatch(
+                        b"deep_links",
+                        b"receive",
+                        &payload,
+                        native_plugins::configure(),
+                    );
                 }
             });
         }
@@ -394,6 +411,7 @@ fn run_app(path: &Path) -> Result<ExitCode, String> {
             ..Default::default()
         },
     );
+    nsh_backend::shutdown_native_modules();
     worker.stop();
     #[cfg(target_os = "linux")]
     let code = ExitCode::from(code.get());
@@ -412,7 +430,9 @@ fn run_app(path: &Path) -> Result<ExitCode, String> {
     unsafe { surface_apple_plugins_start() };
     let scheme = unsafe { surface_link_scheme() };
     if !scheme.is_null() {
-        let scheme = unsafe { CStr::from_ptr(scheme) }.to_string_lossy().into_owned();
+        let scheme = unsafe { CStr::from_ptr(scheme) }
+            .to_string_lossy()
+            .into_owned();
         nsh_backend::install_link_handler(scheme, |url| {
             if let Ok(url) = CString::new(url) {
                 unsafe { surface_link_open(url.as_ptr()) };
@@ -484,7 +504,9 @@ pub extern "system" fn Java_dev_surfacephp_app_SurfaceActivity_nativeFolds(
     _: nsh::jni::objects::JObject<'_>,
     values: nsh::jni::objects::JIntArray<'_>,
 ) {
-    let Ok(len) = env.get_array_length(&values) else { return };
+    let Ok(len) = env.get_array_length(&values) else {
+        return;
+    };
     if len > 6 * 32 || len % 6 != 0 {
         return;
     }
@@ -551,6 +573,23 @@ fn start_cli_php(entry: &Path) -> Result<Php, String> {
     Php::start(entry)
 }
 
+fn check_app(entry: &Path) -> Result<(), String> {
+    let php = start_cli_php(entry)?;
+    let mut snapshot = php.render(None)?;
+    if print_snapshot(&snapshot)? {
+        for _ in 0..2 {
+            let Some(id) = first_button(&snapshot["root"]) else {
+                break;
+            };
+            snapshot = php.render(Some((id, "click", None)))?;
+            if !print_snapshot(&snapshot)? {
+                break;
+            }
+        }
+    }
+    Ok(())
+}
+
 fn command() -> Result<ExitCode, String> {
     let args: Vec<_> = std::env::args_os().collect();
     if args.len() == 2 && args[1] == "--nsh-api" {
@@ -568,19 +607,7 @@ fn command() -> Result<ExitCode, String> {
         return Ok(ExitCode::SUCCESS);
     }
     if args.len() == 3 && args[1] == "--check" {
-        let php = start_cli_php(Path::new(&args[2]))?;
-        let mut snapshot = php.render(None)?;
-        if print_snapshot(&snapshot)? {
-            for _ in 0..2 {
-                let Some(id) = first_button(&snapshot["root"]) else {
-                    break;
-                };
-                snapshot = php.render(Some((id, "click", None)))?;
-                if !print_snapshot(&snapshot)? {
-                    break;
-                }
-            }
-        }
+        check_app(Path::new(&args[2]))?;
         return Ok(ExitCode::SUCCESS);
     }
     if (args.len() == 5 || args.len() == 6) && args[1] == "--event" {
@@ -615,9 +642,14 @@ fn command() -> Result<ExitCode, String> {
         return run_app(Path::new(&args[1]));
     }
     #[cfg(target_os = "linux")]
-    if args.len() == 3 && std::env::var("SURFACE_APP_ID").is_ok_and(|id| {
-        !id.is_empty() && args[2].to_str().is_some_and(|url| url.starts_with(&format!("{id}://open")))
-    }) {
+    if args.len() == 3
+        && std::env::var("SURFACE_APP_ID").is_ok_and(|id| {
+            !id.is_empty()
+                && args[2]
+                    .to_str()
+                    .is_some_and(|url| url.starts_with(&format!("{id}://open")))
+        })
+    {
         return run_app(Path::new(&args[1]));
     }
     if args.len() == 2 {
@@ -637,6 +669,23 @@ pub fn desktop_main() -> ExitCode {
 }
 
 #[cfg(target_os = "windows")]
+fn set_php_path(key: &str, path: &Path) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+    extern "C" {
+        fn _wputenv_s(name: *const u16, value: *const u16) -> c_int;
+    }
+    // PHP's INI parser reads the CRT environment, which is initialized before
+    // main and isn't updated by SetEnvironmentVariableW. Update both copies
+    // before starting PHP or any threads, including for a relocated app.
+    let name: Vec<_> = key.encode_utf16().chain(Some(0)).collect();
+    let value: Vec<_> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+    if unsafe { _wputenv_s(name.as_ptr(), value.as_ptr()) } != 0 {
+        return Err(format!("Could not configure {key} for embedded PHP"));
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
 pub fn packaged_windows_main() -> Result<(), String> {
     let executable = std::env::current_exe().map_err(|e| e.to_string())?;
     let root = executable
@@ -652,8 +701,8 @@ pub fn packaged_windows_main() -> Result<(), String> {
     }
     let id = std::fs::read_to_string(root.join("app-id")).map_err(|e| e.to_string())?;
     std::env::set_var("SURFACE_AUTOLOAD", autoload);
-    std::env::set_var("PHPRC", ini);
-    std::env::set_var("SURFACE_PHP_EXTENSION_DIR", extensions);
+    set_php_path("PHPRC", &ini)?;
+    set_php_path("SURFACE_PHP_EXTENSION_DIR", &extensions)?;
     std::env::set_var("SURFACE_PLUGIN_DIR", root.join("app-plugins"));
     std::env::set_var("SURFACE_APP_ID", id.trim());
     if let Ok(name) = std::fs::read_to_string(root.join("app-name")) {
@@ -663,6 +712,13 @@ pub fn packaged_windows_main() -> Result<(), String> {
         );
     }
     std::env::set_current_dir(&project).map_err(|e| e.to_string())?;
+    if std::env::args_os().len() == 2
+        && std::env::args_os()
+            .nth(1)
+            .is_some_and(|arg| arg == "--check")
+    {
+        return check_app(&app);
+    }
     if run_app(&app)? == ExitCode::SUCCESS {
         Ok(())
     } else {

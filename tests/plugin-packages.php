@@ -5,7 +5,8 @@ declare(strict_types=1);
 require __DIR__ . '/support.php';
 require ROOT . '/scripts/plugins.php';
 require ROOT . '/autoload.php';
-require ROOT . '/apps/surface-go/vendor/autoload.php';
+$go = $argv[2] ?? ROOT . '/apps/surface-go';
+require "$go/vendor/autoload.php";
 
 use Surface\Charts\Charts;
 use Surface\Editor\Editor;
@@ -29,7 +30,29 @@ function treeHashes(string $path): array
     return $result;
 }
 
-$go = ROOT . '/apps/surface-go';
+if (isset($argv[2])) {
+    foreach (['app.php', 'Servers.php', 'composer.json', 'composer.lock', 'vendor/autoload.php'] as $file) {
+        ensure(is_file("$go/$file"), "Missing Go build input: $file");
+        if ($file !== 'vendor/autoload.php') {
+            ensure(hash_file('sha256', "$go/$file") === hash_file('sha256', ROOT . "/apps/surface-go/$file"), $file);
+        }
+    }
+    foreach (['android', 'ios'] as $folder) {
+        ensure(
+            treeHashes("$go/branding/$folder") == treeHashes(ROOT . "/apps/surface-go/branding/$folder"),
+            "Incomplete $folder branding",
+        );
+    }
+    foreach (new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($go, FilesystemIterator::SKIP_DOTS),
+        RecursiveIteratorIterator::SELF_FIRST,
+    ) as $item) {
+        ensure(
+            !$item->isLink() && !in_array($item->getFilename(), ['.git', 'target', '.surface', '.env'], true),
+            "Unexpected Go input: $item",
+        );
+    }
+}
 $required = array_filter(array_keys((array) readJson("$go/composer.json")->require), fn($name) => str_starts_with(
     $name,
     'surfacephp/',

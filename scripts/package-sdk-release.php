@@ -7,12 +7,73 @@ require __DIR__ . '/build.php';
 ensure((bool) preg_match('/^(linux|macos|windows)-(x64|arm64)$/D', $target), 'Invalid release target');
 $version = trim(file_get_contents("$sdk/sdk-version"));
 ensure(!is_dir("$sdk/packages"), 'Remove the legacy offline catalog before packaging');
+ensure(
+    glob("$sdk/.android-template.*") === [] && glob("$sdk/android/.web.*") === [],
+    'Interrupted Android template in SDK. Rebuild in a clean directory.',
+);
 $cache = getenv('SURFACE_PLUGIN_CACHE') ?: ROOT . '/.surface/plugins';
+$components = readJson(__DIR__ . '/component-versions.json');
+$allowed = array_map(static fn($name) => str_replace('-', '_', $name), array_keys((array) $components->plugins));
+$platforms = match ($target) {
+    'linux-x64' => is_dir("$sdk/android") ? ['linux', 'android/arm64-v8a', 'android/x86_64'] : ['linux'],
+    'windows-x64' => ['windows/x64'],
+    'macos-arm64' => ['macos/arm64'],
+    'macos-x64' => ['macos/x86_64'],
+    default => throw new RuntimeException("Unsupported release target $target"),
+};
+// Reject a shared or stale build cache before creating any release files.
+$assets = [];
+foreach ($platforms as $platform) {
+    foreach (glob("$cache/$platform/*surface_plugin_*") as $path) {
+        $key = "$platform/" . basename($path);
+        ensure(
+            is_file($path)
+            && !is_link($path)
+            && preg_match('~^(?:lib)?surface_plugin_([a-z0-9_]+)\.(?:so|dll|dylib)$~D', basename($path), $match) === 1
+            && in_array($match[1], $allowed, true),
+            'Unexpected plugin in public cache. Build into a clean SURFACE_PLUGIN_CACHE.',
+        );
+        $assets[$key] = hash_file('sha256', $path);
+    }
+}
 ensure(!is_dir("$sdk/plugins"), 'Native plugins must be staged outside the SDK');
 if (is_file("$sdk/android/build-apk.sh")) {
     foreach (['arm64-v8a', 'x86_64'] as $abi) {
         ensure(is_file("$cache/android/$abi/libsurface_plugin_device.so"), "Missing Android Device library for $abi");
     }
+}
+if (is_file("$sdk/android/runtime.json") || is_file("$sdk/android/runtime.zip")) {
+    $runtime = "$sdk/android/runtime.zip";
+    ensure(
+        is_file($runtime) && is_file("$sdk/android/runtime.json") && is_executable("$sdk/android/surface-android-libraries")
+        && !file_exists("$sdk/android/lib"),
+        'Incomplete or mixed Android runtime template',
+    );
+    $runtimeIndex = readJson("$sdk/android/runtime.json");
+    ensure(
+        hash_file('sha256', $runtime) === ($runtimeIndex->sha256 ?? null)
+        && count((array) ($runtimeIndex->libraries ?? [])) === 4,
+        'Incorrect Android runtime index or archive checksum',
+    );
+    $archive = new ZipArchive();
+    ensure(
+        $archive->open($runtime, ZipArchive::RDONLY | ZipArchive::CHECKCONS) === true && $archive->numFiles === 4,
+        'Invalid Android runtime archive',
+    );
+    foreach (['arm64-v8a', 'x86_64'] as $abi) {
+        foreach (['libnsh.so', 'libphp.so'] as $file) {
+            $member = "lib/$abi/$file";
+            $stream = $archive->getStream($member);
+            $hash = hash_init('sha256');
+            ensure(
+                is_resource($stream) && hash_update_stream($hash, $stream) > 0
+                && hash_final($hash) === ($runtimeIndex->libraries->$member ?? null),
+                "Incorrect Android runtime library: $member",
+            );
+            fclose($stream);
+        }
+    }
+    $archive->close();
 }
 directory($out);
 $mode = $argv[4] ?? '';
@@ -20,7 +81,7 @@ ensure(in_array($mode, ['', '--with-studio', '--sdk-only'], true), 'Unknown SDK 
 $withStudio = $mode !== '--sdk-only';
 ensure(!glob("$out/surface-studio-*.zip"), 'Use a clean release directory without old companion ZIPs');
 if ($withStudio) {
-    $studio = ROOT . '/apps/studio';
+    $studio = getenv('SURFACE_STUDIO_SOURCE') ?: ROOT . '/apps/studio';
     $revision = trim(file_get_contents(ROOT . '/scripts/studio-revision'));
     ensure((bool) preg_match('/^[0-9a-f]{40}$/D', $revision), 'Invalid Studio pin');
     $source = is_dir("$studio/.git") || is_file("$studio/.git")
@@ -40,10 +101,31 @@ if ($withStudio) {
     }
 }
 $name = "surface-sdk-$target.zip";
-$zip = new ZipArchive();
-ensure($zip->open("$out/$name", ZipArchive::CREATE | ZipArchive::OVERWRITE) === true, "Cannot create $name");
 $files = iterator_to_array(filesIn(realpath($sdk)));
 ensure(!file_exists("$sdk/studio") && !isset($files['studio.sha256']), 'Package a clean SDK without installed Studio');
+if ($catalog = getenv('SURFACE_LOCAL_CATALOG')) {
+    $index = "$catalog/catalog.json";
+    $data = file_get_contents($index);
+    $local = json_decode($data, flags: JSON_THROW_ON_ERROR);
+    $packages = array_keys((array) $local->packages);
+    $public = array_map(static fn($key) => "surfacephp/$key", array_keys((array) $components->plugins));
+    ensure(
+        $local->schema === 1 && $local->sdk === $version && $version === $components->sdk
+        && !array_diff($public, $packages)
+        && !array_diff($packages, $public, ['surfacephp/dev-client']),
+        'Local release catalog is incomplete or contains unexpected packages',
+    );
+    foreach ($local->packages as $package => $record) {
+        $slug = substr($package, strlen('surfacephp/'));
+        $expected = $slug === 'dev-client' ? $components->{'dev-client'} : $components->plugins->$slug;
+        ensure(($record->version ?? null) === $expected, "Catalog version mismatch: $package");
+    }
+}
+$zip = new ZipArchive();
+ensure($zip->open("$out/$name", ZipArchive::CREATE | ZipArchive::OVERWRITE) === true, "Cannot create $name");
+if ($catalog) {
+    ensure($zip->addFromString('catalog.sha256', hash('sha256', $data) . "\n"), 'Cannot pin local catalog');
+}
 if ($withStudio) {
     foreach (['config', 'public', 'src', 'templates', 'vendor'] as $folder) {
         foreach (filesIn("$studio/$folder") as $entry => $path) {
@@ -66,30 +148,15 @@ if ($withStudio) {
     foreach (['composer.json', 'start.php', 'mcp.php', 'LICENSE'] as $entry) {
         ensure($zip->addFile("$studio/$entry", "studio/$entry"), "Cannot add $entry");
     }
-    $zip->addFromString('studio/studio-version', $version);
-    $zip->addFromString('studio/studio-revision', $revision);
+    // Earlier installers and updaters compare this compatibility marker to sdk-version.
+    ensure($zip->addFromString('studio/studio-version', $version), 'Cannot write Studio SDK version');
+    ensure($zip->addFromString('studio/component-version', $components->studio), 'Cannot write Studio version');
+    ensure($zip->addFromString('studio/studio-revision', $revision), 'Cannot write Studio revision');
 }
 ksort($files);
-$assets = [];
-$platforms = match ($target) {
-    'linux-x64' => is_dir("$sdk/android") ? ['linux', 'android/arm64-v8a', 'android/x86_64'] : ['linux'],
-    'windows-x64' => ['windows/x64'],
-    'macos-arm64' => ['macos/arm64'],
-    'macos-x64' => ['macos/x86_64'],
-    default => throw new RuntimeException("Unsupported release target $target"),
-};
-foreach ($platforms as $platform) {
-    foreach (glob("$cache/$platform/*surface_plugin_*") as $path) {
-        $key = "$platform/" . basename($path);
-        ensure(
-            is_file($path)
-            && !is_link($path)
-            && preg_match('~^(lib)?surface_plugin_[a-z0-9_]+\.(so|dll|dylib)$~D', basename($path)) === 1,
-            "Unexpected plugin file $key",
-        );
-        $assets[$key] = hash_file('sha256', $path);
-        copy($path, "$out/" . str_replace('/', '-', $key));
-    }
+foreach ($assets as $key => $sha) {
+    $file = "$out/" . str_replace('/', '-', $key);
+    ensure(copy("$cache/$key", $file) && hash_file('sha256', $file) === $sha, "Changed plugin file $key");
 }
 foreach ($files as $entry => $path) {
     if ($entry === 'templates/composer.json') {
@@ -107,6 +174,9 @@ foreach ($files as $entry => $path) {
         continue;
     }
     ensure($zip->addFile($path, $entry), "Cannot add $entry");
+    if ($entry === 'android/runtime.zip') {
+        ensure($zip->setCompressionName($entry, ZipArchive::CM_STORE), 'Cannot store precompressed Android runtime');
+    }
     $zip->setExternalAttributesName($entry, ZipArchive::OPSYS_UNIX, fileperms($path) << 16);
 }
 if ($assets) {
@@ -128,3 +198,6 @@ writeJson("$out/release-index.json", [
 ]);
 copy(ROOT . '/installer/install.sh', "$out/install.sh");
 chmod("$out/install.sh", 0755);
+if ($target === 'windows-x64') {
+    copy(ROOT . '/installer/install.ps1', "$out/install.ps1");
+}

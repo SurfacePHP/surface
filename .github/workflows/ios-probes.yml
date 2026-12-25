@@ -2,7 +2,7 @@ name: iOS plugin runtime
 on:
   push:
     branches: [ci/desktop-probes]
-    paths: ['tests/ios-probes.*', '.github/workflows/ios-probes.yml']
+    paths: ['tests/ios-probes.*', 'tests/apple_probe_sources.py', 'platform/apple/plugins/**', '.github/workflows/ios-probes.yml']
 permissions:
   contents: read
 jobs:
@@ -13,4 +13,5 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          submodules: true
       - run: bash tests/ios-probes.sh

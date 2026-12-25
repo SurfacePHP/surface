@@ -3,6 +3,9 @@ name: Android native verification
 on:
   workflow_call:
     inputs:
+      candidate:
+        type: boolean
+        default: false
       template:
         type: boolean
         default: false
@@ -61,7 +64,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          submodules: ${{ (inputs.surface_go || inputs.template || inputs.plugin_checks) && 'recursive' || 'false' }}
+          submodules: ${{ !inputs.candidate && (inputs.surface_go || inputs.template || inputs.plugin_checks) && 'recursive' || 'false' }}
           persist-credentials: false
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
@@ -95,6 +98,15 @@ jobs:
           php-paths: |
             .surface/android/php-8.5.12/*/install
             .surface/android/php-8.5.12/*/source.*/LICENSE
+      - name: Pin candidate APK version and QR scanner dependency
+        if: inputs.candidate
+        run: |
+          PYTHONPATH=tests python3 -c 'from android_build import settings; import json; print("\n".join(f"{k}={v}" for k,v in settings(json.load(open("scripts/component-versions.json"))["sdk"]).items() if k.startswith("SURFACE_ANDROID_VERSION_")))' >> "$GITHUB_ENV"
+          curl --proto '=https' -fsSL --retry 3 https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.3/core-3.5.3.jar -o "$RUNNER_TEMP/core.jar"
+          curl --proto '=https' -fsSL --retry 3 https://raw.githubusercontent.com/zxing/zxing/zxing-3.5.3/LICENSE -o "$RUNNER_TEMP/ZXing-LICENSE"
+          echo "3f62881f0566227a24b12e5a754cc79f39aaa94883038e95c94812e1f50af42f  $RUNNER_TEMP/ZXing-LICENSE" | sha256sum -c -
+          echo "SURFACE_ZXING_JAR=$RUNNER_TEMP/core.jar" >> "$GITHUB_ENV"
+          echo "SURFACE_ZXING_LICENSE=$RUNNER_TEMP/ZXing-LICENSE" >> "$GITHUB_ENV"
       - name: Build counter APK
         if: ${{ !inputs.plugin_checks && steps.go.outputs.hit != 'true' }}
         env:

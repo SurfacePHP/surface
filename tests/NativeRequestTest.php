@@ -21,6 +21,7 @@ final class NativeRequestTest extends TestCase
 
     public function testAsyncCompletionUpdatesApplication(): void
     {
+        self::assertFalse(NativeRequest::hasPending());
         $message = 'pending';
         App::run(static function () use (&$message): Text {
             return new Text('status', $message);
@@ -29,9 +30,13 @@ final class NativeRequestTest extends TestCase
         $request->then(static function (string $value) use (&$message): void {
             $message = $value;
         });
+        self::assertTrue(NativeRequest::hasPending());
         self::assertNull(App::tick());
+        self::assertTrue(NativeRequest::hasPending());
         self::assertSame('pending', $message);
         $snapshot = json_decode(App::tick(), associative: true, flags: JSON_THROW_ON_ERROR);
+        self::assertFalse(NativeRequest::hasPending());
+        self::assertArrayNotHasKey('idle', $snapshot, 'Preview worker snapshots must stay pollable.');
         self::assertSame('completed', $snapshot['root']['props']['text']);
         self::assertSame('completed', $request->result());
         self::assertNull(App::tick());
@@ -71,6 +76,54 @@ final class NativeRequestTest extends TestCase
             self::assertTrue($called);
             self::assertFalse(NativeRequest::tick());
         }
+    }
+
+    public function testThrownCallbackDoesNotDiscardLaterSubscribers(): void
+    {
+        $request = NativeRequest::completed('fixture', 'read', 7);
+        $updates = [];
+        $request->then(static function (int $value) use ($request, &$updates): void {
+            $updates[] = $value;
+            $request->then(static function (int $value) use (&$updates): void {
+                $updates[] = $value + 2;
+            });
+            throw new LogicException('Handler failed');
+        });
+        $request->then(static function (int $value) use (&$updates): void {
+            $updates[] = $value + 1;
+        });
+        try {
+            NativeRequest::tick();
+            self::fail('Expected callback failure');
+        } catch (LogicException $error) {
+            self::assertSame('Handler failed', $error->getMessage());
+        }
+        self::assertSame([7], $updates);
+        self::assertTrue(NativeRequest::tick());
+        self::assertSame([7, 8, 9], $updates);
+        self::assertFalse(NativeRequest::tick());
+    }
+
+    public function testUnhandledNativeFailureKeepsRemainingErrorHandler(): void
+    {
+        $handled = [];
+        $request = Native::request('example', 'start', ['id' => 'failed']);
+        $request->then(static fn() => self::fail('Unexpected first success'));
+        $request->then(
+            static fn() => self::fail('Unexpected second success'),
+            static function (Throwable $error) use (&$handled): void {
+                $handled[] = $error;
+            },
+        );
+        try {
+            NativeRequest::tick();
+            self::fail('Expected unhandled plugin failure');
+        } catch (Surface\NativePluginException $failure) {
+            self::assertSame('start', $failure->operation);
+        }
+        self::assertTrue(NativeRequest::tick());
+        self::assertSame([$failure], $handled);
+        self::assertFalse(NativeRequest::tick());
     }
 
     public function testDeferredLibraryPreparation(): void

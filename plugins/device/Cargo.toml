@@ -1,0 +1,12 @@
+[package]
+name = "surface-plugin-device"
+version = "1.0.0-rc.2"
+edition = "2021"
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib"]
+path = "native/lib.rs"
+
+[dependencies]
+serde_json = "1"

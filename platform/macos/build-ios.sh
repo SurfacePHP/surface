@@ -28,7 +28,10 @@ case "$target" in
     *) echo "Unsupported iOS target: $target" >&2; exit 2 ;;
 esac
 "$sdk/Surface.app/Contents/MacOS/php" "$sdk/mobile.php" ios "$project"
-for tool in xcrun rustup cargo composer php; do
+runtime="$sdk/Surface.app/Contents/Resources/sdk"
+[[ -f "$runtime/vendor/composer/autoload_real.php" && -f "$runtime/vendor/autoload.php" && -f "$runtime/autoload.php" ]] ||
+    { echo "Missing SDK runtime dependencies; reinstall the SDK." >&2; exit 1; }
+for tool in xcrun rustup cargo php; do
     command -v "$tool" >/dev/null || { echo "Missing iOS build tool: $tool" >&2; exit 1; }
 done
 rustup target list --toolchain "${RUSTUP_TOOLCHAIN:-stable}" --installed | grep -Fxq "$target" || {
@@ -55,4 +58,4 @@ if [[ -z "${APPLE_PHP_PREFIX:-}" && ( ! -s "$prefix" || ! -f "$(cat "$prefix")/l
     bash "$builder/platform/apple/build-php.sh" "$target"
 fi
 export APPLE_APP_OUTPUT="${APPLE_APP_OUTPUT:-$project/dist/ios/$target}"
-exec bash "$builder/platform/apple/build-app.sh" "$target" "$project"
+exec bash "$builder/platform/apple/build-app.sh" "$target" "$project" "$runtime"

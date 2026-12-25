@@ -60,6 +60,48 @@ function writeJson(string $file, mixed $data): void
     );
 }
 
+function localFileUrl(string $path): string
+{
+    $absolute = realpath($path);
+    ensure($absolute !== false, "Local file is unavailable: $path");
+    $path = str_replace('\\', '/', $absolute);
+    return 'file://' . (PHP_OS_FAMILY === 'Windows' ? '/' : '') . implode('/', array_map('rawurlencode', explode('/', $path)));
+}
+
+function localFilePath(string $url): string
+{
+    ensure(str_starts_with($url, 'file:///'), 'Release URLs must use HTTPS or an explicit local file');
+    $path = rawurldecode(substr($url, 7));
+    ensure(!str_contains($path, "\0") && !str_starts_with($path, '//'), 'Invalid local file URL');
+    if (PHP_OS_FAMILY === 'Windows') {
+        ensure((bool) preg_match('~^/[A-Za-z]:/~', $path), 'Expected a local Windows drive');
+        return substr($path, 1);
+    }
+    return $path;
+}
+
+/** A local installation can load companion artifacts without contacting GitHub. */
+function localReleaseDirectory(): ?string
+{
+    if ($override = getenv('SURFACE_LOCAL_RELEASE')) {
+        ensure(is_dir($override), 'SURFACE_LOCAL_RELEASE must be a release directory');
+        return realpath($override);
+    }
+    $source = __DIR__ . '/release-index-url';
+    $index = is_file($source) ? trim(file_get_contents($source)) : '';
+    if ($index === '' || str_starts_with($index, 'https://')) {
+        return null;
+    }
+    if (str_starts_with($index, 'file://')) {
+        $index = localFilePath($index);
+    }
+    ensure(
+        str_starts_with($index, '/') || preg_match('~^[a-z]:[/\\\\]~i', $index),
+        'Invalid local release path',
+    );
+    return dirname($index);
+}
+
 function download(string $url, $output, int $limit): void
 {
     if (str_starts_with($url, 'https://')) {
@@ -95,8 +137,9 @@ function download(string $url, $output, int $limit): void
             ensure(proc_close($process) === 0, 'Download failed');
         }
     } else {
-        ensure(str_starts_with($url, 'file://'), 'Release URLs must use HTTPS or an explicitly configured local file');
-        $input = fopen(rawurldecode($url), 'rb');
+        $path = localFilePath($url);
+        ensure(is_file($path), "Local release file not found: $path");
+        $input = fopen($path, 'rb');
         stream_copy_to_stream($input, $output, $limit + 1);
         fclose($input);
     }
@@ -147,6 +190,40 @@ function copyTree(string $source, string $target, ?callable $include = null): vo
             chmod($dest, $file->getPerms() & 0777);
         }
     }
+}
+
+/** Apply the same rules to every project bundle, including nested dependencies. */
+function bundleFile(string $project, SplFileInfo $file, bool $web = false): bool
+{
+    $name = strtolower($file->getFilename());
+    if (
+        in_array($name, [
+            '.git', '.hg', '.svn', '.surface', 'target', 'node_modules', '.env', 'auth.json', '.npmrc',
+            '.netrc', '.ssh', '.gnupg', '.aws', '.gradle', 'local.properties', 'key.properties',
+            'id_rsa', 'id_ed25519', 'id_dsa', 'id_ecdsa', 'google-services.json', 'googleservice-info.plist',
+        ], true)
+        || str_starts_with($name, '.env.')
+        || preg_match('/\.(pem|key|p8|p12|pfx|jks|keystore|mobileprovision)$/D', $name)
+    ) {
+        return false;
+    }
+    $path = strtolower(str_replace('\\', '/', substr($file->getPathname(), strlen($project) + 1)));
+    if (!$web && in_array($path, ['dist', 'build'], true)) {
+        return false;
+    }
+    // Leave writable framework directories in place, without local sessions,
+    // uploads, logs, compiled templates or resolved configuration values.
+    return $path !== 'bootstrap/cache/config.php'
+        && $path !== 'server.log'
+        && $path !== 'config/secrets'
+        && !preg_match('~^storage/(?:services\.json|[^/]+-(?:pair\.txt|qr\.png)|[^/]+\.tmp)$~', $path)
+        && !preg_match('~^(?:var/(?:cache|log|sessions)|storage/(?:logs|app|framework/(?:sessions|views|cache)))/~', $path);
+}
+
+function stageProject(string $project, string $target, bool $web = false, array $inputs = []): void
+{
+    copyTree($project, $target, static fn(SplFileInfo $file): bool =>
+        !isset($inputs[$file->getPathname()]) && bundleFile($project, $file, $web));
 }
 
 function run(array $command, ?string $cwd = null): void

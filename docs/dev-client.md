@@ -9,6 +9,13 @@ The SDK includes a default launcher. To use the separately maintained
 the app's Composer project before building:
 
 ```sh
+# Local SDK and offline catalog
+surface plugin add dev-client qr-scanner
+```
+
+For a Composer project using the upstream Git repository:
+
+```sh
 composer config repositories.dev-client vcs https://github.com/SurfacePHP/dev-client.git
 composer require --dev surfacephp/dev-client:dev-main
 ```
@@ -41,7 +48,17 @@ Scanning requires the `qr_scanner` plugin. Confirm the server address and tap
 **Connect**. **Native plugins** lists the plugins in this build, and **Wi-Fi and
 USB setup** shows commands for connecting to a local server. The default address is
 `http://127.0.0.1:8765`. Install `qrencode` on the host for terminal QR output.
-Use **Home** to disconnect. Restarting the server creates a new token.
+Use **Home** to disconnect. Outstanding operations can still finish on
+the device. Their results are discarded once you leave the preview.
+If a plugin response is interrupted, the client asks the server whether
+that exact request is still pending. Only a positive confirmation allows
+one more delivery of the saved result. The device operation itself runs
+once. A restarted worker or a server without this check cannot confirm
+the previous request.
+Restarting the server creates a new token.
+Pairing QR codes contain one `server` and one `token` parameter. The
+launcher discards late scans after navigation and clears the token if you
+edit the server address. Enter the new server's token before reconnecting.
 
 `surface build --dev` defaults to Android on Linux and writes the APK beside
 the project as `<directory>.dev.apk`. Only debug APKs are supported.

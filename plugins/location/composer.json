@@ -1,0 +1,28 @@
+{
+    "name": "surfacephp/location",
+    "description": "Foreground Android location for SurfacePHP",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4",
+        "surfacephp/surface": ">=0.1.0 <2.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Surface\\Location\\": "src/"
+        }
+    },
+    "extra": {
+        "surfacephp": {
+            "plugin": "location",
+            "android": {
+                "class": "dev.surfacephp.plugins.location.LocationPlugin",
+                "sources": "android",
+                "permissions": [
+                    "android.permission.ACCESS_COARSE_LOCATION",
+                    "android.permission.ACCESS_FINE_LOCATION"
+                ]
+            }
+        }
+    }
+}

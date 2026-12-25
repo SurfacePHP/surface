@@ -90,6 +90,21 @@ static const zend_function_entry surface_functions[] = {
     ZEND_FE_END
 };
 
+/* Register the bridge during MINIT. PHP's optimizer and reflection both
+ * require an owning module for internal functions (e.g. function_exists). */
+static zend_module_entry surface_host = {
+    STANDARD_MODULE_HEADER,
+    "surface_host",
+    surface_functions,
+    NULL, NULL, NULL, NULL, NULL,
+    NO_VERSION_YET,
+    STANDARD_MODULE_PROPERTIES
+};
+
+static int surface_startup(sapi_module_struct *sapi) {
+    return php_module_startup(sapi, &surface_host);
+}
+
 void surface_php_stop(void) {
     SURFACE_DIAGNOSTIC("PHP shutdown");
     zend_first_try {
@@ -103,6 +118,7 @@ int surface_php_start(const char *path) {
     static char *argv[] = {name, NULL};
     poisoned = 0;
     SURFACE_DIAGNOSTIC("PHP startup");
+    php_embed_module.startup = surface_startup;
 #ifdef __ANDROID__
     /* Android's app sandbox does not allow OPcache's memfd locking.
      * This single-request runtime does not need an opcode cache. */
@@ -116,13 +132,13 @@ int surface_php_start(const char *path) {
     zend_file_handle file;
     zend_stream_init_filename(&file, path);
     zend_first_try {
-        ok = zend_register_functions(NULL, surface_functions, NULL, MODULE_TEMPORARY) == SUCCESS
-            && zend_execute_scripts(ZEND_REQUIRE, NULL, 1, &file) == SUCCESS
-            && !EG(exception);
+        ok = zend_execute_scripts(ZEND_REQUIRE, NULL, 1, &file) == SUCCESS && !EG(exception);
         zend_destroy_file_handle(&file);
         if (EG(exception)) {
             SURFACE_DIAGNOSTIC("PHP startup exception type=%s", ZSTR_VAL(EG(exception)->ce->name));
-            zend_clear_exception();
+            /* A failed compile leaves ParseError pending. Zend only reports
+             * uncaught exceptions itself once it has an op array to run. */
+            zend_exception_error(EG(exception), E_ERROR);
         }
     } zend_catch {
         ok = 0;

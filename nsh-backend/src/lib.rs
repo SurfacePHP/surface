@@ -54,6 +54,15 @@ pub fn install_native_modules() {
     desktop_push::install();
 }
 
+/// Close desktop services before tearing down the PHP worker.
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+pub fn shutdown_native_modules() {
+    #[cfg(feature = "push")]
+    desktop_push::shutdown();
+    #[cfg(all(target_os = "linux", feature = "speech"))]
+    extra::linux_speech::shutdown();
+}
+
 #[cfg(all(target_os = "ios", feature = "photos"))]
 pub use nsh_extra::__nsh_native_components_ios as register_ios_components;
 
@@ -74,8 +83,18 @@ impl Node {
         Self { id: "\0".into(), ..Self::default() }
     }
 
+    fn has_renderers(&self) -> bool {
+        self.props.contains_key("renderers") || self.children.iter().any(Self::has_renderers)
+    }
+
     pub fn from_snapshot(snapshot: &serde_json::Value) -> Option<Node> {
         let mut root = Self::from_json(snapshot.get("root")?)?;
+        // A renderer can start native calls from a private subtree, without
+        // returning a full snapshot. Keep the timer alive in that case.
+        root.props.remove("_surfaceIdle");
+        if snapshot["idle"] == true && !root.has_renderers() {
+            root.props.insert("_surfaceIdle".into(), true.into());
+        }
         for (key, marker, default) in [
             ("safeArea", "_surfaceSafeArea", true),
             ("avoidKeyboard", "_surfaceAvoidKeyboard", false),
@@ -484,6 +503,7 @@ impl nsh_core::element::Component for SurfaceRoot {
     // Commands belong to every incoming frame, not just the last rendered one.
     let initial_calls = props.initial.props.get("_surfaceCalls")
         .and_then(|v| v.as_array()).cloned().unwrap_or_default();
+    let polling = signal(!props.initial.props.contains_key("_surfaceIdle"));
     let snap = signal(props.initial);
     let pending = Arc::new(std::sync::Mutex::new(initial_calls));
     let queue = pending.clone();
@@ -501,6 +521,8 @@ impl nsh_core::element::Component for SurfaceRoot {
                         }
                     }
                     nsh_core::element::batch(|| {
+                        let needed = !node.props.contains_key("_surfaceIdle");
+                        if polling.get_untracked() != needed { polling.set(needed); }
                         if changed { snap.set(node); }
                         if changed || !tick {
                             renderers::refresh();
@@ -515,7 +537,11 @@ impl nsh_core::element::Component for SurfaceRoot {
                         apply_color_scheme(scheme);
                     }
                 }
-                Err(error) => eprintln!("{error}"),
+                Err(error) => {
+                    // A failing handler might already have enqueued a request.
+                    if !polling.get_untracked() { polling.set(true); }
+                    eprintln!("{error}");
+                }
             }
         }
     });
@@ -551,8 +577,15 @@ impl nsh_core::element::Component for SurfaceRoot {
     let scale = screen::observe(snap.read_only(), sink.clone());
     if props.poll {
         let sink = sink.clone();
-        nsh_core::element::set_interval(std::time::Duration::from_millis(100), move || {
-            sink(SurfaceEvent { id: String::new(), name: "__tick", value: None });
+        // The interval belongs to the effect's owner. Sleeping disposes it;
+        // ordinary frames while work is pending do not reset its deadline.
+        nsh_core::element::effect(move || {
+            if polling.get() {
+                let sink = sink.clone();
+                nsh_core::element::set_interval(std::time::Duration::from_millis(100), move || {
+                    sink(SurfaceEvent { id: String::new(), name: "__tick", value: None });
+                });
+            }
         });
     }
     nsh_core::element::desktop::window()
@@ -605,6 +638,23 @@ pub fn window_attributes(json: &str) -> Result<nsh_core::desktop::WindowAttribut
         }
     }
     Ok(attributes)
+}
+
+#[test]
+fn only_explicitly_idle_apps_without_renderers_may_suspend() {
+    let mut snapshot = serde_json::json!({
+        "root": {"id":"root", "type":"column", "props":{"_surfaceIdle":true}, "children":[]}
+    });
+    let suspended = |data: &serde_json::Value| {
+        Node::from_snapshot(data).unwrap().props.contains_key("_surfaceIdle")
+    };
+    assert!(!suspended(&snapshot));
+    snapshot["idle"] = true.into();
+    assert!(suspended(&snapshot));
+    snapshot["root"]["children"] = serde_json::json!([
+        {"id":"list", "type":"nsh", "props":{"renderers":["renderItem"]}}
+    ]);
+    assert!(!suspended(&snapshot));
 }
 
 /// Build a NSH [`Root`] rendering the SurfacePHP snapshot JSON.

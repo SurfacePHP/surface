@@ -12,9 +12,11 @@ mkdir -p dex classes
 if [[ -n "${4:-}" ]]; then
     mkdir host-java
     cp "$4"/*.java "$base"/Surface{Activity,Bridge,Folds,Plugin}.java host-java/
+elif [[ -f "$base/host-api.jar" ]]; then
+    cp "$base/host-api.jar" host-api.jar
 else
     mkdir host-api
-    javac --release 8 -classpath "$sdk/platforms/android-36/android.jar" -d host-api "$base/SurfacePlugin.java"
+    javac -proc:none --release 8 -classpath "$sdk/platforms/android-36/android.jar" -d host-api "$base/SurfacePlugin.java"
     jar cf host-api.jar -C host-api .
 fi
 if [[ -d "$base/res" ]]; then cp -R "$base/res" res; fi
@@ -51,7 +53,11 @@ command -v "${GRADLE:-gradle}" >/dev/null || {
 cp "$dir/libraries.gradle" build.gradle
 echo "rootProject.name = 'surface'" > settings.gradle
 echo 'android.useAndroidX=true' > gradle.properties
-ANDROID_HOME="$sdk" "${GRADLE:-gradle}" --max-workers=3 -PsurfaceId="$(cat application-id)" assembleRelease
+workers="${SURFACE_GRADLE_WORKERS:-1}"
+[[ "$workers" =~ ^[1-9][0-9]?$ ]] || { echo "Invalid SURFACE_GRADLE_WORKERS (expected 1..99)" >&2; exit 1; }
+options=("--max-workers=$workers")
+if [[ "${SURFACE_GRADLE_OFFLINE:-0}" == 1 ]]; then options+=(--offline); fi
+ANDROID_HOME="$sdk" "${GRADLE:-gradle}" "${options[@]}" -PsurfaceId="$(cat application-id)" assembleRelease
 cp build/outputs/apk/release/surface-release-unsigned.apk unaligned.apk
 unzip -q unaligned.apk 'classes*.dex' -d dex
 zip -qd unaligned.apk 'classes*.dex'

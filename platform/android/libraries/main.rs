@@ -76,9 +76,53 @@ fn write_unique(path: &Path, bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
+// Reuse the verified runtime's compressed bytes across project builds. Copy
+// only these four entries; application assets, DEX and signatures are per APK.
+fn copy_runtime(source: &Path, destination: &Path, append: bool) -> Result<()> {
+    let mut input = zip::ZipArchive::new(fs::File::open(source)?)?;
+    let path = if append {
+        ensure!(input.len() == 4, "Unexpected runtime archive contents");
+        destination.with_extension("runtime.tmp")
+    } else {
+        destination.to_owned()
+    };
+    let mut output = zip::ZipWriter::new(fs::File::create_new(&path)?);
+    if append {
+        // new_append rewrites central flags and required versions while
+        // keeping aapt/libzip's local headers. libzip CHECKCONS rejects that
+        // mismatch. Write both headers together, reusing compressed data.
+        let mut project = zip::ZipArchive::new(fs::File::open(destination)?)?;
+        for index in 0..project.len() {
+            output.raw_copy_file(project.by_index(index)?)?;
+        }
+    }
+    for abi in ["arm64-v8a", "x86_64"] {
+        for name in ["libnsh.so", "libphp.so"] {
+            let path = format!("lib/{abi}/{name}");
+            let file = input.by_name(&path).with_context(|| path.clone())?;
+            ensure!(
+                file.is_file() && file.size() > 0 && file.name_raw() == path.as_bytes(),
+                "Invalid runtime entry {path}"
+            );
+            output.raw_copy_file(file)?;
+        }
+    }
+    output.finish()?;
+    if append {
+        fs::rename(path, destination)?;
+    }
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let mut args = env::args_os().skip(1);
     let root = PathBuf::from(args.next().context("Missing Android SDK")?);
+    if root == Path::new("--export-runtime") || root == Path::new("--append-runtime") {
+        let input = PathBuf::from(args.next().context("Missing runtime source")?);
+        let output = PathBuf::from(args.next().context("Missing output path")?);
+        ensure!(args.next().is_none(), "Unexpected runtime copy arguments");
+        return copy_runtime(&input, &output, root == Path::new("--append-runtime"));
+    }
     let sdk = Sdk {
         build_tools: root.join("build-tools/36.0.0"),
         root,

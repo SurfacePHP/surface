@@ -8,6 +8,23 @@ use std::{
 
 static PLUGIN_DIRECTORY: OnceLock<Option<PathBuf>> = OnceLock::new();
 
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+type Shutdown = unsafe extern "C-unwind" fn();
+
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+thread_local! {
+    static SHUTDOWNS: std::cell::RefCell<Vec<Shutdown>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+// Run after the last PHP shutdown function, on the dispatch thread. The
+// plugin libraries stay loaded for the lifetime of the process.
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+pub(crate) fn shutdown() {
+    for hook in SHUTDOWNS.take().into_iter().rev() {
+        let _ = catch_unwind(AssertUnwindSafe(|| unsafe { hook() }));
+    }
+}
+
 pub(crate) fn configure() -> Option<&'static Path> {
     PLUGIN_DIRECTORY
         .get_or_init(|| std::env::var_os("SURFACE_PLUGIN_DIR").map(PathBuf::from))
@@ -301,6 +318,8 @@ fn load_call(
         id: String,
         call: Call,
         free: Free,
+        #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+        shutdown: Option<Shutdown>,
     }
     thread_local! {
         static PLUGINS: RefCell<HashMap<PathBuf, Rc<Plugin>>> = RefCell::new(HashMap::new());
@@ -353,6 +372,11 @@ fn load_call(
                 return Err("Native plugin id mismatch");
             }
             Rc::new(Plugin {
+                #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+                shutdown: library
+                    .get::<Shutdown>(b"surface_plugin_shutdown\0")
+                    .ok()
+                    .map(|s| *s),
                 _library: std::mem::ManuallyDrop::new(library),
                 id: id.to_owned(),
                 call,
@@ -362,6 +386,14 @@ fn load_call(
         PLUGINS.with(|plugins| plugins.borrow_mut().insert(path, plugin.clone()));
         plugin
     };
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+    if let Some(hook) = plugin.shutdown {
+        SHUTDOWNS.with_borrow_mut(|hooks| {
+            if !hooks.iter().any(|other| std::ptr::fn_addr_eq(*other, hook)) {
+                hooks.push(hook);
+            }
+        });
+    }
     let raw = unsafe { (plugin.call)(operation.as_ptr(), payload.as_ptr()) };
     if raw.is_null() {
         return Err("Native plugin returned no result");
@@ -457,6 +489,23 @@ unsafe extern "C" fn surface_native_result_free(result: *mut c_char) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+    #[test]
+    fn cleanup_hooks_run_in_reverse_only_once() {
+        use std::sync::Mutex;
+        static CALLS: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+        unsafe extern "C-unwind" fn first() {
+            CALLS.lock().unwrap().push(1);
+        }
+        unsafe extern "C-unwind" fn second() {
+            CALLS.lock().unwrap().push(2);
+        }
+        SHUTDOWNS.with_borrow_mut(|hooks| hooks.extend([first as Shutdown, second as Shutdown]));
+        shutdown();
+        shutdown();
+        assert_eq!(CALLS.lock().unwrap().as_slice(), &[2, 1]);
+    }
 
     #[test]
     fn unavailable_and_invalid() {

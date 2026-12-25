@@ -1,0 +1,131 @@
+# Migrating to the SurfacePHP 1.0 release candidate
+
+Use a copy of your app and a new SDK directory first. The local channel
+contains prerelease packages. Keep the old SDK, its release folder and
+the previous app build until you have verified your data and rollback.
+
+## Try the new SDK alongside 0.6.1
+
+Start in the folder containing the new `START-HERE.md` on Linux x64.
+Choose a permanent location for this folder. Verify `SHA256SUMS` against
+the digest supplied with the kit before trusting the files.
+
+```sh
+kit="$PWD"
+sha256sum --quiet -c SHA256SUMS
+export SURFACE_V1_HOME="$(mktemp -d)"
+sh "$kit/start-studio.sh" --install-only
+sdk="$SURFACE_V1_HOME/sdk/surface"
+"$sdk" --version
+"$sdk" plugin list
+```
+
+Keep `SURFACE_V1_HOME` set for the rest of this session. Launch Studio
+with `sh "$kit/start-studio.sh"`. It uses the SDK under that prefix. Stop
+Studio and all running apps before updating the SDK.
+
+1. Back up `app.php`, project sources and assets, `composer.json`,
+   `composer.lock`, local package sources, `vendor/` and `.surface/`.
+   Back up persistent application data separately. Test with synthetic data.
+2. Use a different app ID for a test build. Signing identity and app ID
+   affect keychain, storage and provider access. A different ID should see
+   an empty store. Keep the production ID and keys out of this trial.
+3. Run `"$sdk" check /path/to/project-copy`. For a project using native
+   dependencies, prepare them as described below first.
+4. Run `"$sdk" run /path/to/project-copy`. Check real input, save and reload
+   a PHP edit, then stop the process. Export to a new directory with
+   `"$sdk" build /path/to/project-copy /path/to/new-export`. Run
+   `/path/to/new-export/surface` with the server stopped.
+
+## Choose the project's dependency workflow
+
+**New native app using the local kit.** Run `"$sdk" new "$SURFACE_V1_HOME/App"`
+and change to that directory. Add the packages your app uses in one command,
+for example `"$sdk" plugin add device clipboard`. Copy your source files
+and assets into this new project. Keep both `require getenv('SURFACE_AUTOLOAD');`
+and `require __DIR__ . '/vendor/autoload.php';` in the entry point.
+Review the diff before moving more files.
+
+**Project already managed by `surface plugin`.** Keep the matching kit.
+In a fresh copy containing just the app sources, assets, `composer.json`
+and `composer.lock`, run `"$sdk" plugin sync`. It verifies the selected
+versions and recreates `vendor/` and `.surface/local/` from the catalogs.
+To adopt a newer local kit, work on a complete copy with its managed
+`.surface/local` state. Point the new SDK at the matching catalogs and run
+`"$sdk" plugin update --dry-run` to review changes and verify the archives.
+Then use `"$sdk" plugin update` for the offline Composer install. Review
+`composer.lock` and the installed package versions. Keep the original app
+copy when rolling the SDK back. The new CLI rejects implicit downgrades
+on `plugin add`, `remove`, `sync` and `update`. Use the matching project
+copy with each SDK, especially when returning to an older CLI.
+If a file changed under `vendor/` or `.surface/local/`, or the lock file
+changed locally, back up and compare those files first. Keep independent
+source edits in your own package. A failed install leaves the previous
+managed files in place. Do not discard a recovery backup under `.surface/`.
+
+**Existing Composer app, framework or custom repositories.** Keep using
+Composer. In a copy, add a `type: artifact` repository pointing at the
+trusted kit's `catalog/packages` directory. Composer needs `ext-zip`.
+For a native app using the embedded runtime, declare the matching SDK in
+`provide.surfacephp/surface`. Require the exact versions from the kit's
+`versions.json`. Retain your existing autoload, scripts, dependencies and
+platform settings. Check the proposed lock diff with a targeted
+`composer update --dry-run --no-plugins --no-scripts`. Offline installs need
+local copies of every dependency. Do not mix a custom vendor tree with the
+managed installer. Remove obsolete path repositories only after validating
+their replacement and saving local changes.
+
+Rebuild native apps and Dev Clients after changing native packages,
+permissions or app IDs. A PHP reload cannot change an installed binary.
+Check the package README for platform-specific deadlines and cancellation
+values. Catch argument errors before dispatch and handle rejected requests
+in the error callback. After a timeout in an editor, check whether a change
+was saved before repeating it.
+
+On macOS, `Network::status()` now uses the same path snapshot as iOS.
+Check `connected` for a route. `internet`, `validated` and `metered` are
+`null` when the system cannot report those capabilities. A captive portal
+may provide a route without access to your server. Check the actual request
+and use strict comparisons if your UI distinguishes unknown from `false`.
+
+## Exercise update and rollback on a disposable SDK
+
+The following Linux example uses the new installer with a **separate**
+0.6.1 release directory. Set `previous` to the absolute path of that old
+release, including its ZIP and metadata. Use a simple absolute path to the
+new kit for this exercise with the old updater. Start a fresh shell in the
+new kit directory.
+
+```sh
+kit="$PWD"
+previous=/path/to/old-release
+trial="$(mktemp -d)"
+export HOME="$trial" SURFACE_INSTALL_DIR="$trial/sdk"
+export SURFACE_STUDIO_DATA="$trial/studio"
+sh "$kit/install.sh" --from "$previous"
+cli="$trial/sdk/surface"
+"$cli" new "$trial/App"
+"$cli" check "$trial/App"
+read -r candidate checksum < "$kit/install-linux-x64.txt"
+export SURFACE_RELEASE_INDEX="$kit/release-index.json"
+"$cli" update --check "$candidate"
+"$cli" upgrade "$candidate"
+unset SURFACE_RELEASE_INDEX
+"$cli" --version
+"$cli" check "$trial/App"
+"$cli" update --rollback
+"$cli" --version
+"$cli" check "$trial/App"
+```
+
+Expect 0.6.1 → the requested candidate → 0.6.1. Rollback swaps the SDK
+with the single saved predecessor. Calling it again restores the candidate.
+SDK rollback leaves project files, lock files, app data and Studio data
+alone. Restore your own data backup separately if your app changed its
+schema. Keep the launcher-managed SDK in its original prefix; the launcher
+checks the release path and checksum and refuses a different installation.
+
+From a source tree, `python3 tests/local-release.py "$kit" --previous "$previous"`
+also tests corrupt archives, intact project files and a relocated standalone
+build. It uses temporary copies of both SDKs. See [compatibility](compatibility.md)
+for the platform and protocol boundaries.

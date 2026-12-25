@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 180 180">
+  <title>Surface Dev Client</title>
+  <rect width="180" height="180" fill="#64F5C1"/>
+  <path transform="translate(30 30)" fill="#111C25" d="M6 34L74 0L118 22L86 38L68 29L36 45V53L68 69L50 78L6 56Z M114 86L46 120L2 98L34 82L52 91L84 75V67L52 51L70 42L114 64Z"/>
+</svg>

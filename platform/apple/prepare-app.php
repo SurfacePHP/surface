@@ -15,22 +15,17 @@ ensure(
     'Invalid Apple bundle identifier or display name',
 );
 $app = "$bundle/surface-app";
-stagePhpSdk($root, $app, false);
+// The installed SDK already contains the production Composer tree. A source
+// build without a prebuilt runtime still installs from its own lock file.
+$runtime = $argv[7] ?? '';
+stagePhpSdk($runtime !== '' ? $runtime : $root, $app, $runtime !== '');
 directory("$app/app");
 if ($devClient) {
     stageDevClient($project, $app, $label);
     $entry = 'dev.php';
 } elseif ($project !== '') {
     ensure(is_file("$project/app.php"), 'Project must contain app.php');
-    copyTree($project, "$app/app/project", static function (SplFileInfo $file) use ($project): bool {
-        $name = $file->getFilename();
-        return (
-            !in_array($name, ['.git', '.env', 'target'], true)
-            && !str_starts_with($name, '.env.')
-            && !preg_match('/\.(jks|keystore|p12|pfx|key|mobileprovision)$/iD', $name)
-            && !($file->getPath() === $project && in_array($name, ['dist', 'build', '.surface'], true))
-        );
-    });
+    stageProject($project, "$app/app/project");
     $entry = 'project/app.php';
 } else {
     copy(getenv('SURFACE_APPLE_APP') ?: "$root/examples/counter.php", "$app/app/counter.php");
@@ -96,12 +91,16 @@ if (str_starts_with($platform, 'iPhone')) {
         $info['FirebaseMessagingAutoInitEnabled'] = false;
         $enabled['push'] = true;
     }
-    if (isset($enabled['force_update']) && getenv('SURFACE_APP_STORE_ID')) {
-        $info['SurfaceAppStoreID'] = getenv('SURFACE_APP_STORE_ID');
+    if (isset($enabled['force_update']) && ($storeId = getenv('SURFACE_APP_STORE_ID')) !== false) {
+        ensure(
+            (bool) preg_match('/^[1-9][0-9]*$/D', $storeId) && (string) (int) $storeId === $storeId,
+            'SURFACE_APP_STORE_ID must be a positive integer',
+        );
+        $info['SurfaceAppStoreID'] = $storeId;
     }
     if (isset($enabled['permissions'])) {
         foreach (['NSCameraUsageDescription', 'NSMicrophoneUsageDescription', 'NSContactsUsageDescription'] as $key) {
-            if ($value = getenv("SURFACE_APPLE_$key")) {
+            if (($value = getenv("SURFACE_APPLE_$key")) !== false) {
                 $info[$key] = $value;
             }
         }
@@ -136,7 +135,8 @@ if (str_starts_with($platform, 'iPhone')) {
         ['speech', 'NSSpeechRecognitionUsageDescription', 'turns your speech into text.'],
     ] as [$feature, $key, $reason]) {
         if (isset($enabled[$feature])) {
-            $info[$key] ??= getenv("SURFACE_APPLE_$key") ?: "$label $reason";
+            $purpose = getenv("SURFACE_APPLE_$key");
+            $info[$key] ??= $purpose === false ? "$label $reason" : $purpose;
         }
     }
     if (isset($enabled['push'])) {
@@ -173,12 +173,18 @@ if (str_starts_with($platform, 'iPhone')) {
             'NSLocationAlwaysAndWhenInUseUsageDescription'], true)) {
             ensure(is_string($value) && trim($value) !== '', "Missing privacy description: $key");
             // Multiple features can share a permission. The app can explain all uses together.
-            $info[$key] = getenv("SURFACE_APPLE_$key") ?: ($info[$key] ?? $value);
+            $purpose = getenv("SURFACE_APPLE_$key");
+            $info[$key] = $purpose === false ? ($info[$key] ?? $value) : $purpose;
             continue;
         }
         ensure(!isset($info[$key]) && !preg_match('/^(CFBundle|NSAppTransportSecurity)/', $key),
             "Reserved Info.plist key: $key");
         $info[$key] = $value;
+    }
+    foreach ($info as $key => $value) {
+        if (str_ends_with($key, 'UsageDescription')) {
+            ensure(is_string($value) && preg_match('/\S/u', $value) === 1, "Missing privacy description: $key");
+        }
     }
 }
 writeJson("$bundle/Info.plist", $info);

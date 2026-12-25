@@ -5,6 +5,33 @@ Surface Go is a separate preview app with 33 built-in packages.
 
 ## Install a plugin
 
+With the local 1.0 release candidate, install a package from the matching
+offline catalog in a new Surface project:
+
+```sh
+surface new hello
+cd hello
+surface plugin list
+surface plugin add device
+surface check .
+```
+
+Use `surface plugin remove device` to remove it or `surface plugin sync`
+to restore dependencies after copying a managed project. In Studio, enter
+the full package name (`surfacephp/device`). Keep the local kit available
+for its catalog and native assets. See [migration](migration-1.0.md)
+for existing projects and custom Composer configurations.
+
+With a newer kit, use `surface plugin update --dry-run` in a managed
+project to review the SDK and package versions and verify local archives.
+`surface plugin update` applies them together after Composer succeeds.
+It preserves the package selection, rejects downgrades and never contacts
+Packagist. `add`, `remove` and `sync` also check for a newer SDK pin or
+a newer locked version of a package they would install. Rebuild the app
+and any custom Dev Client after an upgrade.
+
+### Published packages
+
 ```sh
 surface new hello
 cd hello
@@ -12,7 +39,7 @@ composer require surfacephp/device
 surface check .
 ```
 
-Composer installs the selected PHP package and its dependencies. The runtime
+For published versions, Composer installs the selected package and its dependencies. The runtime
 provides `surfacephp/surface`. Commit `composer.lock` and run `composer install`
 after cloning. No local package repository is required.
 
@@ -193,9 +220,47 @@ $info = Device::info();
 Plugin authors use the core `Surface\Native` bridge; application
 developers normally use the typed PHP API of their selected plugin.
 
+## Android App Links
+
+A plugin implementing an exported static `Entry` activity nested in its Android
+class can set `extra.surfacephp.android.appLinks` to `true`. The build adds a
+separate auto-verified HTTPS filter for `/open/` only when
+`SURFACE_<UPPERCASE_PLUGIN_ID>_HOST` is set to a lowercase DNS name. Read the
+configured host from the activity metadata `dev.surfacephp.appLinks.host`.
+Check the exact URI, verified domain state and user preference even on explicit
+intents. Publish a matching Digital Asset Links association for the package ID
+and signing certificate on a domain you control.
+
+## Desktop connection settings
+
+A native package can declare an optional list in `extra.surfacephp`:
+
+```json
+{
+  "plugin": "sample_service",
+  "desktopSettings": ["origin", "rpId", "ca"]
+}
+```
+
+For this plugin ID, `surface check`, `run` and `build` read only declared fields:
+`SURFACE_SAMPLE_SERVICE_ORIGIN` (HTTPS origin with an optional port),
+`SURFACE_SAMPLE_SERVICE_RP_ID` (lowercase relying party domain), and
+`SURFACE_SAMPLE_SERVICE_CA_FILE` (absolute path to one PEM CA certificate).
+Only supplied settings appear in `sample_service.settings.json` next to the
+desktop plugin, in the directory named by `SURFACE_PLUGIN_DIR`. A certificate
+is exported as public PEM; a key, certificate chain or additional text fails
+the build. No settings file is created if all fields are absent.
+
+These values ship in the application. Do not use them for credentials.
+Validate them again in the native implementation, use a fixed destination
+for sensitive calls, verify TLS and handle missing configuration explicitly.
+Changing a packaged setting requires rebuilding and signing the app again.
+Existing plugins without `desktopSettings` keep their previous behavior.
+
 ## Native ABI v1
 
-Linux and Android plugins use a small C ABI. Every native plugin exposes:
+Linux, Windows, macOS and Android shared libraries use a small C ABI.
+Each library exposes:
 
 ```c
 uint32_t surface_plugin_abi_version(void);
@@ -208,6 +273,13 @@ The response is UTF-8 JSON with either `{"ok":true,"value":...}` or
 `{"ok":false,"error":"..."}`. Plugin-owned response memory is freed by the
 plugin, and the host keeps the loaded library alive while using its
 functions.
+
+Desktop libraries may also export `void surface_plugin_shutdown(void)`.
+The 1.0.0-rc.1 host calls it once on the dispatch thread at the end of a
+native PHP session or when the Linux Web bridge closes. Release outstanding
+operations and stop any helper processes promptly. Keep cleanup idempotent,
+avoid calling PHP and handle forced process termination separately. The four
+required symbols and ABI number remain unchanged. Older hosts ignore this hook.
 
 Native plugins are trusted application code, not a sandbox for arbitrary
 downloaded code. The runtime loads explicitly packaged libraries from the

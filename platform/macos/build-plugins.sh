@@ -12,7 +12,7 @@ for plugin in "$root"/plugins/*; do
     library="$cache/libsurface_plugin_${slug//-/_}.dylib"
     if [[ "$slug" == device ]]; then
         target_dir="$root/.surface/plugin-target/device/macos"
-        cargo build --manifest-path "$plugin/Cargo.toml" --target-dir "$target_dir" --release
+        cargo build --locked --manifest-path "$plugin/Cargo.toml" --target-dir "$target_dir" --release
         install -m 644 "$target_dir/release/libsurface_plugin_device.dylib" "$library"
     elif [[ -f "$plugin/native/macos/build.sh" ]]; then
         bash "$plugin/native/macos/build.sh" "$library"

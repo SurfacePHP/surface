@@ -1,4 +1,6 @@
 #import "SurfaceApplePlugin.h"
+#include <string.h>
+#include <math.h>
 #define DECLARE(name) extern char *surface_plugin_##name##_call(const char *, const char *);
 DECLARE(force_update)
 DECLARE(background_tasks)
@@ -7,13 +9,22 @@ DECLARE(location)
 DECLARE(screenshots)
 DECLARE(shortcuts)
 DECLARE(biometrics)
+DECLARE(device)
+DECLARE(network)
+DECLARE(secure_storage)
 typedef char *(*Call)(const char *, const char *);
-static NSDictionary *invoke(Call fn, const char *op, NSDictionary *args) {
-    NSData *data = [NSJSONSerialization dataWithJSONObject:args options:0 error:nil];
+static NSDictionary *response(Call fn, const char *op, NSDictionary *args) {
+    NSData *data = [NSJSONSerialization dataWithJSONObject:args options:0 error:NULL];
     NSString *json = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
     char *raw = fn(op,json.UTF8String);
+    NSCAssert(raw != NULL, @"Empty native reply");
     NSData *bytes = [NSData dataWithBytesNoCopy:raw length:strlen(raw) freeWhenDone:YES];
-    NSDictionary *reply = [NSJSONSerialization JSONObjectWithData:bytes options:0 error:nil];
+    NSDictionary *reply = [NSJSONSerialization JSONObjectWithData:bytes options:0 error:NULL];
+    NSCAssert([reply[@"ok"] isKindOfClass:NSNumber.class], @"Invalid native envelope");
+    return reply;
+}
+static NSDictionary *invoke(Call fn, const char *op, NSDictionary *args) {
+    NSDictionary *reply = response(fn, op, args);
     NSCAssert([reply[@"ok"] boolValue], @"%s: %@", op, reply);
     return reply[@"value"];
 }
@@ -28,7 +39,22 @@ static id request(Call fn, const char *op, NSDictionary *args) {
     return nil;
 }
 #define CHECK(test) NSCAssert((test), @"Failed: %s", #test)
-static void test(void) {
+static void test(NSString *stage) {
+    NSDictionary *device = invoke(surface_plugin_device_call, "info", @{});
+    CHECK([device[@"platform"] isEqual:@"ios"] && [device[@"family"] isEqual:@"unix"]);
+    NSDictionary *state = request(surface_plugin_network_call, "status", @{});
+    CHECK([state[@"connected"] isKindOfClass:NSNumber.class] && [state[@"transports"] isKindOfClass:NSArray.class]);
+    CHECK(state[@"internet"] == NSNull.null && state[@"validated"] == NSNull.null);
+    NSDictionary *pending = invoke(surface_plugin_force_update_call, "check", @{@"minimum":@17});
+    CHECK([response(surface_plugin_network_call, "poll", pending)[@"error"] isEqual:@"Unknown request"]);
+    NSDictionary *equal = nil;
+    for (int i = 0; i < 100 && !equal; ++i) {
+        NSDictionary *reply = invoke(surface_plugin_force_update_call, "poll", pending);
+        if ([reply[@"done"] boolValue]) equal = reply[@"value"];
+        else [NSThread sleepForTimeInterval:0.05];
+    }
+    CHECK([equal[@"required"] isEqual:@NO]);
+    CHECK([response(surface_plugin_force_update_call, "poll", pending)[@"error"] isEqual:@"Unknown request"]);
     NSDictionary *version = request(surface_plugin_force_update_call,"check",@{@"minimum":@18});
     CHECK([version[@"installed"] isEqual:@17] && [version[@"required"] boolValue]);
     CHECK([request(surface_plugin_background_tasks_call,"drain",@{}) isEqual:@[]]);
@@ -37,13 +63,34 @@ static void test(void) {
     CHECK([request(surface_plugin_shortcuts_call,"ids",@{}) containsObject:@"abc"]);
     CHECK([request(surface_plugin_shortcuts_call,"remove",item) boolValue]);
     CHECK([request(surface_plugin_shortcuts_call,"ids",@{}) count]==0);
+    CHECK([request(surface_plugin_shortcuts_call,"pin",item) isEqual:@NO]);
+    CHECK(request(surface_plugin_shortcuts_call,"take",@{}) == NSNull.null);
     CHECK([request(surface_plugin_camera_call,"isAvailable",@{}) isKindOfClass:NSNumber.class]);
     CHECK([request(surface_plugin_biometrics_call,"isAvailable",@{}) isKindOfClass:NSNumber.class]);
     NSString *path = request(surface_plugin_screenshots_call,"capture",@{});
-    CHECK([UIImage imageWithContentsOfFile:path].size.width>0);
-    NSDictionary *fix = request(surface_plugin_location_call,"current",@{});
-    CHECK(fabs([fix[@"latitude"] doubleValue]-52.52)<0.01);
-    CHECK(fabs([fix[@"longitude"] doubleValue]-13.405)<0.01);
+    UIImage *image = [UIImage imageWithContentsOfFile:path];
+    CHECK(image.size.width > 0 && image.size.height > 0);
+    CHECK([NSFileManager.defaultManager removeItemAtPath:path error:NULL]);
+    id fix = request(surface_plugin_location_call,"current",@{});
+    if ([stage isEqual:@"revoke"]) CHECK([fix isEqual:@NO]);
+    else {
+        CHECK([fix isKindOfClass:NSDictionary.class]);
+        CHECK(fabs([fix[@"latitude"] doubleValue]-52.52)<0.01);
+        CHECK(fabs([fix[@"longitude"] doubleValue]-13.405)<0.01);
+        CHECK([fix[@"timestamp"] longLongValue] > 0 && [fix[@"accuracy"] doubleValue] >= 0);
+    }
+    NSDictionary *entry = @{@"key":@"fixture", @"value":@"Synthetic Ω"};
+    id previous = request(surface_plugin_secure_storage_call, "get", entry);
+    if ([stage isEqual:@"grant"]) {
+        CHECK(previous == NSNull.null);
+        CHECK([request(surface_plugin_secure_storage_call, "set", entry) isEqual:@YES]);
+    } else if ([stage isEqual:@"revoke"]) {
+        CHECK([previous isEqual:entry[@"value"]]);
+        CHECK([request(surface_plugin_secure_storage_call, "delete", entry) isEqual:@YES]);
+    } else {
+        CHECK(previous == NSNull.null);
+        CHECK([request(surface_plugin_secure_storage_call, "delete", entry) isEqual:@YES]);
+    }
 }
 @interface Probe : UIResponder <UIApplicationDelegate>
 @property(nonatomic,strong) UIWindow *window;
@@ -61,9 +108,12 @@ static void test(void) {
     dispatch_once(&once, ^{
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC),dispatch_get_global_queue(QOS_CLASS_DEFAULT,0),^{
             NSString *result = @"PASS\n";
-            @try { test(); } @catch(NSException *e) { result = e.description; }
-            [result writeToFile:[NSHomeDirectory() stringByAppendingPathComponent:@"Documents/result"]
-                    atomically:YES encoding:NSUTF8StringEncoding error:nil];
+            NSString *stage = NSProcessInfo.processInfo.arguments.lastObject;
+            if (![@[@"grant", @"revoke", @"grant-again"] containsObject:stage]) return;
+            @try { test(stage); } @catch(NSException *e) { result = e.description; }
+            NSString *documents = [NSHomeDirectory() stringByAppendingPathComponent:@"Documents"];
+            [result writeToFile:[documents stringByAppendingPathComponent:stage]
+                    atomically:YES encoding:NSUTF8StringEncoding error:NULL];
         });
     });
 }

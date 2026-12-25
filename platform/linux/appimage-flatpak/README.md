@@ -18,8 +18,10 @@ entry and a generic Surface icon.
 
 Install `appimagetool` yourself or download the official executable for your
 architecture from <https://github.com/AppImage/appimagetool/releases>, mark it
-executable, and set `SURFACE_APPIMAGETOOL=/path/to/appimagetool`. The tool may
-download its AppImage runtime while building.
+executable, and set `SURFACE_APPIMAGETOOL=/path/to/appimagetool`. Install
+`rsvg-convert` or ImageMagick for the PNG thumbnail. For an offline build,
+set `APPIMAGE_RUNTIME` to a verified type 2 runtime for the target architecture.
+Without this variable, appimagetool may download the runtime while building.
 
 ```sh
 ./Todo.AppImage --check
@@ -37,12 +39,12 @@ AppImage has no built-in application sandbox.
 ## Flatpak
 
 Requires the `flatpak` CLI and a compatible local runtime. The packager selects
-the newest installed `org.freedesktop.Platform` branch for native apps and
-`org.gnome.Platform` for Web Mode (which needs WebKitGTK 4.1). To select a
+the newest installed `org.gnome.Platform` branch. Web Mode also needs
+WebKitGTK 4.1. To select a
 specific installed branch:
 
 ```sh
-SURFACE_FLATPAK_RUNTIME=org.freedesktop.Platform//26.08 \
+SURFACE_FLATPAK_RUNTIME=org.gnome.Platform//51 \
     bash platform/linux/appimage-flatpak/package.sh flatpak \
     ./todo.surface ./Todo.flatpak org.example.Todo 1.0.0 'Todo'
 flatpak install --user --bundle ./Todo.flatpak

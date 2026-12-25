@@ -1,0 +1,34 @@
+{
+    "name": "surfacephp/camera",
+    "description": "User-initiated Android camera capture for SurfacePHP",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4",
+        "surfacephp/surface": ">=0.1.0 <2.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Surface\\Camera\\": "src/"
+        }
+    },
+    "extra": {
+        "surfacephp": {
+            "plugin": "camera",
+            "android": {
+                "class": "dev.surfacephp.plugins.camera.CameraPlugin",
+                "sources": "android",
+                "permissions": [],
+                "features": [
+                    {
+                        "name": "android.hardware.camera.any",
+                        "required": false
+                    }
+                ]
+            }
+        }
+    },
+    "scripts": {
+        "test": "php tests/api.php"
+    }
+}

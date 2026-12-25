@@ -4,16 +4,68 @@ declare(strict_types=1);
 
 require __DIR__ . '/support.php';
 require_once ROOT . '/scripts/plugins.php';
-require ROOT . '/autoload.php';
+$installed = isset($argv[1]) ? realpath($argv[1]) : null;
+ensure($installed === null || ($installed && is_file("$installed/surface")), 'Expected a Linux SDK directory');
+if ($installed !== null) {
+    // support.php already loaded cli.php from the test sources. Ensure staging
+    // uses exactly the same code as the installed development tools.
+    foreach (['cli.php', 'plugins.php'] as $tool) {
+        ensure(hash_file('sha256', ROOT . "/scripts/$tool") === hash_file('sha256', "$installed/$tool"),
+            "Check out the matching SDK sources: $tool");
+    }
+}
+$runtime = $installed === null ? realpath(ROOT) : "$installed/sdk";
+require "$runtime/autoload.php";
 
 use Surface\App;
 use Surface\DevClient;
+use Surface\PreviewConnection;
 use Surface\PreviewPlugins;
+use Surface\PreviewTransport;
 
 final class DevClientProbe
 {
     public static array $calls = [];
     public static string $code = '';
+}
+
+/** Drop either a POST or its acknowledgement while keeping a real PHP worker. */
+final class InterruptedDelivery implements Psr\Http\Client\ClientInterface
+{
+    public string $drop = '';
+    public array $results = [];
+    public array $probes = [];
+    private readonly GuzzleHttp\Client $http;
+
+    public function __construct()
+    {
+        $this->http = new GuzzleHttp\Client([
+            'handler' => new GuzzleHttp\Handler\StreamHandler(),
+            'proxy' => '', 'allow_redirects' => false, 'timeout' => 6,
+        ]);
+    }
+
+    public function sendRequest(Psr\Http\Message\RequestInterface $request): Psr\Http\Message\ResponseInterface
+    {
+        $body = json_decode((string) $request->getBody(), flags: JSON_THROW_ON_ERROR);
+        $request->getBody()->rewind();
+        if (isset($body->checkPluginResult)) {
+            ensure($body->action === 'snapshot' && !isset($body->value), 'Expected a status query without a result');
+            $this->probes[] = $body->checkPluginResult;
+        }
+        if (($body->event ?? null) === '__service_result') {
+            $this->results[] = $body->value->id;
+            $drop = $this->drop;
+            $this->drop = '';
+            if ($drop !== '') {
+                if ($drop === 'after') {
+                    $this->http->sendRequest($request)->getBody()->close();
+                }
+                return new GuzzleHttp\Psr7\Response(503);
+            }
+        }
+        return $this->http->sendRequest($request);
+    }
 }
 
 function surface_native_call(string $plugin, string $operation, string $json): string
@@ -27,17 +79,19 @@ function surface_native_call(string $plugin, string $operation, string $json): s
 }
 
 $dir = workspace('dev-client');
-$sdk = "$dir/sdk";
+$sdk = $installed ?? "$dir/sdk";
 $project = "$dir/project";
-directory($sdk);
 directory("$project/vendor/composer");
-symlink(realpath(ROOT), "$sdk/sdk");
-symlink(PHP_BINARY, "$sdk/php.bin");
-foreach (['cli.php', 'preview-server.php', 'preview-worker.php', 'watch-project.php'] as $script) {
-    copy(ROOT . "/scripts/$script", "$sdk/$script");
+if ($installed === null) {
+    directory($sdk);
+    symlink($runtime, "$sdk/sdk");
+    symlink(PHP_BINARY, "$sdk/php.bin");
+    foreach (['cli.php', 'preview-server.php', 'preview-worker.php', 'watch-project.php'] as $script) {
+        copy(ROOT . "/scripts/$script", "$sdk/$script");
+    }
+    copy(ROOT . '/scripts/surface-cli.sh', "$sdk/surface");
+    chmod("$sdk/surface", 0755);
 }
-copy(ROOT . '/scripts/surface-cli.sh', "$sdk/surface");
-chmod("$sdk/surface", 0755);
 $source = <<<'PHP'
     <?php
     use Surface\{App, Native, Signal, Text};
@@ -56,29 +110,38 @@ writeJson("$project/vendor/composer/installed.json", [
     'packages' => [['name' => 'example/fixture', 'extra' => ['surfacephp' => ['plugin' => 'fixture']]]],
 ]);
 directory("$dir/client/src");
-copy(ROOT . '/src/DevClient.php', "$dir/client/src/DevClient.php");
+copy("$runtime/src/DevClient.php", "$dir/client/src/DevClient.php");
 stageDevClient($project, "$dir/client", 'Example (Dev)');
 ensure(
-    file_get_contents("$dir/client/src/DevClient.php") === file_get_contents(ROOT . '/src/DevClient.php'),
+    file_get_contents("$dir/client/src/DevClient.php") === file_get_contents("$runtime/src/DevClient.php"),
     'Unexpected bundled launcher',
 );
 $launcherDir = "$project/vendor/surfacephp/dev-client/src";
 directory($launcherDir);
-$customLauncher = "<?php\n// project launcher\n";
+$customLauncher = isset($argv[2]) ? file_get_contents($argv[2]) : "<?php\n// project launcher\n";
+ensure(is_string($customLauncher) && $customLauncher !== '', 'Missing custom launcher');
 file_put_contents("$launcherDir/DevClient.php", $customLauncher);
 $metadata = readJson("$project/vendor/composer/installed.json");
 $metadata->packages[] = (object) ['name' => 'surfacephp/dev-client'];
 writeJson("$project/vendor/composer/installed.json", (array) $metadata);
 directory("$dir/custom/src");
-copy(ROOT . '/src/DevClient.php', "$dir/custom/src/DevClient.php");
+copy("$runtime/src/DevClient.php", "$dir/custom/src/DevClient.php");
 stageDevClient($project, "$dir/custom", 'Custom (Dev)');
 ensure(file_get_contents("$dir/custom/src/DevClient.php") === $customLauncher, 'Custom launcher not staged');
 ensure(
     !str_contains(file_get_contents("$dir/custom/app/dev.php"), 'surfacephp/dev-client'),
     'Launcher registered as plugin',
 );
-putenv('SURFACE_AUTOLOAD=' . ROOT . '/autoload.php');
-require "$dir/client/app/dev.php";
+putenv("SURFACE_AUTOLOAD=$runtime/autoload.php");
+if (isset($argv[2])) {
+    require "$dir/custom/src/DevClient.php";
+    require "$dir/custom/app/dev.php";
+    $implementation = "$dir/custom/src/DevClient.php";
+} else {
+    require "$dir/client/app/dev.php";
+    $implementation = "$runtime/src/DevClient.php";
+}
+ensure((new ReflectionClass(DevClient::class))->getFileName() === realpath($implementation), 'Wrong launcher loaded');
 ensure(!str_contains(App::snapshot(), 'dev-scan'), 'QR control shown without a scanner');
 ensure(str_contains(App::dispatch('dev-manual', 'click'), 'dev-connect'), 'Manual pairing unavailable');
 App::dispatch('dev-back', 'click');
@@ -96,7 +159,8 @@ foreach ([new PreviewPlugins(), new PreviewPlugins([]), new PreviewPlugins(['fix
     });
     ensure($blocked['ok'] === false && !DevClientProbe::$calls, 'The default preview permissions were widened');
 }
-foreach (['https://example.com:80', 'http://8.8.8.8:8765', 'http://127.0.0.1:8765/path'] as $bad) {
+foreach (['https://example.com:80', 'http://8.8.8.8:8765', 'http://127.0.0.1:8765/path',
+          'http://127.0.0.1:0', "http://127.0.0.1:8765\0", 'http://localhost:8765xx'] as $bad) {
     try {
         DevClient::pairing(
             'surfacego://connect?' . http_build_query(['server' => $bad, 'token' => str_repeat('a', 43)]),
@@ -122,6 +186,15 @@ try {
     ensure(str_contains(App::dispatch('dev-plugins', 'click'), 'fixture'), 'Missing native plugin list');
     App::dispatch('dev-back', 'click');
     App::dispatch('dev-scan', 'press');
+    ensure(str_contains(App::dispatch('dev-manual', 'click'), 'Opening camera'), 'Manual button enabled mid-scan');
+    App::dispatch('dev-setup', 'click');
+    $entered = App::dispatch('dev-local', 'click');
+    ensure(str_contains($entered, 'Connect manually'), 'USB setup did not open the manual form');
+    $manual = App::tick() ?? App::snapshot();
+    ensure(str_contains($manual, 'Connect manually'), 'Late scan replaced the manual form');
+    ensure(!str_contains($manual, $token), 'Late scan populated the manual token');
+    App::dispatch('dev-back', 'click');
+    App::dispatch('dev-scan', 'press');
     ensure(str_contains(App::tick() ?? '', 'dev-connect'), 'Scan must wait for user confirmation');
     $snapshot = App::dispatch('dev-connect', 'click');
     ensure(str_contains($snapshot, 'Dev Client') && !str_contains($snapshot, $token), 'Failed to pair');
@@ -133,6 +206,47 @@ try {
     $launcher = App::dispatch($home, 'click');
     ensure(str_contains($launcher, 'dev-scan') && !str_contains($launcher, $token), 'Home not restored');
     ensure(!str_contains(App::dispatch('dev-manual', 'click'), $token), 'Pairing token persisted');
+
+    $http = new InterruptedDelivery();
+    $connection = new PreviewConnection($url, $token, $http, new PreviewPlugins(['fixture' => ['read']]));
+    $connection->snapshot();
+    file_put_contents("$project/app.php", <<<'PHP'
+        <?php
+        use Surface\{App, Button, Native, Signal};
+        $count = new Signal(0, key: false);
+        $status = new Signal('Ready to transfer', key: false);
+        App::run(static fn() => new Button('transfer', $status->value, static function () use ($count, $status) {
+            Native::request('fixture', 'read')->then(static function ($value) use ($count, $status) {
+                $status->value = 'Transfer ' . ++$count->value . ': ' . $value;
+            });
+        }));
+        PHP);
+    until(fn() => str_contains($connection->tick() ?? '', 'Ready to transfer'), 'recovery fixture', 8);
+    $calls = count(DevClientProbe::$calls);
+    foreach (['before', 'after', 'restart'] as $index => $failure) {
+        $http->results = $http->probes = [];
+        $http->drop = $failure;
+        $connection->dispatch('transfer', 'click', null);
+        ensure($connection->tick() === null && count($http->results) === 1, "Missing interrupted POST: $failure");
+        if ($failure === 'restart') {
+            file_put_contents("$project/app.php", <<<'PHP'
+                <?php
+                Surface\App::run(new Surface\Text('new', 'Replacement worker'));
+                PHP);
+            $other = new PreviewTransport($url, $token);
+            until(fn() => $other->request(['action' => 'snapshot'])->root->id === 'new', 'worker replacement', 8);
+            ensure(str_contains($connection->tick() ?? '', 'Replacement worker'), 'No replacement worker snapshot');
+            $connection->tick();
+        } else {
+            $expected = 'Transfer ' . ($index + 1) . ': device-result';
+            until(fn() => str_contains($connection->tick() ?? '', $expected), "Recovery $failure", 8);
+        }
+        $id = $http->results[0];
+        ensure($http->probes === [$id], 'Missing request status check');
+        ensure($http->results === ($failure === 'before' ? [$id, $id] : [$id]), "Unexpected retry: $failure");
+        ensure(count(DevClientProbe::$calls) === ++$calls, "Device operation repeated: $failure");
+    }
+    echo "Plugin result recovered before delivery, after acknowledgement loss and after worker restart\n";
 } finally {
     stopTest($process);
 }

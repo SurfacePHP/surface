@@ -42,25 +42,32 @@ if [[ -d "$stage/plugin-java" && ! -d "$stage/libraries" ]]; then
     }
     command -v javac >/dev/null || { echo "Java plugins require JDK javac" >&2; exit 1; }
     [[ -x "$tools/d8" ]] || { echo "Missing tool: $tools/d8" >&2; exit 1; }
-    mkdir -p "$stage/host-api" "$stage/classes" "$stage/dex"
-    javac --release 8 -classpath "$jar" -d "$stage/host-api" "$template/SurfacePlugin.java"
+    mkdir -p "$stage/classes" "$stage/dex"
+    host_api="$template/host-api.jar"
+    if [[ ! -f "$host_api" ]]; then
+        host_api="$stage/host-api"
+        mkdir "$host_api"
+        javac -proc:none --release 8 -classpath "$jar" -d "$host_api" "$template/SurfacePlugin.java"
+    fi
     mapfile -d '' plugin_sources < <(find "$stage/plugin-java" -type f -name '*.java' -print0)
     extra_jars=()
-    classpath="$jar:$stage/host-api"
+    classpath="$jar:$host_api"
     for library in "$stage"/plugin-jars/*.jar; do
         [[ -f "$library" ]] || continue
         extra_jars+=("$library")
         classpath+=":$library"
     done
-    javac --release 8 -classpath "$classpath" -d "$stage/classes" "${plugin_sources[@]}"
+    javac -proc:none --release 8 -classpath "$classpath" -d "$stage/classes" "${plugin_sources[@]}"
     mapfile -d '' classes < <(find "$stage/classes" -type f -name '*.class' -print0)
-    "$tools/d8" --lib "$jar" --classpath "$stage/host-api" --min-api 33 --output "$stage/dex" "${classes[@]}" "${extra_jars[@]}"
+    "$tools/d8" --lib "$jar" --classpath "$host_api" --min-api 33 --output "$stage/dex" "${classes[@]}" "${extra_jars[@]}"
 fi
 for abi in arm64-v8a x86_64; do
     mkdir -p "$stage/lib/$abi"
-    for library in libnsh.so libphp.so; do
-        install -m 644 "$template/lib/$abi/$library" "$stage/lib/$abi/$library"
-    done
+    if [[ ! -f "$template/runtime.json" && ! -f "$template/runtime.zip" ]]; then
+        for library in libnsh.so libphp.so; do
+            install -m 644 "$template/lib/$abi/$library" "$stage/lib/$abi/$library"
+        done
+    fi
     sdk_php "$sdk_root/plugins.php" stage "$project" "android/$abi" "$stage/lib/$abi" "$sdk_root/plugins"
 done
 

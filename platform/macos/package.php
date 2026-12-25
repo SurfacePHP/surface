@@ -31,7 +31,8 @@ try {
     $build = $temp . '/' . basename($output);
     copyTree($template, $build);
     $core = __DIR__ . '/surface-core.bin';
-    $minimal = getenv('SURFACE_FULL_RUNTIME') !== '1' && is_file($core) && !nativeFeatures($project);
+    $features = array_fill_keys(nativeFeatures($project), true);
+    $minimal = getenv('SURFACE_FULL_RUNTIME') !== '1' && is_file($core) && !$features;
     if ($minimal) {
         copy($core, "$build/Contents/MacOS/surface.bin");
     }
@@ -43,16 +44,9 @@ try {
     $app = "$build/Contents/Resources/app";
     removeTree($app);
     copyTree($project, $app, static function (SplFileInfo $item) use ($temp, $project): bool {
-        $name = $item->getFilename();
-        return (
-            $item->getPathname() !== $temp
-            && $name !== '.git'
-            && $name !== '.env'
-            && !str_starts_with($name, '.env.')
-            && !preg_match('/\.(jks|keystore|p12|pfx|key|mobileprovision)$/iD', $name)
-            && !str_ends_with($name, '.app')
-            && !($item->getPath() === $project && in_array($name, ['dist', 'build', 'target', '.surface'], true))
-        );
+        return $item->getPathname() !== $temp
+            && !str_ends_with($item->getFilename(), '.app')
+            && bundleFile($project, $item);
     });
     $plist = "$build/Contents/Info.plist";
     if (is_file("$plugins/libsurface_plugin_firebase.dylib")) {
@@ -60,9 +54,34 @@ try {
         run(['plutil', '-insert', 'FirebaseMessagingAutoInitEnabled', '-bool', 'NO', $plist]);
     }
     file_put_contents("$build/Contents/Resources/app-id", $identifier);
-    if (is_file("$plugins/libsurface_plugin_camera.dylib")) {
-        run(['plutil', '-insert', 'NSCameraUsageDescription', '-string',
-            getenv('SURFACE_MACOS_CAMERA_REASON') ?: "$label takes a photo when you request one.", $plist]);
+    // Even a chart needs the full runtime. Select privacy descriptions
+    // from the installed features, independently of the binary size.
+    $permissions = is_file("$plugins/libsurface_plugin_permissions.dylib");
+    $speech = isset($features['speech']);
+    $camera = isset($features['camera']) || is_file("$plugins/libsurface_plugin_camera.dylib");
+    $location = isset($features['location']) || is_file("$plugins/libsurface_plugin_location.dylib");
+    foreach ([
+        'CAMERA' => [$camera, ['NSCameraUsageDescription'], "$label takes a photo when you request one."],
+        'MICROPHONE' => [$speech, ['NSMicrophoneUsageDescription'], "$label listens when you start speech recognition."],
+        'LOCATION' => [$location, ['NSLocationUsageDescription', 'NSLocationWhenInUseUsageDescription'],
+            "$label uses your location while you use the app."],
+        'SPEECH' => [$speech, ['NSSpeechRecognitionUsageDescription'], "$label turns your speech into text."],
+        'BLUETOOTH' => [is_file("$plugins/libsurface_plugin_ble.dylib"), ['NSBluetoothAlwaysUsageDescription'],
+            "$label connects to nearby Bluetooth devices."],
+    ] as $name => [$enabled, $keys, $default]) {
+        $env = "SURFACE_MACOS_{$name}_REASON";
+        $reason = getenv($env);
+        $prompt = $permissions && in_array($name, ['CAMERA', 'MICROPHONE', 'LOCATION'], true) && $reason !== false;
+        $inTemplate = !in_array($name, ['CAMERA', 'BLUETOOTH'], true);
+        foreach ($keys as $key) {
+            if ($enabled || $prompt) {
+                $text = $reason === false ? $default : $reason;
+                ensure(preg_match('/\S/u', $text) === 1, "Set a non-empty $env");
+                run(['plutil', $inTemplate ? '-replace' : '-insert', $key, '-string', $text, $plist]);
+            } elseif ($inTemplate) {
+                run(['plutil', '-remove', $key, $plist]);
+            }
+        }
     }
     if (is_file("$plugins/libsurface_plugin_widgets.dylib")) {
         $group = getenv('SURFACE_WIDGETS_GROUP');
@@ -74,24 +93,11 @@ try {
         ensure($group && preg_match('/^[A-Za-z0-9.-]+$/D', $group), 'Set SURFACE_SHARE_TARGET_GROUP');
         run(['plutil', '-insert', 'SurfaceShareGroup', '-string', $group, $plist]);
     }
-    if (is_file("$plugins/libsurface_plugin_ble.dylib")) {
-        run(['plutil', '-insert', 'NSBluetoothAlwaysUsageDescription', '-string',
-            getenv('SURFACE_MACOS_BLUETOOTH_REASON') ?: "$label connects to nearby Bluetooth devices.", $plist]);
-    }
     if (is_file("$plugins/libsurface_plugin_deep_links.dylib")) {
         ensure((bool) preg_match('/^[a-zA-Z][a-zA-Z0-9.-]+$/D', $identifier), 'Invalid URL scheme');
         run(['plutil', '-insert', 'CFBundleURLTypes', '-json', json_encode([
             ['CFBundleURLSchemes' => [$identifier]],
         ], JSON_THROW_ON_ERROR), $plist]);
-    }
-    if ($minimal) {
-        $remove = ['NSMicrophoneUsageDescription', 'NSSpeechRecognitionUsageDescription'];
-        if (!is_file("$plugins/libsurface_plugin_location.dylib")) {
-            array_push($remove, 'NSLocationUsageDescription', 'NSLocationWhenInUseUsageDescription');
-        }
-        foreach ($remove as $key) {
-            run(['plutil', '-remove', $key, $plist]);
-        }
     }
     foreach ([
         'CFBundleIdentifier' => $identifier,

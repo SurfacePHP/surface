@@ -21,10 +21,11 @@ function element(DOMElement $parent, string $name, array $attributes = []): DOME
 function stageZxing(string $stage): void
 {
     $cache = (getenv('XDG_CACHE_HOME') ?: getenv('HOME') . '/.cache') . '/surfacephp/android';
-    directory($cache);
-    $jar = "$cache/zxing-core-3.5.3.jar";
+    $file = 'zxing-core-3.5.3.jar';
+    $jar = is_file(__DIR__ . "/$file") ? __DIR__ . "/$file" : "$cache/$file";
     $digest = '8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82';
     if (!is_file($jar)) {
+        directory($cache);
         $temp = temporary($cache, '.zxing-');
         try {
             foreach (['repo.maven.apache.org', 'maven-central.storage-download.googleapis.com'] as $host) {
@@ -49,9 +50,12 @@ function stageZxing(string $stage): void
         }
     }
     $data = file_get_contents($jar);
-    ensure(hash('sha256', $data) === $digest, "Invalid ZXing Core cache; remove $jar and rebuild");
+    ensure(hash('sha256', $data) === $digest, "Invalid ZXing Core SHA-256: $jar");
     directory("$stage/plugin-jars");
     file_put_contents("$stage/plugin-jars/" . basename($jar), $data);
+    if (is_file(__DIR__ . '/ZXing-LICENSE')) {
+        copy(__DIR__ . '/ZXing-LICENSE', "$stage/assets/ZXing-LICENSE");
+    }
 }
 
 $appId = getenv('SURFACE_ANDROID_APP_ID') === false ? 'dev.surfacephp.app' : getenv('SURFACE_ANDROID_APP_ID');
@@ -83,6 +87,11 @@ if ($devClient && ($branding = devClientBranding($project)) !== null) {
     $application->setAttributeNS(ANDROID_NS, 'android:icon', '@mipmap/surface_dev');
     $application->setAttributeNS(ANDROID_NS, 'android:roundIcon', '@mipmap/surface_dev');
 } elseif (getenv('SURFACE_ANDROID_GO') === '1') {
+    stageDevIcons("$project/branding/android", "$stage/dev-res", [
+        'drawable/surface_go_mark.xml',
+        'mipmap-anydpi-v33/surface_go.xml',
+        'values/colors.xml',
+    ]);
     $application->setAttributeNS(ANDROID_NS, 'android:icon', '@mipmap/surface_go');
     $application->setAttributeNS(ANDROID_NS, 'android:roundIcon', '@mipmap/surface_go');
 }
@@ -154,6 +163,17 @@ foreach ($plugins as $id => $plugin) {
     $class = $plugin['class'];
     ensure(!in_array($class, $registry, true), "Duplicate Android plugin class: $class");
     $registry[$id] = $class;
+    if ($plugin['appLinkHost'] !== null) {
+        // A separate filter keeps custom schemes from inheriting HTTPS rules.
+        $entry = element($application, 'activity', ['name' => $class . '$Entry', 'exported' => 'true']);
+        element($entry, 'meta-data', ['name' => 'dev.surfacephp.appLinks.host', 'value' => $plugin['appLinkHost']]);
+        $filter = element($entry, 'intent-filter', ['autoVerify' => 'true']);
+        element($filter, 'action', ['name' => 'android.intent.action.VIEW']);
+        foreach (['DEFAULT', 'BROWSABLE'] as $category) {
+            element($filter, 'category', ['name' => "android.intent.category.$category"]);
+        }
+        element($filter, 'data', ['scheme' => 'https', 'host' => $plugin['appLinkHost'], 'pathPrefix' => '/open/']);
+    }
     array_push($permissions, ...$plugin['permissions']);
     foreach ($plugin['features'] as $name => $required) {
         $features[$name] = $required || ($features[$name] ?? false);
@@ -192,6 +212,15 @@ foreach (array_diff(array_unique($permissions), $existing) as $permission) {
         $node->setAttributeNS(ANDROID_NS, 'android:usesPermissionFlags', 'neverForLocation');
     }
 }
+if ($maven) {
+    // Some libraries include optional hardware integrations in their default
+    // manifests. Enable them only when explicitly declared by an installed plugin.
+    $optional = ['android.permission.NFC', 'android.permission.VIBRATE'];
+    foreach (array_diff($optional, $existing, $permissions) as $permission) {
+        $node = element($manifest, 'uses-permission', ['name' => $permission]);
+        $node->setAttributeNS('http://schemas.android.com/tools', 'tools:node', 'remove');
+    }
+}
 ksort($features);
 file_put_contents("$stage/permissions.txt", implode("\n", array_merge($existing, $permissions)));
 foreach ($features as $name => $required) {
@@ -206,16 +235,7 @@ if ($devClient) {
     stageDevClient($project, $app, $label);
     $entry = 'dev.php';
 } elseif ($project !== '') {
-    copyTree($project, "$app/app/project", static function (SplFileInfo $file) use ($project, $buildInputs): bool {
-        $name = $file->getFilename();
-        return (
-            !isset($buildInputs[$file->getPathname()])
-            && !in_array($name, ['.git', '.env', 'target'], true)
-            && !str_starts_with($name, '.env.')
-            && !preg_match('/\.(jks|keystore|p12|pfx|key)$/iD', $name)
-            && !($file->getPath() === $project && in_array($name, ['dist', 'build', '.surface'], true))
-        );
-    });
+    stageProject($project, "$app/app/project", inputs: $buildInputs);
     $entry = 'project/app.php';
 } else {
     copy(getenv('SURFACE_ANDROID_APP') ?: "$root/examples/counter.php", "$app/app/counter.php");

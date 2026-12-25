@@ -11,18 +11,11 @@ final class PreviewAddress
 {
     public static function endpoint(string $url, #[\SensitiveParameter] string $token): string
     {
-        $parts = parse_url(trim($url));
-        $host = $parts['host'] ?? '';
         if (
-            !is_array($parts)
-            || ($parts['scheme'] ?? '') !== 'http'
-            || !self::localHost($host)
-            || !array_key_exists('port', $parts)
-            || !in_array($parts['path'] ?? '', ['', '/'], strict: true)
-            || array_key_exists('user', $parts)
-            || array_key_exists('pass', $parts)
-            || array_key_exists('query', $parts)
-            || array_key_exists('fragment', $parts)
+            !preg_match('~\Ahttp://(localhost|[0-9.]+):([0-9]{1,5})/?\z~', trim($url, " \r\n\t"), $parts)
+            || !self::localHost($parts[1])
+            || (int) $parts[2] < 1
+            || (int) $parts[2] > 65535
         ) {
             throw new InvalidArgumentException('Enter a local HTTP server address with its port.');
         }
@@ -31,7 +24,7 @@ final class PreviewAddress
                 'The pairing token must contain 43 letters, digits, hyphens or underscores.',
             );
         }
-        return 'http://' . $host . ':' . $parts['port'] . '/preview';
+        return 'http://' . $parts[1] . ':' . (int) $parts[2] . '/preview';
     }
 
     private static function localHost(string $host): bool

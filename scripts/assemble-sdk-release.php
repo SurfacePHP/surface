@@ -9,6 +9,7 @@ $installer = "$artifacts/linux-sdk/release/install.sh";
 $installerText = static fn(string $path): string => str_replace("\r\n", "\n", file_get_contents($path));
 $files = [$installer];
 $revision = trim(file_get_contents(ROOT . '/scripts/studio-revision'));
+$studioVersion = readJson(__DIR__ . '/component-versions.json')->studio;
 ensure((bool) preg_match('/^[0-9a-f]{40}$/D', $revision), 'Invalid Studio pin');
 ensure(!file_exists($out), 'Use a fresh release output directory');
 foreach ($targets as $job => $target) {
@@ -50,6 +51,10 @@ foreach ($targets as $job => $target) {
     );
     ensure(trim((string) $zip->getFromName('studio/studio-revision')) === $revision, "$target: wrong Studio revision");
     ensure(
+        trim((string) $zip->getFromName('studio/component-version')) === $studioVersion,
+        "$target: wrong Studio component version",
+    );
+    ensure(
         str_contains(
             (string) $zip->getFromName('studio/templates/surface-build.yml'),
             "https://github.com/SurfacePHP/surface/releases/download/v$version\n",
@@ -88,7 +93,8 @@ foreach ($targets as $job => $target) {
         $files[] = "$dir/$asset";
     }
     $executables = match ($target) {
-        'linux-x64' => ['surface', 'php.bin', 'surface.bin', 'android/build-apk.sh'],
+        'linux-x64' => ['surface', 'php.bin', 'surface.bin', 'surface-watch', 'android/build-apk.sh',
+            'android/surface-android-libraries'],
         'macos-arm64' => ['surface', 'Surface.app/Contents/MacOS/php', 'Surface.app/Contents/MacOS/surface.bin'],
         default => [],
     };
@@ -102,9 +108,16 @@ foreach ($targets as $job => $target) {
         foreach ([
             'android/build-apk.sh',
             'android/res/xml/surface_network_security.xml',
+            'android/host-api.jar',
+            'android/runtime.json',
+            'android/runtime.zip',
         ] as $path) {
             ensure($zip->locateName($path) !== false, "Missing $path");
         }
+        ensure(
+            $zip->statName('android/runtime.zip')['comp_method'] === ZipArchive::CM_STORE,
+            'Android runtime was compressed twice',
+        );
         foreach (['arm64-v8a', 'x86_64'] as $abi) {
             ensure(isset($assets["android/$abi/libsurface_plugin_device.so"]), "Missing Android Device for $abi");
         }

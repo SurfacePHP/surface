@@ -1,0 +1,57 @@
+# SurfacePHP 1.0.0 release candidate
+
+This local release is for evaluation. Start with `START-HERE.md` in the
+kit. Use a new SDK prefix and keep the kit at its original path.
+
+## Changes since 0.6.1
+
+- Install an offline SDK with Studio, create or import a project, add a
+  plugin by Composer name, check the app, reload edits and export a
+  standalone desktop ZIP. A working example is in `examples/device-linux-x64.zip`.
+- Use `surface plugin list`, `add`, `remove` and `sync` with the local
+  Composer catalog. The installer checks selected archives and protects
+  previously managed project files. Native libraries are selected per app.
+- Build Android Native and Web apps from the installed SDK on Linux.
+  Test Surface Go and the two Dev Client variants independently. Preview
+  handles worker restarts, reconnection and incompatible protocol errors.
+- `Files::pickMany()`, `Haptics::pattern()`, `Share::chooseText()` and
+  `Share::chooseFiles()` extend the public plugins. Screenshots can observe
+  recording changes on supported hosts. Review each package README for
+  platform support, required permissions and cancellation behavior.
+- Native request handling now releases more resources on shutdown, rejects
+  malformed results and handles late provider callbacks. The PHP bridge
+  registers its functions before optimization. Local updates verify the
+  replacement directory and preserve the previous SDK for rollback.
+
+## Changes for RC.2
+
+- Use `surface plugin update --dry-run` in a managed project to check the
+  new catalog and review the exact versions. Back up the project before
+  `surface plugin update`. Unchanged packages keep their previous pins.
+- Go and the two Dev Clients reject ambiguous pairing links. Returning
+  Home discards late plugin replies. Concurrent completions preserve each
+  response's UI commands.
+- On Linux the development server can watch source edits with inotify.
+  Set `SURFACE_WATCH_POLL=1` to force periodic scans. Native applications
+  can suspend the PHP timer while idle. Local software X11 displays can
+  use GTK's Cairo renderer automatically.
+- Pure Web exports can omit the embedded PHP library when both executables
+  work independently and no native plugin is installed. Hybrid and Native
+  applications retain the library.
+
+## Verification and limitations
+
+Linux desktop acceptance covers the Studio workflow, Native UI, Web,
+Hybrid, local assets, Laravel and Symfony. Android testing uses an API 35
+x86_64 emulator and test signing. Some providers are simulated or exercised
+only through offline error paths. The standalone demo requires no development
+server. A preview client requires a trusted worker.
+
+Windows has a cross-built SDK with PowerShell and Wine checks. Native
+Windows testing is still required. Apple build tools, cross-checks and
+simulated callbacks do not certify a macOS or iOS release. This kit omits
+Apple binaries. Physical devices, provider accounts, store delivery and
+production signing remain separate acceptance steps.
+
+Read [migration](migration-1.0.md) and [compatibility](compatibility.md)
+before upgrading existing applications.

@@ -210,11 +210,41 @@ stage_plugins() {
     fi
 }
 
+stage_libraries() (
+    local staging="$1" mode="$2" file
+    local -a files=()
+    local embed=1
+    shopt -s nullglob dotglob
+    # A third-party native plugin can depend on libphp even in Web mode.
+    local -a plugins=("$staging/lib/plugins/"*)
+    if [[ "$mode" == web && -f "$root/web-cli-only" && ${#plugins[@]} == 0 ]]; then
+        embed=0
+    fi
+    for file in "$root/lib/"*; do
+        [[ "$file" != "$root/lib/plugins" ]] || continue
+        if [[ "$embed" == 0 && ( "$file" == "$root/lib/libphp.so" || "$file" == "$root/lib/php-dependencies.txt" ) ]]; then
+            continue
+        fi
+        files+=("$file")
+    done
+    # Use copy-on-write where supported, keeping each exported file independent.
+    if ((${#files[@]})); then
+        cp -a --reflink=auto -- "${files[@]}" "$staging/lib/"
+    fi
+)
+
 usage() {
     echo "SurfacePHP $(cat "$root/sdk-version" 2>/dev/null || echo '0.1.0')"
     cat <<'EOF'
-    surface init [directory] [--native|--web|--hybrid] Interactive or explicit app setup
+  surface init [directory] [--native|--web|--hybrid] Interactive or explicit app setup
   surface new <directory>                  Create a PHP application
+  surface plugin list                      Show the local Composer catalog
+  surface plugin add|remove <name>...      Manage local packages in this project
+  surface plugin sync                      Restore packages from the local catalog
+  surface plugin update [--dry-run]        Upgrade managed pins to the current catalog
+  surface plugin new <name> --vendor <org> --android|--feature <feature>
+                                           Generate a Composer plugin
+  surface plugin check <path> [--vendor <org>]  Validate a plugin package
   surface wrap <project> [--prepare] [--build-assets]
                                            Wrap an existing PHP web application
   surface run [project] [--platform linux|android] [--device serial]
@@ -272,6 +302,10 @@ case "${1:-help}" in
     init)
         shift
         exec "$root/php.bin" "$root/project.php" init "$@"
+        ;;
+    plugin)
+        shift
+        exec "$root/php.bin" "$root/local-plugins.php" "$@"
         ;;
     new)
         [[ $# -eq 2 ]] || fail "Usage: surface new <directory>"
@@ -348,7 +382,6 @@ case "${1:-help}" in
         trap 'rm -rf -- "$staging"' EXIT
         mkdir -- "$staging/app" "$staging/lib"
         cp -a -- "$root/sdk" "$staging/"
-        tar -C "$root/lib" --exclude='./plugins' -cf - . | tar -C "$staging/lib" -xf -
         mode=native
         if [[ -f "$project/surface.web.json" ]]; then
             [[ ${#native_flags[@]} == 0 ]] || fail "${native_flags[0]} cannot build Web or Hybrid apps"
@@ -400,6 +433,7 @@ case "${1:-help}" in
             project_app_id "$project" > "$staging/app-id"
             stage_plugins "$project" "$staging/lib/plugins"
         fi
+        stage_libraries "$staging" "$mode"
         cp -- "$root/app-launcher.sh" "$staging/surface"
         chmod 755 "$staging/surface"
         for license in "$root"/LICENSE "$root"/PHP-LICENSE "$root"/NSH-LICENSE; do
@@ -413,21 +447,10 @@ case "${1:-help}" in
         if [[ -f "$project/surface.web.json" ]]; then
             [[ "$output" != "$source" && "$output" != "$source/"* ]] \
                 || fail "Output must be outside the website directory"
-            tar -C "$source" --exclude='.git' --exclude='node_modules' \
-                --exclude='target' --exclude='.surface' --exclude='.env' \
-                --exclude='.env.*' --exclude='auth.json' --exclude='.npmrc' \
-                --exclude='*.pem' --exclude='*.key' --exclude='*.p12' \
-                --exclude='*.pfx' --exclude='id_rsa' --exclude='id_ed25519' \
-                --exclude='./bootstrap/cache/config.php' --exclude='./var/cache' \
-                --exclude='./var/log' --exclude='./storage/logs' \
-                --exclude='./storage/framework/sessions/*' \
-                --exclude='./config/secrets' \
-                -cf - . | tar -C "$staging/app" -xf -
+            "$root/php.bin" "$root/plugins.php" stage-project "$source" "$staging/app" "$mode"
             "$root/php.bin" "$root/project.php" bundle "$project" "$staging/app/surface.web.json"
         else
-            tar -C "$project" --exclude='./.git' --exclude='./dist' \
-                --exclude='target' --exclude='./.surface' --exclude='./.env' \
-                --exclude='./.env.*' -cf - . | tar -C "$staging/app" -xf -
+            "$root/php.bin" "$root/plugins.php" stage-project "$project" "$staging/app"
         fi
         mv -T -- "$staging" "$output"
         trap - EXIT
@@ -449,11 +472,14 @@ case "${1:-help}" in
         [[ "$output" != *.aab ]] || fail "AAB requires --release"
         if [[ -f "$project/surface.web.json" ]]; then
             source_root="${SURFACE_SOURCE_ROOT:-$root/../..}"
-            [[ -f "$source_root/platform/android/web/build-apk.sh" ]] \
-                || fail "Android Web Mode requires the SurfacePHP source checkout and Android PHP CLI builds"
+            web_builder="$source_root/platform/android/web/build-apk.sh"
+            if [[ -f "$root/android/web/build-apk.sh" && "${SURFACE_ANDROID_FORCE_SOURCE:-0}" != 1 ]]; then
+                web_builder="$root/android/web/build-apk.sh"
+            fi
+            [[ -f "$web_builder" ]] || fail "Install the Android Web template or set SURFACE_SOURCE_ROOT"
             export SURFACE_WEB_CONFIG="$project/surface.web.json"
             source="$(web_source "$project")"
-            exec bash "$source_root/platform/android/web/build-apk.sh" "$source" "$output"
+            exec bash "$web_builder" "$source" "$output"
         fi
         if [[ -f "$root/android/build-apk.sh" && "${SURFACE_ANDROID_FORCE_SOURCE:-0}" != 1 ]]; then
             if [[ "${dev_client:-0}" == 1 ]]; then

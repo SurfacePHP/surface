@@ -1,0 +1,17 @@
+[package]
+name="surface-plugin-share-windows"
+version="1.0.0-rc.2"
+edition="2021"
+license="MIT"
+
+[lib]
+name="surface_plugin_share"
+crate-type=["cdylib"]
+path="lib.rs"
+
+[dependencies]
+serde_json="1"
+open="5"
+url="2"
+windows={version="0.61",features=["Win32_System_Mapi"]}
+libloading="0.8"

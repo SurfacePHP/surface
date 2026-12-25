@@ -8,6 +8,10 @@ if [[ "$family" == tvos ]]; then
     exit 1
 fi
 project="${2:-}"
+runtime="${3:-}"
+if [[ -n "$runtime" ]]; then
+    runtime="$(cd -- "$runtime" && pwd -P)"
+fi
 overlay_args=()
 if [[ -n "$project" ]]; then
     project="$(cd -- "$project" && pwd)"
@@ -106,7 +110,7 @@ if [[ -n "${SURFACE_APPLE_FRAMEWORKS:-}" ]]; then
     done
 fi
 php "$root/platform/apple/prepare-app.php" "$root" "$bundle" "$project" "$platform" "$minimum" \
-    "$(xcrun --sdk "$sdk" --show-sdk-version)"
+    "$(xcrun --sdk "$sdk" --show-sdk-version)" "$runtime"
 plutil -lint "$bundle/Info.plist"
 xcrun --sdk "$sdk" lipo "$bundle/surface" -verify_arch "$arch"
 xcrun --sdk "$sdk" vtool -show-build "$bundle/surface"

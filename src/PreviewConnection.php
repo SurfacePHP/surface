@@ -14,7 +14,13 @@ final class PreviewConnection
     private readonly PreviewTransport $transport;
     private readonly PreviewPlugins $plugins;
     private float $nextTick = 0;
-    private ?string $pluginSnapshot = null;
+    /** @var \SplQueue<array<string, mixed>> */
+    private readonly \SplQueue $replies;
+    private readonly \Closure $enqueue;
+    private int $consecutiveReplies = 0;
+    /** @var array<string, mixed>|null */
+    private ?array $unconfirmed = null;
+    private bool $retrying = false;
     private ?string $failure = null;
     private int $failedPolls = 0;
 
@@ -34,6 +40,13 @@ final class PreviewConnection
     ) {
         $this->transport = new PreviewTransport($url, $token, $http);
         $this->plugins = $plugins ?? new PreviewPlugins();
+        $this->replies = new \SplQueue();
+        // A device request can outlive Home or a new pairing. It still needs
+        // to drain its native handle, but must not retain the session or token.
+        $queue = \WeakReference::create($this->replies);
+        $this->enqueue = static function (array $result) use ($queue): void {
+            $queue->get()?->enqueue($result);
+        };
         $this->initial = $this->request(['action' => 'snapshot']) ?? throw new RuntimeException(
             'The preview server returned no application.',
         );
@@ -64,19 +77,40 @@ final class PreviewConnection
     public function tick(): ?string
     {
         NativeRequest::tick();
-        if ($this->pluginSnapshot !== null) {
-            $snapshot = $this->pluginSnapshot;
-            $this->pluginSnapshot = null;
-            return $snapshot;
-        }
         $now = microtime(true);
+        // Each response can contain one-shot UI commands. Deliver one result
+        // per frame and give reload a turn even under continuous device traffic.
+        if ($this->failure === null && !$this->replies->isEmpty()
+            && ($this->consecutiveReplies < 4 || $now < $this->nextTick)) {
+            ++$this->consecutiveReplies;
+            $reply = $this->replies->dequeue();
+            $retry = $this->retrying;
+            $this->retrying = false;
+            try {
+                return $this->dispatch('', '__service_result', $reply);
+            } catch (RuntimeException|\JsonException $error) {
+                // An interrupted POST might have reached the worker. Check the
+                // request ID before retrying once, without calling the plugin again.
+                $this->unconfirmed = $retry ? null : $reply;
+                $this->failure = $error->getMessage();
+                $this->nextTick = 0;
+                App::logger()->debug('Preview plugin result was not acknowledged.');
+                return null;
+            }
+        }
         if ($now < $this->nextTick) {
             return null;
         }
+        $this->consecutiveReplies = 0;
         $this->nextTick = $now + 0.2;
         try {
             // A response lost during reload may have contained the only fresh tree.
-            $snapshot = $this->failure === null ? $this->request(['action' => 'tick']) : $this->snapshot();
+            if ($this->unconfirmed !== null) {
+                $snapshot = $this->request(['action' => 'snapshot', 'checkPluginResult' => $this->unconfirmed['id']])
+                    ?? throw new RuntimeException('No preview snapshot');
+            } else {
+                $snapshot = $this->failure === null ? $this->request(['action' => 'tick']) : $this->snapshot();
+            }
             $this->failure = null;
             $this->failedPolls = 0;
             return $snapshot;
@@ -97,17 +131,20 @@ final class PreviewConnection
         if ($snapshot === null) {
             return null;
         }
-        $this->plugins->process($snapshot, $this->deliverPluginResult(...));
-        return json_encode($snapshot, JSON_THROW_ON_ERROR);
-    }
-
-    /** @param array<string, array|\stdClass|string|int|float|bool|null> $result */
-    private function deliverPluginResult(array $result): void
-    {
-        try {
-            $this->pluginSnapshot = $this->dispatch('', '__service_result', $result);
-        } catch (RuntimeException|\JsonException) {
-            App::logger()->debug('Preview plugin result was not delivered.');
+        // A remote worker can be idle while this client still has to poll
+        // for edits, reconnection and device-side plugin completions.
+        unset($snapshot->idle);
+        $pending = $snapshot->pendingPluginResult ?? null;
+        unset($snapshot->pendingPluginResult);
+        $this->plugins->process($snapshot, $this->enqueue);
+        $encoded = json_encode($snapshot, JSON_THROW_ON_ERROR);
+        if (isset($payload['checkPluginResult']) && $this->unconfirmed !== null) {
+            if ($pending === $this->unconfirmed['id']) {
+                $this->replies->unshift($this->unconfirmed);
+                $this->retrying = true;
+            }
+            $this->unconfirmed = null;
         }
+        return $encoded;
     }
 }

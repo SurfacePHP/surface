@@ -23,6 +23,14 @@ printf '<?php echo "Hello web";\n' > "$work/explicit-web/index.php"
 PATH="$work/sdk-path" "$sdk" init --web "$work/explicit-web" </dev/null
 [[ -f "$work/explicit-web/surface.web.json" ]]
 "$sdk" new "$work/project"
+mkdir "$work/parse error"
+printf '<?php\nsyntax error here;\n' > "$work/parse error/app.php"
+if "$sdk" check "$work/parse error" >"$work/parse.log" 2>&1; then
+    echo "A syntax error should fail the project check" >&2
+    exit 1
+fi
+grep -iF 'syntax error' "$work/parse.log"
+grep -E 'app\.php(:| on line )2\b' "$work/parse.log"
 touch "$work/project/.env"
 if "$sdk" new "$work/project"; then
     echo "Existing project should not be overwritten" >&2
@@ -49,6 +57,13 @@ done
 printf '\xef\xbb\xbf%s' '{"title":"Notes"}' > "$window"
 "$sdk" check "$work/project" | grep -F 'Count: 2'
 "$sdk" build "$work/project" "$work/bundle"
+[[ -f "$work/bundle/lib/libphp.so" && ! -e "$work/bundle/surface-watch" ]]
+if [[ -f "$(dirname "$sdk")/web-cli-only" ]]; then
+    "$sdk" build "$work/explicit-web" "$work/web-export"
+    [[ -x "$work/web-export/php.bin" && -x "$work/web-export/surface-web.bin" ]]
+    [[ ! -e "$work/web-export/lib/libphp.so" && ! -e "$work/web-export/surface.bin" ]]
+    "$work/web-export/surface" --check
+fi
 cmp "$window" "$work/bundle/app/window.json"
 grep -Eq '^dev\.surfacephp\.[a-z][a-z0-9]*$' "$work/bundle/app-id"
 if [[ "${SURFACE_TEST_CORE:-0}" == 1 ]]; then

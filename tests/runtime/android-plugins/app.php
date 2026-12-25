@@ -20,8 +20,16 @@ use Surface\TextToSpeech\TextToSpeech;
 
 function checks(): Generator
 {
-    $version = yield ForceUpdate::check(2_000_000);
-    if (!$version['required'] || $version['installed'] < 1) {
+    $fixture = __DIR__ . '/vendor/surface-test-build.txt';
+    $current = yield ForceUpdate::check(1);
+    $build = is_file($fixture) ? (int) file_get_contents($fixture) : $current['installed'];
+    if ($current['required'] !== false || $build < 1 || $current['installed'] !== $build) {
+        throw new RuntimeException('Unexpected installed version');
+    }
+    $same = yield ForceUpdate::check($build);
+    $next = yield ForceUpdate::check($build + 1);
+    if ($same['installed'] !== $build || $same['minimum'] !== $build || $same['required'] !== false
+        || $next['installed'] !== $build || $next['minimum'] !== $build + 1 || $next['required'] !== true) {
         throw new RuntimeException('Version comparison failed');
     }
     if (!is_bool(yield Nfc::available()) || !is_bool(yield Ble::available())) {

@@ -45,7 +45,7 @@ Unstripped outputs are ~44 MiB each. The isolated x86_64 probe APK also compiled
 ```sh
 ANDROID_NDK_HOME=/path/to/android-ndk-r25c bash platform/android/web/build-probe-apk.sh \
   .surface/android/web-php/x86_64/install/lib/libsurface_php_cli.so \
-  /tmp/opencode/surfacephp-web-probe.apk
+  "$PWD/.surface/surfacephp-web-probe.apk"
 ```
 
 The probe (`dev.surfacephp.webprobe`) starts the packaged executable directly from `nativeLibraryDir` and checks GET, POST form and raw body, 201, cookies and session round trip, 303 Location, static responses, then loads the PHP response in system WebView. This fixture is intentionally not an authenticated production server. Runtime verification requires the parent-coordinated private emulator; do not install it on a user phone.
@@ -55,11 +55,11 @@ The probe (`dev.surfacephp.webprobe`) starts the packaged executable directly fr
 The separate `WebActivity` and packager are implemented. Build the two CLI ABIs first as above, then:
 
 ```sh
-export ANDROID_NDK_HOME=/tmp/opencode/surfacephp-android-toolchain/android-ndk-r25c
+export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/25.2.9519653"
 export SURFACE_ANDROID_APP_ID=dev.surfacephp.webfixture
 export SURFACE_ANDROID_LABEL='Surface Web Fixture'
-export SURFACE_ANDROID_KEYSTORE=/tmp/opencode/surface-web-debug.keystore
-bash platform/android/web/build-apk.sh tests/fixtures/web /tmp/opencode/surfacephp-web-fixture.apk
+export SURFACE_ANDROID_KEYSTORE="$PWD/.surface/surface-web-debug.keystore"
+bash platform/android/web/build-apk.sh tests/fixtures/web "$PWD/.surface/surfacephp-web-fixture.apk"
 ```
 
 - CLI interface: `build-apk.sh <project> <output.apk> [arm64-v8a|x86_64 ...]`; defaults to both. `SURFACE_ANDROID_WEB_CLI_ROOT` overrides the prebuilt tree (`<root>/<abi>/install/lib/libsurface_php_cli.so`). `SURFACE_ANDROID_WEB_ROUTER` and `SURFACE_ANDROID_WEB_VERIFY` override paths to the shared runtime router and symbol validator for SDK integration. APK signing uses `SURFACE_ANDROID_KEYSTORE` or `$HOME/.android/debug.keystore`, Android debug credentials only.
@@ -72,14 +72,14 @@ bash platform/android/web/build-apk.sh tests/fixtures/web /tmp/opencode/surfacep
 
 Only the designated emulator was used (`adb -P 5038 -s emulator-5560`); no USB phone actions.
 
-1. Signed probe APK installed; after disabling OPcache, logcat reported `PROBE PASS: Android packaged executable, GET, POST/body/form, cookie/session, redirect and static file`. Screenshot OCR: `SurfacePHP WebView ready 8.5.12 cli-server` (`/tmp/opencode/surface-web-probe-gui.png`).
+1. Signed probe APK installed; after disabling OPcache, logcat reported `PROBE PASS: Android packaged executable, GET, POST/body/form, cookie/session, redirect and static file`. Screenshot OCR: `SurfacePHP WebView ready 8.5.12 cli-server`.
 2. Actual dual-ABI fixture APK built/signed (8.1 MiB). API 33 symbols: ARM64 274 strong imports, x86_64 272, all resolve. APK Signature Scheme v3 verified. Install/start:
 
 ```sh
-adb -P 5038 -s emulator-5560 install -r /tmp/opencode/surfacephp-web-fixture.apk
+adb -P 5038 -s emulator-5560 install -r "$PWD/.surface/surfacephp-web-fixture.apk"
 adb -P 5038 -s emulator-5560 shell am start -n dev.surfacephp.webfixture/dev.surfacephp.web.WebActivity
 adb -P 5038 -s emulator-5560 logcat -d -s SurfaceWeb
 ```
 
-3. Real WebView screenshot showed CSS and `Frontend JavaScript ready`, `Saved: none`, `Submissions: 0`. Entered form value by emulator input and submitted twice; screenshot showed `Saved: second`, `Submissions: 2`. After force-stop and updated APK with the shared hardened router + local-only CSP, page still showed session data (`Saved: second`, `Submissions: 2`). Third actual WebView POST succeeded under the hardened policy (`Saved: hardening`, `Submissions: 3`), confirming form CSRF, cookie/session, 303 redirect and JS. Screenshot: `/tmp/opencode/surface-web-fixture-final-post.png`.
+3. Real WebView screenshot showed CSS and `Frontend JavaScript ready`, `Saved: none`, `Submissions: 0`. Entered form value by emulator input and submitted twice; screenshot showed `Saved: second`, `Submissions: 2`. After force-stop and updated APK with the shared hardened router + local-only CSP, page still showed session data (`Saved: second`, `Submissions: 2`). Third actual WebView POST succeeded under the hardened policy (`Saved: hardening`, `Submissions: 3`), confirming form CSRF, cookie/session, 303 redirect and JS.
 4. `adb -P 5038 -s emulator-5560 shell am force-stop dev.surfacephp.webfixture` removed both app and PHP child from `ps -A`. Probe also stopped. See `tests/web-frameworks/README.md` for the separate x86_64 framework acceptance tests.

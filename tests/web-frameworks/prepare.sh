@@ -2,7 +2,7 @@
 set -euo pipefail
 here=$(cd -- "$(dirname -- "$0")" && pwd)
 root=$(cd -- "$here/../.." && pwd)
-fixtures="$root/.surface/web-framework-fixtures"
+fixtures="${SURFACE_WEB_FIXTURES:-$root/.surface/web-framework-fixtures}"
 php=${PHP_BIN:-$root/.surface/runtime/bin/php}
 composer=${COMPOSER_BIN:-$(command -v composer)}
 mkdir -p "$fixtures"
@@ -15,7 +15,7 @@ for framework in laravel symfony; do
         mkdir -p "$destination"/{bootstrap/cache,storage/framework/{views,sessions,cache},storage/logs}
         rm -f "$destination"/bootstrap/cache/{packages,services}.php
     fi
-    "$php" "$composer" --working-dir="$destination" install --no-interaction --prefer-dist --no-progress
+    "$php" "$composer" --working-dir="$destination" install --no-interaction --prefer-dist --no-progress --no-scripts --no-plugins
     if [[ $framework == symfony ]]; then
         npm install --prefix "$fixtures/assets" --no-audit --no-fund --ignore-scripts @hotwired/stimulus@3.2.2
         cp "$fixtures/assets/node_modules/@hotwired/stimulus/dist/stimulus.js" "$destination/public/stimulus.js"

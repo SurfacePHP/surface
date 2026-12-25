@@ -7,6 +7,7 @@ require dirname(__DIR__, 3) . '/autoload.php';
 use Surface\App;
 use Surface\Button;
 use Surface\Column;
+use Surface\NativeRequest;
 use Surface\Nsh;
 use Surface\Signal;
 use Surface\Text;
@@ -21,6 +22,9 @@ App::run(
     fn() => new Column('main', [
         new Text('count', "Count: {$count->value}", data: ['callback' => $callback['$nshCallback']]),
         new Button('increment', 'Increment', fn() => $count->value++),
+        new Button('release', 'Release', fn() => Nsh::releaseCallback($callback)),
+        new Button('schedule', 'Schedule', fn() => NativeRequest::completed('idle', 'test', 1)
+            ->then(fn(int $delta) => $count->value += $delta)),
         ...$rows,
     ]),
 );

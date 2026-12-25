@@ -1,0 +1,62 @@
+{
+    "name": "surfacephp/admob",
+    "type": "library",
+    "description": "Google Mobile Ads for SurfacePHP on Android and iOS",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4",
+        "surfacephp/surface": ">=0.4.1 <2.0"
+    },
+    "autoload": {
+        "psr-4": { "Surface\\AdMob\\": "src/" }
+    },
+    "scripts": {
+        "test": "php tests/api.php"
+    },
+    "extra": {
+        "surfacephp": {
+            "plugin": "admob",
+            "desktopPlatforms": [],
+            "android": {
+                "class": "dev.surfacephp.plugins.admob.AdMob",
+                "sources": "android",
+                "maven": ["com.google.android.gms:play-services-ads:25.6.0"],
+                "metadata": {
+                    "com.google.android.gms.ads.APPLICATION_ID": {
+                        "env": "SURFACE_ADMOB_APP_ID",
+                        "pattern": "ca-app-pub-[0-9]{16}~[0-9]{10}"
+                    },
+                    "com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT": true
+                },
+                "permissions": ["android.permission.ACCESS_NETWORK_STATE"]
+            },
+            "ios": {
+                "infoPlist": {
+                    "GADApplicationIdentifier": {
+                        "env": "SURFACE_ADMOB_APP_ID",
+                        "pattern": "ca-app-pub-[0-9]{16}~[0-9]{10}"
+                    },
+                    "GADDelayAppMeasurementInit": true
+                },
+                "xcframeworks": {
+                    "GoogleMobileAds": {
+                        "url": "https://dl.google.com/googleadmobadssdk/9721b8258709181c/googlemobileadsios-spm-13.13.0.zip",
+                        "sha256": "9721b8258709181c07ccb886f1acb60d2675e56992f70ef0780161ef2cee555b"
+                    },
+                    "UserMessagingPlatform": {
+                        "url": "https://dl.google.com/googleadmobadssdk/90fe6bf3b0f4ce0d/googleusermessagingplatformios-spm-3.1.0.zip",
+                        "sha256": "90fe6bf3b0f4ce0d0199628c0871de58b6f673375148b98d52348aecc86db231"
+                    }
+                },
+                "libraries": ["sqlite3", "z"],
+                "weakFrameworks": ["MarketplaceKit"],
+                "frameworks": [
+                    "AdSupport", "AudioToolbox", "AVFoundation", "CFNetwork", "CoreGraphics",
+                    "CoreMedia", "CoreTelephony", "CoreVideo", "JavaScriptCore", "MediaPlayer",
+                    "MessageUI", "MobileCoreServices", "Network", "QuartzCore", "SafariServices",
+                    "Security", "StoreKit", "SystemConfiguration", "WebKit"
+                ]
+            }
+        }
+    }
+}

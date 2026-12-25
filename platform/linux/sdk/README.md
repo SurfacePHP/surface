@@ -1,6 +1,9 @@
 # Linux SDK packages
 
-These x86-64 packages ship the SDK and Studio. Install plugins separately with Composer. For
+These x86-64 packages ship the SDK and Studio. Local builds with a pinned
+catalog also include the matching Composer archives and native libraries under
+`share/surfacephp`. Use `surface plugin list` and `surface plugin add device`
+from a new project. For
 distributing your own app, use `surface build . --format deb` (or `rpm`,
 `pacman`, `flatpak`, `appimage`) instead.
 
@@ -55,7 +58,7 @@ or roll back. Use the standard ZIP installation for `surface upgrade`.
 
 ## Build
 
-Run as an unprivileged user on x86-64 Arch with makepkg, fakeroot, unzip,
+Run as an unprivileged user on x86-64 Arch with makepkg, fakeroot, unzip, Python 3, rsvg-convert,
 nFPM 2.49.2, squashfs-tools, Flatpak and `org.gnome.Platform//51` installed.
 Use a verified AppImage type 2 runtime and a freshly assembled SDK release:
 
@@ -66,4 +69,6 @@ APPIMAGE_RUNTIME=/path/to/runtime-x86_64 bash platform/linux/sdk/build.sh dist/r
 The `aur/` directory contains a PKGBUILD, `.SRCINFO`, launcher, icon and desktop
 entry. It references the tagged SDK ZIP, which must be public before the
 recipe can be used remotely. The local build supplies the ZIP offline.
+For a local catalog, `aur/` includes a checksummed companion ZIP required by
+the local recipe. Keep this binary out of the AUR.
 Keep packages and recipes private until the coordinated release.

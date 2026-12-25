@@ -75,7 +75,10 @@ JavaScriptCore from startup. The default build retains WebView support.
 Web and Hybrid apps require their web runtime. Optional NSH features need
 `SURFACE_SOURCE_ROOT` for a custom WebView-free runner.
 
-Linux Native Mode uses hardware acceleration by default. Use `surface run hello
+Linux Native Mode uses hardware acceleration by default. On a local X11
+server without DRI3, DRI2 or NVIDIA GLX, Surface uses Cairo to avoid loading
+software GL drivers. Explicit GTK renderer settings take priority, and NSH
+GPU views still initialize their renderer on demand. Use `surface run hello
 --disable-gpu` for software rendering, or `surface build hello hello-cpu
 --disable-gpu` to package that choice. This uses Cairo, skips GPU views and
 shaders, and disables WebGL and accelerated WebView compositing. It does not
@@ -96,6 +99,11 @@ for an explicit stable identity, or `key: false` to opt out. Objects,
 incompatible declarations are not restored. Signals accept scalars, arrays,
 objects and null; PHP resources are not valid signal values. Web and Android
 reloads currently restart in-memory state.
+
+On Linux the SDK uses inotify for source changes and checks the full tree
+periodically. On filesystems without reliable change events, run
+`SURFACE_WATCH_POLL=1 surface run hello` to force polling. The watcher
+stays in the development SDK and is omitted from exported apps.
 
 ## Update SurfacePHP
 

@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__.'/../display.php';
-$ui = new TestDisplay(ROOT.'/.surface/web-framework-gui');
+$ui = new TestDisplay(getenv('SURFACE_WEB_EVIDENCE') ?: ROOT.'/.surface/web-framework-gui');
 $downloads = "$ui->dir/Downloads";
 directory($downloads);
 directory("$ui->dir/config");
@@ -9,7 +9,7 @@ file_put_contents("$ui->dir/config/user-dirs.dirs", "XDG_DOWNLOAD_DIR=\"$downloa
 $ui->env['XDG_CONFIG_HOME'] = "$ui->dir/config";
 $ui->env['HOME'] = $ui->dir;
 foreach (['laravel', 'symfony'] as $framework) {
-    $project = ROOT."/.surface/web-framework-fixtures/$framework";
+    $project = (getenv('SURFACE_WEB_FIXTURES') ?: ROOT.'/.surface/web-framework-fixtures')."/$framework";
     if (!is_file("$project/surface.web.json")) {
         run([SDK, 'wrap', $project, '--prepare']);
     }

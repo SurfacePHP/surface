@@ -22,7 +22,7 @@ fail() {
 [[ $app_id =~ ^[a-zA-Z0-9][a-zA-Z0-9.+-]+$ ]] || fail "Invalid app id: $app_id"
 [[ $version =~ ^[0-9][a-zA-Z0-9.+~-]*$ ]] || fail "Invalid version: $version"
 [[ -n $label && $label != *$'\n'* && $label != *$'\r'* ]] || fail "Invalid app label"
-[[ ! -d $output ]] || fail "Output must be a file: $output"
+[[ ! -e $output && ! -L $output ]] || fail "Output already exists: $output"
 [[ -x $bundle/surface ]] || fail "Bundle has no executable surface launcher"
 for directory in app lib sdk; do
     [[ -d $bundle/$directory ]] || fail "Bundle is missing $directory/"
@@ -41,13 +41,17 @@ else
 fi
 
 package_name=${app_id,,}
+if [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+-(beta|rc)\.[1-9][0-9]*$ ]]; then
+    # Both Debian and RPM sort a tilde before the corresponding final release.
+    version="${version/-/\~}"
+fi
 umask 022
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 stage="$work/stage"
 mkdir -p "$stage/opt/$app_id" "$stage/usr/bin" "$stage/usr/share/applications"
 cp -a -- "$bundle/." "$stage/opt/$app_id/"
-chmod 755 "$stage/opt/$app_id"
+chmod -R a+rX,go-w "$stage/opt/$app_id"
 
 cat > "$stage/usr/bin/$app_id" <<EOF
 #!/bin/sh
@@ -85,7 +89,8 @@ Depends: $dependencies
 Description: $label
 EOF
     dpkg-deb --root-owner-group --build "$stage" "$work/package.deb"
-    mv -- "$work/package.deb" "$output"
+    mv -nT -- "$work/package.deb" "$output"
+    [[ ! -e "$work/package.deb" ]] || fail "Output already exists: $output"
 else
     dependencies='bash, coreutils, glibc, libgcc, libstdc++'
     if [[ -f "$bundle/app/surface.web.json" ]]; then
@@ -94,7 +99,7 @@ else
         dependencies+=', gtk4, gstreamer1, gstreamer1-plugins-base, mesa-libGL'
         [[ -f "$bundle/without-webview" ]] || dependencies+=', webkitgtk6.0'
     fi
-    rpm_version=${version//-/~}
+    rpm_version="${version//-/\~}"
     rpm_label=${label//%/%%}
     export SURFACE_PACKAGE_STAGE="$stage"
     mkdir -p "$work/rpm"
@@ -129,5 +134,6 @@ EOF
         "$work/package.spec"
     packages=("$work"/rpm/RPMS/*/*.rpm)
     [[ ${#packages[@]} == 1 && -f ${packages[0]} ]] || fail "Expected one RPM artifact"
-    mv -- "${packages[0]}" "$output"
+    mv -nT -- "${packages[0]}" "$output"
+    [[ ! -e "${packages[0]}" ]] || fail "Output already exists: $output"
 fi

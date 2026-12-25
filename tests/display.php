@@ -59,12 +59,16 @@ final class TestDisplay
                 'XDG_DATA_HOME' => "$temp/data",
             ] + getenv();
         $log = fopen("$artifacts/xwayland.log", 'w');
+        $xvfb = getenv('SURFACE_TEST_XVFB');
+        $server = $xvfb
+            ? [$xvfb, $display, '-screen', '0', '1024x768x24']
+            : ['Xwayland', $display, '-geometry', '1024x768'];
         $this->server = proc_open(
-            ['Xwayland', $display, '-auth', $auth, '-nolisten', 'tcp', '-noreset', '-geometry', '1024x768'],
+            [...$server, '-auth', $auth, '-nolisten', 'tcp', '-noreset'],
             [STDIN, $log, $log],
             $pipes,
         );
-        until(fn() => file_exists("/tmp/.X11-unix/X$number"), 'Private Xwayland', 8);
+        until(fn() => file_exists("/tmp/.X11-unix/X$number"), 'Private X11 server', 8);
         flock($lock, LOCK_UN);
         fclose($lock);
     }
@@ -87,6 +91,21 @@ final class TestDisplay
         }
     }
 
+    public function pid(): int
+    {
+        $status = proc_get_status($this->app);
+        ensure($status['running'], 'Test application is not running');
+        return $status['pid'];
+    }
+
+    public function waitForWindow(string $title): void
+    {
+        until(function () use ($title) {
+            $this->pid();
+            return trim(output([$this->probe, 'find', $title], env: $this->env));
+        }, "Window $title", 20, 10_000);
+    }
+
     public function focus(string $title, array $size = []): void
     {
         $this->id = until(
@@ -106,6 +125,15 @@ final class TestDisplay
     public function command(string $action, mixed ...$args): string
     {
         return output([$this->probe, $action, $this->id, ...array_map(strval(...), $args)], env: $this->env);
+    }
+
+    /** Focus a native dialog parented to the current application window. */
+    public function focusDialog(): void
+    {
+        $this->id = until(fn() => trim($this->command('dialog')), 'Native dialog', 8);
+        usleep(500000);
+        $this->command('focus');
+        usleep(250000);
     }
 
     public function close(): void
@@ -139,21 +167,89 @@ final class TestDisplay
         return $rows;
     }
 
-    public function visible(string $name, string $text): string
+    /** Isolate bright lettering on colored controls in a light window. */
+    public function lightText(string $name): array
     {
+        $target = "$this->dir/letters.png";
+        run([
+            'magick',
+            "$this->artifacts/$name.png",
+            '-colorspace',
+            'gray',
+            '-morphology',
+            'TopHat',
+            'Disk:3',
+            '-negate',
+            '-resize',
+            '300%',
+            $target,
+        ]);
+        $rows = words($target);
+        foreach ($rows as &$row) {
+            foreach (['x', 'y', 'width', 'height'] as $field) {
+                $row[$field] = intdiv($row[$field], 3);
+            }
+        }
+        return $rows;
+    }
+
+    public function visible(string $name, string $text, string ...$also): string
+    {
+        // Keep all observations on one frame. A dark heading and a light
+        // button may require different filters on the same screenshot.
+        $matches = static fn(array $readings): bool => array_any($readings, static fn(string $actual) =>
+            stripos(str_replace(' ', '', $actual), str_replace(' ', '', $text)) !== false)
+            && array_all($also, static fn(string $extra) =>
+                array_any($readings, static fn(string $actual) => str_contains($actual, $extra)));
         return until(
-            function () use ($name, $text) {
-                $actual = textOf($this->rows($name));
-                return stripos(str_replace(' ', '', $actual), str_replace(' ', '', $text)) !== false ? $actual : null;
+            function () use ($name, $matches) {
+                $readings = [textOf($this->rows($name))];
+                if (!$matches($readings)) {
+                    // A hard threshold clips the stems on small antialiased labels.
+                    $target = "$this->dir/ocr-gray.png";
+                    run(['magick', "$this->artifacts/$name.png", '-resize', '300%', '-negate', $target]);
+                    $readings[] = textOf(words($target, 6));
+                }
+                if (!$matches($readings)) {
+                    $readings[] = textOf($this->lightText($name));
+                }
+                return $matches($readings) ? implode("\n", $readings) : null;
             },
-            "Missing $text",
+            'Missing ' . implode(', ', [$text, ...$also]),
             15,
         );
     }
 
     public function point(string $text): array
     {
-        return until(fn() => position($this->rows('action'), $text), "Control $text", 10);
+        return until(
+            function () use ($text) {
+                $point = position($this->rows('action'), $text);
+                if ($point) {
+                    return $point;
+                }
+                // Input placeholders use a muted foreground color.
+                $target = "$this->dir/muted.png";
+                run([
+                    'magick',
+                    "$this->artifacts/action.png",
+                    '-resize',
+                    '200%',
+                    '-colorspace',
+                    'gray',
+                    '-threshold',
+                    '33%',
+                    '-negate',
+                    $target,
+                ]);
+                $point = position(words($target), $text);
+                return $point
+                    ? [intdiv($point[0], 2), intdiv($point[1], 2)]
+                    : position($this->lightText('action'), $text);
+            },
+            "Control $text",
+            10,
+        );
     }
 
     public function press(string $text, int $dx = 0, int $dy = 0): void

@@ -2,18 +2,40 @@
 set -euo pipefail
 
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-work="$root/.surface/android"
+work="${SURFACE_ANDROID_TEST_WORK:-$root/.surface/android}"
+mkdir -p -- "$work"
 if [[ "${1:-}" == providers || "${1:-}" == checks ]]; then
     export SURFACE_ANDROID_EPHEMERAL=1
     mkdir -p "$work"
     bash "$root/tests/android-provider/build.sh" "$work/fixture.apk"
 fi
-sdk="${SURFACE_ANDROID_EMULATOR_SDK:-$work/emulator-sdk}"
+sdk="${SURFACE_ANDROID_EMULATOR_SDK:-$root/.surface/android/emulator-sdk}"
 port=5038
 serial=emulator-5560
 export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
 export ANDROID_AVD_HOME="$work/avd" ANDROID_USER_HOME="$work/user-home"
 export ANDROID_ADB_SERVER_PORT="$port" ADB_SERVER_PORT="$port"
+if [[ -n "${SURFACE_ANDROID_TEST_WORK:-}" ]]; then
+    [[ "${SURFACE_ANDROID_EPHEMERAL:-0}" == 1 ]] || { echo 'Isolated tests require ephemeral storage' >&2; exit 1; }
+    # Copy hardware settings only. Do not import an existing emulator's data,
+    # snapshots, keys or lock files into an acceptance run.
+    source_config="$root/.surface/android/avd/SurfacePHP_MVP.avd/config.ini"
+    mkdir -p -- "$ANDROID_AVD_HOME/SurfacePHP_MVP.avd" "$ANDROID_USER_HOME" "$work/home"
+    cp "$source_config" "$ANDROID_AVD_HOME/SurfacePHP_MVP.avd/config.ini"
+    if [[ "${SURFACE_ANDROID_SMALL_DISPLAY:-0}" == 1 ]]; then
+        # Keep the same logical size with smaller offscreen GPU buffers. Only
+        # use this profile for tests without fixed physical pixel coordinates.
+        sed -i -E 's/^hw.lcd.width *=.*/hw.lcd.width = 540/;s/^hw.lcd.height *=.*/hw.lcd.height = 1200/;s/^hw.lcd.density *=.*/hw.lcd.density = 210/' \
+            "$ANDROID_AVD_HOME/SurfacePHP_MVP.avd/config.ini"
+    fi
+    printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$ANDROID_AVD_HOME/SurfacePHP_MVP.avd" > "$ANDROID_AVD_HOME/SurfacePHP_MVP.ini"
+    export HOME="$work/home" ANDROID_EMULATOR_HOME="$work/user-home"
+    unset ANDROID_SERIAL ADB_VENDOR_KEYS ADB_SERVER_SOCKET
+    if (exec 4<>/dev/tcp/127.0.0.1/5038) 2>/dev/null; then
+        echo "Refusing to reuse an active ADB server" >&2
+        exit 1
+    fi
+fi
 
 [[ -x "$sdk/emulator/emulator" && -f "$ANDROID_AVD_HOME/SurfacePHP_MVP.ini" ]] || {
     echo "Run bash tests/setup-android-emulator.sh first." >&2
@@ -28,9 +50,14 @@ fi
 partition=()
 radio=()
 camera=()
-if [[ "${1:-}" == go || -n "${SURFACE_GO_TEST_APK:-}" ]]; then
+if [[ "${1:-}" == go || "${1:-}" == suite || -n "${SURFACE_GO_TEST_APK:-}" ]]; then
     # Keep the scanner fixture independent of the runner's virtual scene and GPU.
     camera=(-camera-back emulated)
+fi
+if [[ -n "${SURFACE_ANDROID_CAMERA_IMAGE:-}" ]]; then
+    [[ "${1:-}" == suite && -n "${SURFACE_ANDROID_TEST_WORK:-}" &&
+        -f "$SURFACE_ANDROID_CAMERA_IMAGE" ]] || { echo 'Expected an isolated camera image fixture' >&2; exit 2; }
+    camera=(-camera-back "imagefile:$(realpath -- "$SURFACE_ANDROID_CAMERA_IMAGE")")
 fi
 if [[ "${1:-counter}" == ble ]]; then
     export NETSIM_HCI_PORT=17307
@@ -38,6 +65,11 @@ if [[ "${1:-counter}" == ble ]]; then
 fi
 if [[ -n "${SURFACE_ANDROID_PARTITION_MB:-}" ]]; then
     partition=(-partition-size "$SURFACE_ANDROID_PARTITION_MB")
+fi
+if [[ -n "${SURFACE_ANDROID_RAM_MB:-}" ]]; then
+    [[ "$SURFACE_ANDROID_RAM_MB" =~ ^[1-9][0-9]{3}$ && "$SURFACE_ANDROID_RAM_MB" -ge 1536 ]] ||
+        { echo 'Use at least 1536 MiB for the test AVD' >&2; exit 2; }
+    partition+=(-memory "$SURFACE_ANDROID_RAM_MB")
 fi
 data=""
 if [[ "${SURFACE_ANDROID_EPHEMERAL:-0}" == 1 ]]; then
@@ -57,6 +89,9 @@ cleanup() {
     if [[ -n "${data:-}" && "$data" == "$work"/emulator-data.???????? ]]; then
         rm -rf -- "$data"
     fi
+    if [[ -n "${SURFACE_ANDROID_TEST_WORK:-}" ]]; then
+        adb -P "$port" kill-server || true
+    fi
 }
 trap cleanup EXIT
 if ! timeout "${SURFACE_ANDROID_BOOT_TIMEOUT:-300}s" bash -c '
@@ -69,13 +104,20 @@ if ! timeout "${SURFACE_ANDROID_BOOT_TIMEOUT:-300}s" bash -c '
     exit 1
 fi
 adb -P "$port" -s "$serial" shell wm dismiss-keyguard
-if [[ -n "$data" && -n "${SURFACE_GO_TEST_APK:-}" ]]; then
+if [[ -n "$data" && ( -n "${SURFACE_GO_TEST_APK:-}" || "${1:-}" == suite ) ]]; then
     # Avoid overlapping Android window transitions with camera surface creation on SwiftShader.
     for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
         adb -P "$port" -s "$serial" shell settings put global "$scale" 0
     done
 fi
 case "${1:-counter}" in
+    suite)
+        [[ -n "$data" && -n "${SURFACE_ANDROID_TEST_WORK:-}" && $# -gt 1 ]] ||
+            { echo 'Supply a command, SURFACE_ANDROID_TEST_WORK and SURFACE_ANDROID_EPHEMERAL=1' >&2; exit 2; }
+        shift
+        export ANDROID_SERIAL="$serial"
+        "$@"
+        ;;
     accessibility)
         php "$root/tests/android-accessibility.php" "$serial" "$port" "${2:?Pass the Window APK}"
         ;;

@@ -5,6 +5,10 @@ declare(strict_types=1);
 require_once __DIR__ . '/cli.php';
 
 const POLL_US = 350_000;
+const SETTLE_US = 90_000;
+// Share this list with the Linux helper. Log and temporary file writes
+// should not wake the scanner for every request in a busy project.
+const WATCH_IGNORED_SUFFIXES = ['.log', '.sqlite', '.sqlite3', '.tmp', '~'];
 
 function webConfig(string $project): ?object
 {
@@ -15,7 +19,7 @@ function webConfig(string $project): ?object
     }
 }
 
-function snapshotFiles(string $project): array
+function snapshotFiles(string $project, ?array &$directories = null): array
 {
     clearstatcache();
     $source = webConfig($project)->source ?? '.';
@@ -28,17 +32,25 @@ function snapshotFiles(string $project): array
     }
     $files = [];
     foreach ($roots as $root) {
+        if ($directories !== null) {
+            $directories[$root] = @fileinode($root);
+        }
         $tree = new RecursiveCallbackFilterIterator(
             new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS),
-            static function (SplFileInfo $item) use ($root): bool {
+            static function (SplFileInfo $item) use ($root, &$directories): bool {
                 if ($item->isLink()) {
                     return false;
                 }
                 $name = $item->getFilename();
                 if (!$item->isDir()) {
-                    return !preg_match('/(\.log|\.sqlite3?|\.tmp|~)$/D', $name);
+                    foreach (WATCH_IGNORED_SUFFIXES as $suffix) {
+                        if (str_ends_with($name, $suffix)) {
+                            return false;
+                        }
+                    }
+                    return true;
                 }
-                return (
+                $included = (
                     !in_array(
                         $name,
                         ['.git', '.surface', 'vendor', 'node_modules', 'target', 'dist', 'storage', '__pycache__'],
@@ -50,6 +62,10 @@ function snapshotFiles(string $project): array
                     )
                     && !($item->getPath() === $root . DIRECTORY_SEPARATOR . 'bootstrap' && $name === 'cache')
                 );
+                if ($included && $directories !== null) {
+                    $directories[$item->getPathname()] = @fileinode($item->getPathname());
+                }
+                return $included;
             },
         );
         foreach (new RecursiveIteratorIterator(
@@ -70,6 +86,126 @@ function snapshotFiles(string $project): array
         }
     }
     return $files;
+}
+
+/** Inotify wakes the existing scanner. Its snapshot remains authoritative. */
+final class ProjectWatch
+{
+    private $process = null;
+    private array $pipes = [];
+    private array $directories = [];
+    private int $scanned = 0;
+    private int $retry = 0;
+
+    public function __construct(private readonly string $project) {}
+
+    public function close(): void
+    {
+        if ($this->process) {
+            foreach ($this->pipes as $pipe) {
+                fclose($pipe);
+            }
+            $this->pipes = [];
+            if (proc_get_status($this->process)['running']) {
+                // This process only owns kernel watches, with no data to flush.
+                // A child application may still hold a copy of its stdin.
+                proc_terminate($this->process, 9);
+            }
+            proc_close($this->process);
+            $this->process = null;
+        }
+        $this->directories = [];
+    }
+
+    public function __destruct()
+    {
+        $this->close();
+    }
+
+    private function arm(array $directories): bool
+    {
+        $binary = __DIR__ . '/surface-watch';
+        if (PHP_OS_FAMILY !== 'Linux' || !is_executable($binary) || !function_exists('proc_open')
+            || !function_exists('stream_select') || getenv('SURFACE_WATCH_POLL') === '1') {
+            return false;
+        }
+        $this->process = @proc_open(
+            [$binary, ...WATCH_IGNORED_SUFFIXES],
+            [['pipe', 'r'], ['pipe', 'w'], STDERR],
+            $this->pipes,
+        );
+        if (!$this->process) {
+            return false;
+        }
+        if (!stream_set_blocking($this->pipes[0], false) || !stream_set_blocking($this->pipes[1], false)) {
+            return false;
+        }
+        $deadline = hrtime(true) + 2_000_000_000;
+        $data = implode("\0", array_keys($directories)) . "\0\0";
+        for ($at = 0; $at < strlen($data); $at += $written) {
+            $read = $except = null;
+            $write = [$this->pipes[0]];
+            $left = intdiv($deadline - hrtime(true), 1000);
+            if ($left <= 0 || @stream_select($read, $write, $except, intdiv($left, 1000000), $left % 1000000) !== 1) {
+                return false;
+            }
+            $written = @fwrite($this->pipes[0], substr($data, $at, 16384));
+            if (!$written) {
+                return false;
+            }
+        }
+        $read = [$this->pipes[1]];
+        $write = $except = null;
+        $left = intdiv($deadline - hrtime(true), 1000);
+        if ($left <= 0 || @stream_select($read, $write, $except, intdiv($left, 1000000), $left % 1000000) !== 1
+            || @fread($this->pipes[1], 1) !== '+') {
+            return false;
+        }
+        $this->directories = $directories;
+        return true;
+    }
+
+    public function snapshot(): array
+    {
+        $directories = [];
+        $files = snapshotFiles($this->project, $directories);
+        $this->scanned = hrtime(true);
+        if ($this->scanned >= $this->retry && $directories != $this->directories) {
+            $this->close();
+            if ($this->arm($directories)) {
+                // An edit can land between the first stat and inotify_add_watch.
+                $armed = [];
+                $files = snapshotFiles($this->project, $armed);
+                if ($armed != $directories) {
+                    $this->close();
+                }
+            } else {
+                $this->close();
+                $this->retry = $this->scanned + 10_000_000_000;
+            }
+        }
+        return $files;
+    }
+
+    /** Wait at most one polling interval, so child exits are still noticed. */
+    public function due(bool $wait): bool
+    {
+        if (!$this->process) {
+            if ($wait) {
+                usleep(POLL_US);
+            }
+            return $wait || hrtime(true) - $this->scanned >= POLL_US * 1000;
+        }
+        $read = [$this->pipes[1]];
+        $write = $except = null;
+        $ready = @stream_select($read, $write, $except, 0, $wait ? POLL_US : 0);
+        if ($ready === false || ($ready && !@fread($this->pipes[1], 65536))) {
+            $this->close();
+            return true;
+        }
+        // A safety scan catches filesystems without reliable notifications.
+        return $ready > 0 || hrtime(true) - $this->scanned >= 5_000_000_000;
+    }
 }
 
 function onInterrupt(callable $callback): void
@@ -166,23 +302,23 @@ if (!$deploy && (!is_file("$project/surface.web.json") || (webConfig($project)->
     putenv("SURFACE_RELOAD_STATE_FILE=$state/signals.json");
 }
 $process = null;
+$watch = new ProjectWatch($project);
 $running = true;
 onInterrupt(static function () use (&$running): void {
     $running = false;
 });
 try {
-    $previous = snapshotFiles($project);
+    $previous = $watch->snapshot();
     echo "SurfacePHP live reload enabled. Ctrl+C to stop.\n";
     $launch = static fn() => launchProcess($command, [STDIN, STDOUT, STDERR], $pipes);
     $process = $launch();
     while ($running) {
-        usleep(POLL_US);
-        $current = snapshotFiles($project);
+        $current = $watch->due(true) && $running ? $watch->snapshot() : $previous;
         if ($previous != $current) {
             do {
                 $previous = $current;
-                usleep(POLL_US);
-                $current = snapshotFiles($project);
+                usleep(SETTLE_US);
+                $current = $watch->snapshot();
             } while ($running && $previous != $current);
             if (!$running) {
                 break;
@@ -200,6 +336,7 @@ try {
         }
     }
 } finally {
+    $watch->close();
     stopProcess($process);
     if ($state) {
         removeTree($state);

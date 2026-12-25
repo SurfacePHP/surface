@@ -6,6 +6,21 @@ require is_file(__DIR__ . '/../cli.php') ? __DIR__ . '/../cli.php' : __DIR__ . '
 
 [, $action, $stage, $template] = $argv;
 $files = [];
+$runtime = [];
+if ($template !== "$stage/dex" && (is_file("$template/runtime.json") || is_file("$template/runtime.zip"))) {
+    $index = readJson("$template/runtime.json");
+    $runtime = (array) $index->libraries;
+    ensure(count($runtime) === 4, 'Incomplete Android runtime');
+    foreach (['arm64-v8a', 'x86_64'] as $abi) {
+        foreach (['libnsh.so', 'libphp.so'] as $library) {
+            $entry = "lib/$abi/$library";
+            ensure(preg_match('/^[a-f0-9]{64}$/D', $runtime[$entry] ?? '') === 1, "Missing checksum: $entry");
+        }
+    }
+    if ($action === 'append') {
+        ensure(hash_file('sha256', "$template/runtime.zip") === $index->sha256, 'Changed Android runtime archive');
+    }
+}
 // Gradle packages AAR JNI binaries itself. Record the exact bytes for the
 // same post-signing verification used for our own staged libraries.
 if ($action === 'append' && is_file("$stage/maven.json")) {
@@ -52,8 +67,12 @@ foreach ($template === "$stage/dex" ? [] : glob("$stage/dex/classes*.dex") as $p
     ++$index;
 }
 $apk = new ZipArchive();
+ensure(!array_intersect_key($files, $runtime), 'A dependency supplied a reserved Android runtime library');
 if ($action === 'append') {
-    ensure($apk->open("$stage/unaligned.apk") === true, 'Cannot open APK');
+    ensure($apk->open("$stage/unaligned.apk", ZipArchive::CHECKCONS) === true, 'Cannot open APK');
+    foreach ($runtime as $name => $_) {
+        ensure($apk->locateName($name) === false, "Duplicate APK entry: $name");
+    }
     $stored = is_file("$stage/stored-assets.txt")
         ? array_flip(file("$stage/stored-assets.txt", FILE_IGNORE_NEW_LINES)) : [];
     foreach ($files as $name => $path) {
@@ -64,6 +83,12 @@ if ($action === 'append') {
         }
     }
     ensure($apk->close(), 'Cannot write APK');
+    if ($runtime) {
+        $process = proc_open([
+            "$template/surface-android-libraries", '--append-runtime', "$template/runtime.zip", "$stage/unaligned.apk",
+        ], [STDIN, STDOUT, STDERR], $pipes);
+        ensure(proc_close($process) === 0, 'Cannot append Android runtime');
+    }
     exit();
 }
 [, , , , $output, $aapt] = $argv;
@@ -76,7 +101,7 @@ for ($i = 0; $i < $apk->numFiles; ++$i) {
     $stream = $apk->getStreamIndex($i);
     ensure(is_resource($stream), "Cannot read APK entry: $name");
     $crc = hash_init('crc32b');
-    $digest = isset($files[$name]) ? hash_init('sha256') : null;
+    $digest = isset($files[$name]) || isset($runtime[$name]) ? hash_init('sha256') : null;
     while (!feof($stream)) {
         $chunk = fread($stream, 65536);
         ensure($chunk !== false && ($chunk !== '' || feof($stream)), "Cannot read $name");
@@ -87,6 +112,11 @@ for ($i = 0; $i < $apk->numFiles; ++$i) {
     }
     fclose($stream);
     ensure(hexdec(hash_final($crc)) === $entry['crc'], "Corrupt APK entry: $name");
+    if (isset($runtime[$name])) {
+        ensure(hash_final($digest) === $runtime[$name], "Changed runtime: $name");
+        unset($runtime[$name]);
+        continue;
+    }
     if (str_starts_with($name, 'lib/') && str_ends_with($name, '.so')) {
         ensure(isset($files[$name]), "Unexpected library: $name");
     }
@@ -99,6 +129,7 @@ for ($i = 0; $i < $apk->numFiles; ++$i) {
     }
 }
 ensure(!$files, 'Missing APK entries: ' . implode(', ', array_keys($files)));
+ensure(!$runtime, 'Missing Android runtime: ' . implode(', ', array_keys($runtime)));
 foreach (readJson("$stage/assets/surface-plugins.json") as $class) {
     $descriptor = 'L' . str_replace('.', '/', $class) . ';';
     ensure(array_any($dex, fn($contents) => str_contains($contents, $descriptor)), "Missing Java plugin class: $class");

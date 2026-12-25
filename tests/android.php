@@ -6,6 +6,10 @@ require_once __DIR__ . '/ocr.php';
 
 function android(string $package, string $dir, string $serial = 'emulator-5560', string $port = '5038'): void
 {
+    if ($evidence = getenv('SURFACE_ANDROID_TEST_ARTIFACTS')) {
+        ensure($serial === 'emulator-5560' && $port === '5038', 'Expected private emulator');
+        $dir = $evidence;
+    }
     define('PACKAGE', $package);
     define('ACTIVITY', "$package/dev.surfacephp.app.SurfaceActivity");
     define('ARTIFACTS', $dir);
@@ -33,12 +37,26 @@ function androidArgs(string $package, string $folder, string $port = '5038'): ar
 
 function adb(string ...$args): string
 {
+    if (($args[0] ?? '') === 'install' && getenv('SURFACE_ANDROID_TEST_WORK')
+        && getenv('SURFACE_ANDROID_EPHEMERAL') === '1' && !in_array('--no-incremental', $args, true)) {
+        // Do not leave an incremental APK stream running while the test changes radios.
+        array_splice($args, 1, 0, ['--no-incremental', '--no-streaming']);
+    }
     return output([...ADB, ...$args]);
 }
 
 function deviceShell(string ...$args): string
 {
     return trim(adb('shell', ...$args));
+}
+
+/** Verify the receipt and PackageManager without saving the full device dump. */
+function installedAndroidBuild(string $apk): object
+{
+    return json_decode(
+        output(['python3', '-B', __DIR__ . '/android-installed.py', $apk, PACKAGE]),
+        flags: JSON_THROW_ON_ERROR,
+    );
 }
 
 function launch(): void
@@ -157,6 +175,26 @@ function tapNode(array $node): void
     [$x, $y, $right, $bottom] = $matches[0];
     ensure($right > $x && $bottom > $y, 'Invalid node bounds');
     tap(($x + $right) / 2, ($y + $bottom) / 2);
+}
+
+function appButton(string $label): array
+{
+    return until(
+        static function () use ($label) {
+            foreach (nodes() as $node) {
+                if (
+                    $node['package'] === PACKAGE && $node['class'] === 'android.widget.Button'
+                    && $node['enabled'] === 'true' && $node['clickable'] === 'true'
+                    && in_array($label, [$node['text'], $node['content-desc']], true)
+                ) {
+                    return $node;
+                }
+            }
+            return null;
+        },
+        'Missing app button: ' . $label,
+        20,
+    );
 }
 
 function bands(string $image, int $x, int $min, callable $test): array

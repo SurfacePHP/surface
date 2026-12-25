@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-require __DIR__ . '/../../../scripts/build.php';
+require is_file(__DIR__ . '/../../cli.php') ? __DIR__ . '/../../cli.php' : __DIR__ . '/../../../scripts/build.php';
 [, $project, $output, $stage, $id, $label] = $argv;
 ensure((bool) preg_match('/^[A-Za-z]\w*(?:\.[A-Za-z]\w*)+$/D', $id), 'Invalid Android application ID');
 ensure(!str_starts_with($output . '/', "$project/"), 'APK output must be outside project');
@@ -29,26 +29,17 @@ $zip = new ZipArchive();
 ensure($zip->open($archive, ZipArchive::CREATE | ZipArchive::OVERWRITE) === true, 'Cannot create project archive');
 $tree = new RecursiveCallbackFilterIterator(
     new RecursiveDirectoryIterator($project, FilesystemIterator::SKIP_DOTS),
-    static function (SplFileInfo $item): bool {
-        $name = $item->getFilename();
-        return (
-            !in_array(
-                $name,
-                ['.git', '.surface', 'node_modules', '.env', 'auth.json', '.npmrc', 'target', 'id_rsa', 'id_ed25519'],
-                true,
-            )
-            && !str_starts_with($name, '.env.')
-            && !preg_match('/\.(pem|key|p12|pfx|keystore|jks)$/iD', $name)
-        );
-    },
+    static fn(SplFileInfo $item): bool => bundleFile($project, $item, true),
 );
 foreach (new RecursiveIteratorIterator($tree, RecursiveIteratorIterator::SELF_FIRST) as $file) {
     $relative = substr($file->getPathname(), strlen($project) + 1);
     ensure(!$file->isLink(), "Project symlinks are unsupported: $relative");
     if ($file->isDir()) {
-        $zip->addEmptyDir($relative);
+        ensure($zip->addEmptyDir($relative), "Cannot add directory: $relative");
     } elseif ($file->isFile()) {
-        $zip->addFile($file->getPathname(), $relative);
+        ensure($zip->addFile($file->getPathname(), $relative), "Cannot add file: $relative");
+    } else {
+        throw new RuntimeException("Unsupported file: $relative");
     }
 }
 ensure($zip->close(), 'Failed to write project archive');
@@ -60,7 +51,12 @@ writeJson("$stage/assets/config.json", [
 $label = htmlspecialchars($label, ENT_XML1 | ENT_QUOTES);
 $target = getenv('SURFACE_ANDROID_UNSIGNED') === '1' ? 36 : 33;
 $version = htmlspecialchars(getenv('SURFACE_ANDROID_VERSION_NAME') ?: '0.1.0', ENT_XML1 | ENT_QUOTES);
-$code = (int) (getenv('SURFACE_ANDROID_VERSION_CODE') ?: 1);
+$code = getenv('SURFACE_ANDROID_VERSION_CODE');
+if ($code === false) {
+    $code = '1';
+}
+ensure(ctype_digit($code) && $code >= 1 && $code <= 2100000000, 'Invalid Android version code');
+$code = (int) $code;
 file_put_contents("$stage/AndroidManifest.xml", <<<XML
     <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$id" android:versionCode="$code" android:versionName="$version">
         <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="$target"/>

@@ -12,12 +12,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let setup = conn.setup();
     let root = setup.roots[screen].root;
     let atom = |name: &[u8]| conn.intern_atom(false, name).unwrap().reply().unwrap().atom;
-    if args[1] == "find" {
+    if args[1] == "find" || args[1] == "dialog" {
         for id in conn.query_tree(root)?.reply()?.children {
             let Ok(attrs) = conn.get_window_attributes(id)?.reply() else {
                 continue;
             };
             if attrs.map_state != MapState::VIEWABLE {
+                continue;
+            }
+            if args[1] == "dialog" {
+                // System chooser titles vary with GTK and the current locale.
+                let parent: Window = args[2].parse()?;
+                if let Ok(prop) = conn
+                    .get_property(false, id, AtomEnum::WM_TRANSIENT_FOR, AtomEnum::WINDOW, 0, 1)?
+                    .reply()
+                {
+                    if prop.value32().and_then(|mut ids| ids.next()) == Some(parent) {
+                        println!("{id}");
+                        return Ok(());
+                    }
+                }
                 continue;
             }
             for prop in [atom(b"_NET_WM_NAME"), AtomEnum::WM_NAME.into()] {
@@ -93,7 +107,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             input(BUTTON_RELEASE_EVENT, 1, 0, 0)?;
         }
-        "type" => {
+        "type" | "key" => {
             let first = setup.min_keycode;
             let map = conn
                 .get_keyboard_mapping(first, setup.max_keycode - first + 1)?
@@ -105,14 +119,53 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .map(|i| i as u8 + first)
                     .ok_or("Unknown key")
             };
+            if args[1] == "key" {
+                let keys = args[3..].iter().map(|name| {
+                    code(match name.as_str() {
+                        "ctrl" => 0xffe3,
+                        "alt" => 0xffe9,
+                        "shift" => 0xffe1,
+                        "enter" => 0xff0d,
+                        "escape" => 0xff1b,
+                        "tab" => 0xff09,
+                        "space" => 0x20,
+                        "down" => 0xff54,
+                        "up" => 0xff52,
+                        "left" => 0xff51,
+                        "right" => 0xff53,
+                        "backspace" => 0xff08,
+                        other if other.len() == 1 => other.as_bytes()[0] as u32,
+                        _ => return Err("Unknown key"),
+                    })
+                }).collect::<Result<Vec<_>, _>>()?;
+                for &key in &keys {
+                    input(KEY_PRESS_EVENT, key, 0, 0)?;
+                }
+                for &key in keys.iter().rev() {
+                    input(KEY_RELEASE_EVENT, key, 0, 0)?;
+                }
+                return Ok(());
+            }
             for ch in args[3].chars() {
-                let key = code(ch as u32)?;
-                if ch.is_ascii_uppercase() {
+                // Choose the level from the active ASCII keymap. In particular
+                // a generated path can contain '_' (Shift + '-').
+                let (key, shift) = map
+                    .keysyms
+                    .chunks(map.keysyms_per_keycode.into())
+                    .enumerate()
+                    .find_map(|(i, row)| {
+                        row.iter()
+                            .take(2)
+                            .position(|&sym| sym == ch as u32)
+                            .map(|level| (first + i as u8, level == 1))
+                    })
+                    .ok_or("Unsupported character in X11 keyboard group")?;
+                if shift {
                     input(KEY_PRESS_EVENT, code(0xffe1)?, 0, 0)?;
                 }
                 input(KEY_PRESS_EVENT, key, 0, 0)?;
                 input(KEY_RELEASE_EVENT, key, 0, 0)?;
-                if ch.is_ascii_uppercase() {
+                if shift {
                     input(KEY_RELEASE_EVENT, code(0xffe1)?, 0, 0)?;
                 }
             }

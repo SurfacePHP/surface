@@ -12,6 +12,11 @@ import org.json.JSONObject;
  * The host reserves the "poll" operation for collecting completed calls.
  */
 public interface SurfacePlugin {
+    /** The host combines protection requested by plugins and SystemWindow. */
+    interface WindowProtection {
+        void setPluginProtection(SurfacePlugin owner, boolean enabled);
+    }
+
     void call(Activity activity, String operation, JSONObject payload, Consumer<JSONObject> complete);
 
     /** Ignore request codes not belonging to this plugin. */
@@ -22,4 +27,7 @@ public interface SurfacePlugin {
 
     /** Release transient resources when the application leaves the foreground. */
     default void onHostStopped() {}
+
+    /** Release listeners, pending intents and workers before the Activity is discarded. */
+    default void onHostDestroyed() {}
 }

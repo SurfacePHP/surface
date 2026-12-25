@@ -1,0 +1,23 @@
+{
+    "name": "surfacephp/photos",
+    "description": "Native photo library access and picker for SurfacePHP",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4",
+        "surfacephp/surface": ">=0.1.0 <2.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Surface\\Photos\\": "src/"
+        }
+    },
+    "extra": {
+        "surfacephp": {
+            "features": [
+                "photos",
+                "files"
+            ]
+        }
+    }
+}

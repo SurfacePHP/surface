@@ -35,17 +35,15 @@ $source = <<<'APP'
     ], padding: 24, spacing: 12));
     APP;
 file_put_contents($entry, $source);
-[$server, $url, $token, $pipes] = startPreview(
-    getenv('SURFACE_SDK') ?: ROOT . '/dist/surface-sdk-dev/surface',
-    $dir,
-    8765,
-);
+$sdk = getenv('SURFACE_SDK') ?: ROOT . '/dist/surface-sdk-dev/surface';
+[$server, $url, $token, $pipes] = startPreview($sdk, $dir, 8765);
 try {
     ensure($url === 'http://127.0.0.1:8765', 'Unexpected server');
     adb('reverse', 'tcp:8765', 'tcp:8765');
     deviceShell('pm', 'grant', PACKAGE, 'android.permission.CAMERA');
     $package = deviceShell('dumpsys', 'package', PACKAGE);
-    ensure(str_contains($package, 'versionName=' . sdkVersion() . "\n"), 'Surface Go SDK version mismatch');
+    $version = readJson(ROOT . '/scripts/component-versions.json')->go;
+    ensure($version !== '' && str_contains($package, "versionName=$version\n"), 'Surface Go version mismatch');
     launch();
     $pid = deviceShell('pidof', PACKAGE);
     waitText('Surface Go', 'pairing');
@@ -88,7 +86,13 @@ try {
     waitText('Worker ready', 'worker-ready');
     $original = (int) file_get_contents("$dir/worker.tmp");
     touch("$dir/restart.tmp");
-    ensure($original > 1 && posix_kill($original, SIGTERM), 'Cannot stop worker');
+    $parent = proc_get_status($server)['pid'];
+    ensure(
+        $original > 1 && $parent > 1 && str_contains(file_get_contents("/proc/$original/cmdline"), $entry)
+        && preg_match('/^PPid:\s*' . $parent . '$/m', file_get_contents("/proc/$original/status")),
+        'Unexpected preview worker',
+    );
+    ensure(posix_kill($original, SIGTERM), 'Cannot stop worker');
     waitText('Worker restarted', 'worker-restarted');
     ensure((int) file_get_contents("$dir/worker.tmp") !== $original, 'Worker not restarted');
     waitText('Build verified', 'worker-plugin');

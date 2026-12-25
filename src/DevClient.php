@@ -22,8 +22,15 @@ final class DevClient
         if (!str_starts_with($code, 'surfacego://connect?') || strlen($code) > 2048) {
             throw new InvalidArgumentException('Scan the pairing code printed by surface dev.');
         }
-        parse_str(substr($code, strlen('surfacego://connect?')), $fields);
-        if (!is_string($fields['server'] ?? null) || !is_string($fields['token'] ?? null)) {
+        $fields = [];
+        foreach (explode('&', substr($code, strlen('surfacego://connect?')), 3) as $field) {
+            $pair = explode('=', $field, 2);
+            if (count($pair) !== 2 || !in_array($pair[0], ['server', 'token'], true) || isset($fields[$pair[0]])) {
+                throw new InvalidArgumentException('Invalid pairing code.');
+            }
+            $fields[$pair[0]] = urldecode($pair[1]);
+        }
+        if (!isset($fields['server'], $fields['token']) || preg_match('/[\x00-\x20\x7f]/', $fields['server'])) {
             throw new InvalidArgumentException('Invalid pairing code.');
         }
         PreviewAddress::endpoint($fields['server'], $fields['token']);
@@ -38,7 +45,10 @@ final class DevClient
         $message = new Signal('', key: false);
         $scanning = new Signal(false, key: false);
         $page = new Signal('home', key: false);
-        $navigate = static function (string $target) use ($page, $message, $token): void {
+        $generation = 0;
+        $navigate = static function (string $target) use ($page, $message, $token, $scanning, &$generation): void {
+            ++$generation;
+            $scanning->set(false);
             $token->set('');
             $message->set('');
             $page->set($target);
@@ -50,8 +60,8 @@ final class DevClient
         $connect = static function () use ($address, $token, $navigate, $installed, $fail): void {
             try {
                 App::connectPreview(
-                    trim($address->get()),
-                    trim($token->get()),
+                    $address->get(),
+                    trim($token->get(), " \r\n\t"),
                     showHome: true,
                     plugins: new PreviewPlugins($installed),
                 );
@@ -60,16 +70,25 @@ final class DevClient
                 $fail($error);
             }
         };
-        $scan = static function () use ($address, $token, $message, $scanning, $fail, $page): void {
+        $scan = static function () use ($address, $token, $message, $scanning, $fail, $page, &$generation): void {
             if ($scanning->get()) {
                 return;
             }
             $scanning->set(true);
             $message->set('');
+            $scanId = ++$generation;
+            $failed = static function (Throwable $error) use ($scanId, &$generation, $fail): void {
+                if ($scanId === $generation) {
+                    $fail($error);
+                }
+            };
             try {
                 Native::request('qr_scanner', 'scan', [
                     'includeBarcodes' => false,
-                ])->then(static function (?string $code) use ($address, $token, $scanning, $fail, $page): void {
+                ])->then(static function (?string $code) use ($address, $token, $scanning, $fail, $page, $scanId, &$generation): void {
+                    if ($scanId !== $generation) {
+                        return;
+                    }
                     $scanning->set(false);
                     if ($code === null) {
                         return;
@@ -82,9 +101,9 @@ final class DevClient
                     } catch (Throwable $error) {
                         $fail($error);
                     }
-                }, $fail);
+                }, $failed);
             } catch (Throwable $error) {
-                $fail($error);
+                $failed($error);
             }
         };
         App::run(
@@ -201,7 +220,12 @@ final class DevClient
                         'dev-form',
                         [
                             new Text('dev-server-label', 'Server address', class: 'text-sm font-medium'),
-                            new Input('dev-server', $address->get(), $address->set(...), class: $field),
+                            new Input('dev-server', $address->get(), static function (string $url) use ($address, $token): void {
+                                if ($url !== $address->get()) {
+                                    $token->set('');
+                                    $address->set($url);
+                                }
+                            }, class: $field),
                             new Text('dev-token-label', 'Pairing token', class: 'text-sm font-medium'),
                             new Input(
                                 'dev-token',

@@ -36,7 +36,12 @@ ndk="${ANDROID_NDK_HOME:-$sdk/ndk/25.2.9519653}"
 tools="$sdk/build-tools/36.0.0"
 jar="$sdk/platforms/android-36/android.jar"
 llvm="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
-work="$root/.surface/android/apk"
+work="$(realpath -m -- "${SURFACE_ANDROID_WORK:-$root/.surface/android/apk}")"
+php_root="${SURFACE_ANDROID_PHP_ROOT:-$root/.surface/android/php-8.5.12}"
+[[ -z "$project" || ( "$work" != "$project" && "$work" != "$project/"* ) ]] || {
+    echo "Keep Android build files and signing keys outside the project" >&2
+    exit 1
+}
 profile="${SURFACE_PROFILE:-release}"
 case "$profile" in
     dev) profile_dir=debug ;;
@@ -88,7 +93,7 @@ printf '%s\n' "$features" > "$stage/assets/surface-runtime-features"
 php "$root/platform/android/prepare-app.php" "$root" "$stage" "$project"
 
 cp "$root/LICENSE" "$stage/assets/SurfacePHP-LICENSE"
-for license in "$root"/.surface/android/php-8.5.12/*/source.*/LICENSE; do
+for license in "$php_root"/*/source.*/LICENSE; do
     if [[ -f "$license" ]]; then
         cp "$license" "$stage/assets/PHP-LICENSE"
         break
@@ -108,7 +113,7 @@ for abi in "${abis[@]}"; do
     mkdir -p "$stage/lib/$abi"
     php "$root/scripts/plugins.php" stage "$project" "android/$abi" "$stage/lib/$abi" \
         "${SURFACE_PLUGIN_SDK_CACHE:-$root/.surface/plugins}"
-    prefix="$root/.surface/android/php-8.5.12/$abi/install"
+    prefix="$php_root/$abi/install"
     [[ -x "$prefix/bin/php-config" && -f "$prefix/lib/libphp.so" ]] || {
         echo "Build PHP first: bash platform/android/build-php.sh $abi" >&2
         exit 1
@@ -169,9 +174,6 @@ mapfile -d '' classes < <(find "$stage/classes" -type f -name '*.class' -print0)
 "$tools/d8" --lib "$jar" --min-api 33 --output "$stage/dex" "${classes[@]}" "${extra_jars[@]}"
 resources=(-S "$root/platform/android/res")
 if [[ -d "$stage/dev-res" ]]; then resources+=(-S "$stage/dev-res"); fi
-if [[ "${SURFACE_ANDROID_GO:-0}" == 1 ]]; then
-    resources+=(-S "$project/branding/android")
-fi
 "$tools/aapt" package -f -I "$jar" -M "$manifest" "${resources[@]}" \
     --ignore-assets "__surface_unused_aapt_ignore_pattern__" -A "$stage/assets" -F "$stage/unaligned.apk"
 fi

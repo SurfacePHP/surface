@@ -1,0 +1,14 @@
+[package]
+name="surface-plugin-permissions-windows"
+version="1.0.0-rc.2"
+edition="2021"
+license="MIT"
+
+[lib]
+name="surface_plugin_permissions"
+crate-type=["cdylib"]
+path="lib.rs"
+
+[dependencies]
+serde_json="1"
+windows={version="0.61",features=["Security_Authorization_AppCapabilityAccess","Win32_System_WinRT"]}

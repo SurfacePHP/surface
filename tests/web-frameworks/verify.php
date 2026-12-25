@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require __DIR__.'/server.php';
 foreach (['laravel' => 'Laravel Blade fixture', 'symfony' => 'Symfony Twig fixture'] as $framework => $heading) {
-    $project = ROOT."/.surface/web-framework-fixtures/$framework";
+    $project = (getenv('SURFACE_WEB_FIXTURES') ?: ROOT.'/.surface/web-framework-fixtures')."/$framework";
     $address = freeAddress();
     $log = fopen("$project/server.log", 'w');
     $server = proc_open([getenv('PHP_BIN') ?: ROOT.'/.surface/runtime/bin/php', '-S', $address, '-t', 'public', 'public/index.php'],

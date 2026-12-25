@@ -1,0 +1,27 @@
+{
+    "name": "surfacephp/qr-scanner",
+    "description": "On-device QR and barcode scanning for SurfacePHP",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4",
+        "surfacephp/surface": ">=0.1.0 <2.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Surface\\QrScanner\\": "src/"
+        }
+    },
+    "extra": {
+        "surfacephp": {
+            "plugin": "qr_scanner",
+            "android": {
+                "class": "dev.surfacephp.plugins.scanner.QrScanner",
+                "sources": "android",
+                "permissions": ["android.permission.CAMERA"],
+                "features": ["android.hardware.camera.any"],
+                "libraries": ["zxing-core"]
+            }
+        }
+    }
+}

@@ -46,10 +46,9 @@ function sizing(TestDisplay $ui): void
     until(fn() => $measure('after') === $expected, 'Flex resize');
     $ui->command('click', $field[0] + 30, $field[1] + 24);
     $ui->type('surface');
-    until(fn() => array_any(
-        $ui->rows('sizing-input'),
-        fn($r) => strtolower($r['text']) === 'surface' && ($r['y'] - ($r['height'] / 2)) > ($field[1] + 48),
-    ), 'Input echo');
+    $below = fn($r) => strtolower($r['text']) === 'surface' && ($r['y'] - ($r['height'] / 2)) > ($field[1] + 48);
+    until(fn() => array_any($ui->rows('sizing-input'), $below)
+        || array_any($ui->lightText('sizing-input'), $below), 'Input echo');
     ensure($measure('typed') === $expected, 'Typing changed layout');
 }
 
@@ -100,7 +99,8 @@ function reportRows(string $path): array
 
 function pluginUI(TestDisplay $ui, string $report): void
 {
-    until(fn() => count(reportRows($report)) >= 11, 'Plugin responses');
+    $initial = ['editor', 'rich', 'terminal', 'thread', 'push', 'speech', 'photos', 'picker', 'recognize', 'recent', 'register'];
+    until(fn() => !array_diff($initial, array_column(reportRows($report), 0)), 'Plugin responses');
     until(function () use ($ui) {
         $image = $ui->shot('plugins');
         $width = getimagesize($image)[0];
@@ -113,12 +113,14 @@ function pluginUI(TestDisplay $ui, string $report): void
             return $bytes;
         };
         $bars = array_map(fn($x) => substr_count($region($x, 324, 1, 128), hex2bin('2b7fff')), [76, 204, 332]);
-        $blue = fn($area) => array_any(str_split($area, 3), fn($rgb) => ord($rgb[2]) > 180);
+        $blue = fn($area) => array_any(str_split($area, 3),
+            fn($rgb) => ord($rgb[2]) > 150 && ord($rgb[2]) > ord($rgb[0]) + 65);
+        $formula = unpack('C*', $region(570, 12, 70, 44));
         $syntax = $region(425, 116, 180, 34);
         return (
             $bars === [32, 128, 64]
             && $blue($region(12, 458, 384, 132))
-            && max(unpack('C*', $region(570, 12, 70, 44))) > 200
+            && max($formula) - min($formula) > 200
             && $blue($syntax)
             && array_any(str_split($syntax, 3), fn($rgb) => ord($rgb[1]) > (ord($rgb[0]) + 30))
         );
@@ -126,6 +128,9 @@ function pluginUI(TestDisplay $ui, string $report): void
     $ui->command('click', 420, 231);
     until(fn() => in_array('emoji', array_column(reportRows($report), 0), true), 'Emoji click');
     foreach (reportRows($report) as [$name, $value, $error]) {
+        if (!in_array($name, [...$initial, 'emoji'], true)) {
+            continue;
+        }
         ensure(
             in_array($name, ['recent', 'register'], true) ? (bool) $error : $error === null,
             "$name: " . json_encode($error),
@@ -148,6 +153,74 @@ function pluginUI(TestDisplay $ui, string $report): void
         && $values['recognize'] == ['type' => 'end', 'error' => 'unavailable'],
         'Platform capabilities',
     );
+}
+
+function standalonePlugins(TestDisplay $ui, string $report): void
+{
+    $project = "$ui->dir/Plugins";
+    $bundle = "$ui->dir/Bundle";
+    $packages = ['editor', 'rich-editor', 'terminal', 'charts', 'math', 'syntax-highlight', 'emoji-picker', 'push',
+        'speech', 'photos'];
+    $ui->env = array_intersect_key($ui->env, array_flip([
+        'PATH', 'LANG', 'XAUTHORITY', 'DISPLAY', 'GDK_BACKEND', 'XDG_CACHE_HOME', 'XDG_DATA_HOME',
+        'SURFACE_TEST_DISPLAY', 'SURFACE_DATA_DIR', 'SURFACE_LOCAL_RELEASE', 'TESSDATA_PREFIX',
+    ])) + ['HOME' => $ui->dir, 'TMPDIR' => $ui->dir, 'SURFACE_TEST_PLUGIN_BUNDLE' => '1', 'COMPOSER_DISABLE_NETWORK' => '1'];
+    output([SDK, 'new', $project], $ui->dir, $ui->env);
+    output([SDK, 'plugin', 'add', ...$packages], $project, $ui->env);
+    copy(__DIR__ . '/runtime/plugin-ui/app.php', "$project/app.php");
+    output([SDK, 'build', $project, $bundle], $ui->dir, $ui->env);
+    removeTree($project);
+    $manifest = readJson("$bundle/app/vendor/composer/installed.json");
+    ensure(count($manifest->packages) === 10 && !glob("$bundle/lib/plugins/*"), 'Incorrect feature bundle');
+    writeJson("$ui->artifacts/inputs.json", [
+        'packages' => array_column($manifest->packages, 'version', 'name'),
+        'runtime' => hash_file('sha256', "$bundle/surface.bin"),
+        'app' => hash_file('sha256', "$bundle/app/app.php"),
+        'test' => hash_file('sha256', __FILE__),
+    ]);
+    $ui->start(["$bundle/surface"], 'Plugin probe');
+    pluginUI($ui, $report);
+    foreach ([[160, 24, 'alpha'], [160, 125, 'bravo'], [110, 234, 'charlie']] as [$x, $y, $word]) {
+        $ui->command('click', $x, $y);
+        $ui->type($word);
+    }
+    $shot = $ui->shot('typed');
+    $diff = output(['magick', $shot, '-crop', '384x20+12+596', '+repage', '-depth', '8', 'rgb:-']);
+    ensure(substr_count($diff, hex2bin('dc2626')) >= 40 && substr_count($diff, hex2bin('16a34a')) >= 40,
+        'Missing removed and added spans');
+    $caption = "$ui->dir/caption.png";
+    run(['magick', $shot, '-crop', '180x38+402+590', '+repage', '-resize', '300%', $caption]);
+    ensure(str_contains(textOf(words($caption, 7)), 'Summary'), 'Markdown did not render');
+    $ui->command('click', 450, 652);
+    $keys = ['access', 'missing', 'picked', 'thumbnail', 'limited', 'next-photo', 'deselect', 'token', 'next-push', 'close',
+        'completion', 'global', 'custom', 'cleared', 'term-input', 'code-input', 'rich-input', 'code-change',
+        'rich-change', 'reset', 'rewritten'];
+    until(fn() => !array_diff($keys, array_column(reportRows($report), 0)), 'Plugin input and additional responses', 15);
+    $ui->shot('inspected');
+    $ui->close();
+    $values = $errors = [];
+    foreach (reportRows($report) as [$name, $value, $error]) {
+        $values[$name][] = $value;
+        if ($error !== null) {
+            $errors[$name] = $error;
+        }
+    }
+    foreach (['missing', 'picked', 'thumbnail', 'limited', 'next-photo', 'next-push', 'close', 'completion'] as $key) {
+        ensure(isset($errors[$key]) && $errors[$key] !== '', "Missing error: $key");
+    }
+    ensure($values['access'] === ['unavailable'] && $values['token'] === [null], 'Unexpected provider');
+    ensure(!isset($errors['deselect']) && $values['deselect'] === [null] && !isset($values['selection']),
+        'Embedded picker must mount without producing a selection on Linux');
+    ensure($values['global'] == [['banner' => false, 'list' => true, 'sound' => false, 'badge' => true]]
+        && $values['custom'] == [['banner' => true, 'list' => true, 'sound' => false, 'badge' => false]]
+        && $values['cleared'] === $values['global'], 'Thread did not revert to global presentation');
+    ensure($values['code-input'] === ['Changedalpha']
+        && $values['rich-input'][0]['content'][0]['content'][0]['text'] === 'Insertedbravo'
+        && end($values['code-change'])['value'] === 'Changedalpha'
+        && end($values['rich-change'])['change']['revision'] > 1, 'Typed text or change handler mismatch');
+    ensure(implode('', array_column($values['term-input'], 'data')) === 'charlie' && trim($values['reset'][0]) === ''
+        && rtrim($values['rewritten'][0]) === 'After reset', 'Terminal input or reset mismatch');
+    echo "Standalone NSH: ten packages, rendering, real keyboard events, reset, callbacks and provider errors passed\n";
 }
 
 function reloadUI(TestDisplay $ui): void
@@ -206,6 +279,8 @@ if (getenv('SURFACE_CONTRACTS_ONLY') === '1' || getenv('SURFACE_PLUGINS_ONLY') =
             ensure((bool) $row[1], json_encode($row));
         }
         echo (count($rows) - 1) . " native checks passed\n";
+    } elseif (getenv('SURFACE_TEST_PLUGIN_BUNDLE') === '1') {
+        standalonePlugins($ui, $report);
     } else {
         $launch('tests/runtime/plugin-ui/app.php', 'Plugin probe');
         pluginUI($ui, $report);
@@ -220,11 +295,18 @@ if (getenv('SURFACE_CONTRACTS_ONLY') === '1' || getenv('SURFACE_PLUGINS_ONLY') =
     reloadUI($ui);
 } elseif (getenv('SURFACE_FINANCE_ONLY') === '1') {
     $launch('examples/finance/app.php', 'Ledger / SurfacePHP');
+    $ui->focus('Ledger / SurfacePHP', [980, 720]);
     $ui->press('Description');
     $ui->type('Groceries');
-    $ui->press('Amount');
+    [$x, $y] = $ui->point('Amount');
+    $ui->command('click', $x, $y);
     $ui->type('25');
-    $ui->press('Add');
+    // Read the light primary button separately from the dark surrounding form.
+    $button = "$ui->dir/submit.png";
+    $top = $y + 88;
+    run(['magick', $ui->shot('filled'), '-crop', "235x32+50+$top", '+repage', '-resize', '300%', $button]);
+    ensure(str_contains(textOf(words($button, 7)), 'Add transaction'), 'Missing submit button');
+    $ui->command('click', 160, $top + 16);
     $ledger = "$ui->dir/data/surface-finance/transactions.json";
     $items = until(fn() => is_file($ledger) ? readJson($ledger) : null, 'Transaction');
     ensure($items[0]->description === 'Groceries' && $items[0]->cents === 2500, 'Wrong transaction');
@@ -254,7 +336,7 @@ if (getenv('SURFACE_CONTRACTS_ONLY') === '1' || getenv('SURFACE_PLUGINS_ONLY') =
     $ui->command('drag', 24 + round($width * .35), $ui->point('35%')[1] + 32, 24 + round($width * .8));
     until(fn() => preg_match('/(\d+)%/', textOf($ui->rows('controls-slider')), $m) && $m[1] > 65, 'Slider drag');
     $ui->press('Back');
-    ensure(str_contains($ui->visible('controls-back', 'Controls'), 'Open'), 'Back navigation');
+    $ui->visible('controls-back', 'Controls', 'Open');
     if ($runtime) {
         $launch('examples/nsh.php', 'Surface NSH');
         foreach ([

@@ -1,0 +1,14 @@
+[package]
+name="surface-plugin-biometrics-windows"
+version="1.0.0-rc.2"
+edition="2021"
+license="MIT"
+
+[lib]
+name="surface_plugin_biometrics"
+crate-type=["cdylib"]
+path="lib.rs"
+
+[dependencies]
+serde_json="1"
+windows={version="0.61",features=["Win32_Devices_BiometricFramework","Win32_Security","Win32_System_Services"]}

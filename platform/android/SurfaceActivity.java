@@ -30,13 +30,15 @@ import org.json.JSONArray;
 import org.json.JSONTokener;
 import org.json.JSONException;
 
-public final class SurfaceActivity extends Activity {
+public final class SurfaceActivity extends Activity implements SurfacePlugin.WindowProtection {
     private NshView view;
     private native void nativeInstallPluginHost(boolean install);
     private native void nativeFolds(int[] geometry);
     private native void nativeWindowMode(boolean multiWindow, boolean pictureInPicture);
     private boolean secureWindow;
     private boolean privacyShield;
+    private final java.util.Set<SurfacePlugin> protectedBy =
+        java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     private SurfaceFolds folds;
     // SurfacePHP runtime (NSH Android, libnsh.so): finish PHP app setup, then start
     // NSH on this view's live handle. `entryPath` is the staged app.php entry.
@@ -155,6 +157,20 @@ public final class SurfaceActivity extends Activity {
         return dispatchPlugin(id, plugin, operation, json).getBytes(StandardCharsets.UTF_8);
     }
 
+    private void updateProtection() {
+        int secure = android.view.WindowManager.LayoutParams.FLAG_SECURE;
+        if (secureWindow || privacyShield || !protectedBy.isEmpty()) getWindow().addFlags(secure);
+        else getWindow().clearFlags(secure);
+    }
+
+    @Override public void setPluginProtection(SurfacePlugin owner, boolean enabled) {
+        if (Looper.myLooper() != Looper.getMainLooper() || view == null || isDestroyed()
+                || !plugins.containsValue(owner)) throw new IllegalStateException("Android plugin UI unavailable");
+        if (enabled) protectedBy.add(owner);
+        else protectedBy.remove(owner);
+        updateProtection();
+    }
+
     private void windowCommand(String operation, JSONArray args) throws JSONException {
         if (Looper.myLooper() != Looper.getMainLooper() || view == null || isDestroyed())
             throw new IllegalStateException("Android UI is unavailable");
@@ -166,9 +182,7 @@ public final class SurfaceActivity extends Activity {
             case "privacyShield":
                 if (operation.equals("privacyShield")) privacyShield = args.getBoolean(0);
                 else secureWindow = args.getBoolean(0);
-                int secure = android.view.WindowManager.LayoutParams.FLAG_SECURE;
-                if (secureWindow || privacyShield) getWindow().addFlags(secure);
-                else getWindow().clearFlags(secure);
+                updateProtection();
                 return;
             case "brightness":
                 android.view.WindowManager.LayoutParams params = getWindow().getAttributes();
@@ -420,6 +434,15 @@ public final class SurfaceActivity extends Activity {
             pluginHostClosed = true;
             requests.clear();
         }
+        for (SurfacePlugin plugin : plugins.values()) {
+            try {
+                plugin.onHostDestroyed();
+            } catch (RuntimeException | LinkageError failure) {
+                Log.e("SurfacePHP", "Android plugin cleanup failed", failure);
+            }
+        }
+        plugins.clear();
+        protectedBy.clear();
         nativeInstallPluginHost(false);
         super.onDestroy();
     }

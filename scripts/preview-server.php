@@ -82,13 +82,15 @@ final class Preview
     private array $pipes = [];
     private array $files = [];
     private array $pending = [];
-    private float $lastScan = 0;
+    private ProjectWatch $watch;
     private ?object $blocked = null;
     private mixed $screen = null;
 
     public function __construct(
         private string $project,
-    ) {}
+    ) {
+        $this->watch = new ProjectWatch($project);
+    }
 
     public function stop(): void
     {
@@ -153,10 +155,8 @@ final class Preview
     private function next(object $body): object
     {
         $unavailable = !$this->process || !proc_get_status($this->process)['running'];
-        $now = hrtime(true) / 1000;
-        if ($body->action !== 'event' && ($unavailable || ($now - $this->lastScan) >= POLL_US)) {
-            $this->lastScan = $now;
-            $files = snapshotFiles($this->project);
+        if ($body->action !== 'event' && ($unavailable || $this->watch->due(false))) {
+            $files = $this->watch->snapshot();
             if ($unavailable || $files != $this->files) {
                 return $this->start($files);
             }
@@ -200,6 +200,13 @@ final class Preview
                         . '.',
                     );
                 }
+            }
+            // Older clients omit this optional probe. A worker restart clears
+            // pending IDs, so a late response cannot be retried on a new app.
+            $id = $body->checkPluginResult ?? null;
+            if ($body->action === 'snapshot' && is_string($id) && isset($this->pending[$id])
+                && !str_starts_with($this->pending[$id], 'Screen.')) {
+                $response->snapshot->pendingPluginResult = $id;
             }
         }
         $this->blocked = null;

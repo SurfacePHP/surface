@@ -1,6 +1,13 @@
 use std::{env, fs, path::PathBuf, process::Command};
 
 fn main() {
+    println!("cargo:rerun-if-env-changed=SURFACE_PACK_RELR");
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux")
+        && env::var("SURFACE_PACK_RELR").as_deref() == Ok("1")
+    {
+        // Opt in only for a Linux SDK already requiring a RELR-capable loader.
+        println!("cargo:rustc-link-arg-bins=-Wl,-z,pack-relative-relocs");
+    }
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android") {
         assert!(
             env::var_os("PHP_CONFIG").is_some() && env::var_os("PHP_LIB_DIR").is_some(),

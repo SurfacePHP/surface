@@ -1,0 +1,1 @@
+Linux, macOS and Windows: external browser handoff only. open/show and search send coordinates or a search term to OpenStreetMap; directions opens Google Maps. No embedded map or custom label on desktop.

@@ -70,6 +70,12 @@ final class NshCallbacks
         return self::$nshCalls !== [] || self::$nativeCallbackDirty;
     }
 
+    /** Reusable handles may run outside normal snapshot dispatch. */
+    public static function hasHandles(): bool
+    {
+        return self::$nativeCallbacks !== [];
+    }
+
     /** @return array<string, array|\stdClass|string|int|float|bool|null> */
     public static function invoke(string $id, array|\stdClass|string|int|float|bool|null $value): array
     {

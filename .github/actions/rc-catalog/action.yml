@@ -1,0 +1,19 @@
+name: Install candidate catalog
+description: Use the same byte-for-byte Composer ZIPs on all runner platforms
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        name: rc-catalog
+        path: candidate
+    - shell: bash
+      run: |
+        set -euo pipefail
+        tar -C candidate -xf candidate/catalog.tar
+        curl --proto '=https' -fsSL --retry 3 https://getcomposer.org/download/2.11.3/composer.phar -o candidate/composer.phar
+        php -r '
+          if (hash_file("sha256", "candidate/composer.phar") !== "04f8b003da4e3a2459056591fbfebd02b4dc3e5adeb158616b90cf55a65113ec") exit(1);
+          echo "SURFACE_COMPOSER_PHAR=", realpath("candidate/composer.phar"), PHP_EOL;
+          echo "SURFACE_LOCAL_CATALOG=", realpath("candidate/catalog"), PHP_EOL;
+        ' >> "$GITHUB_ENV"

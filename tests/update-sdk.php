@@ -7,8 +7,20 @@ $dir = workspace('update');
 $sdk = "$dir/sdk";
 $layout = static function (string $path, string $version): void {
     mkdir($path);
-    foreach (['surface', 'surface.bin', 'sdk-version'] as $name) {
+    mkdir("$path/templates");
+    foreach ([
+        'surface',
+        'surface.bin',
+        'sdk-version',
+        'php.bin',
+        'cli.php',
+        'update-sdk.php',
+        'plugins.php',
+        'templates/app.php',
+        'templates/composer.json',
+    ] as $name) {
         file_put_contents("$path/$name", "$version\n");
+        chmod("$path/$name", 0755);
     }
 };
 $layout($sdk, '0.8.1');
