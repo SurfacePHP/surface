@@ -45,7 +45,7 @@ try {
     foreach (['cli', 'plugins', 'watch-project', 'update-sdk', 'mobile', 'studio', 'local-plugins', 'preview-server', 'preview-worker'] as $file) {
         copy(ROOT . "/scripts/$file.php", "$stage/$file.php");
     }
-    foreach (['php.ini', 'surface.ps1', 'surface.cmd', 'windows-build.php', 'sign.ps1'] as $file) {
+    foreach (['php.ini', 'surface.ps1', 'surface.cmd', 'windows-php.ps1', 'windows-build.php', 'sign.ps1'] as $file) {
         copy(__DIR__ . "/$file", "$stage/$file");
     }
     if ($composer = getenv('SURFACE_COMPOSER_PHAR')) {

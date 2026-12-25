@@ -136,7 +136,7 @@ $env:SURFACE_DATA_DIR = Join-Path $testDir 'data'
 $env:SURFACE_APP_ID = $null
 $env:SURFACE_STORAGE_PROBE = $null
 $project = Join-Path $testDir ('App ' + [char]0x041F)
-$bundle = Join-Path $testDir 'Portable'
+$bundle = Join-Path $testDir ('Portable ' + [char]0x03A9)
 $version = [IO.File]::ReadAllText((Join-Path $sdk 'sdk-version')).Trim()
 Invoke-Surface @('--version') "SurfacePHP $version"
 Invoke-Surface @('--help') 'plugin list'
@@ -144,6 +144,17 @@ Invoke-Surface @('--nsh-api') 'NavStack'
 Invoke-Surface @('new', $project) ''
 Invoke-Surface @('check', $project) 'Count: 2'
 Invoke-Surface @('build', $project, $bundle) 'Native app installed'
+$extensions = @'
+<?php
+require getenv('SURFACE_AUTOLOAD');
+foreach (['mbstring', 'pdo_sqlite', 'openssl', 'zip', 'intl', 'fileinfo'] as $module) {
+    if (!extension_loaded($module)) { throw new RuntimeException("Missing embedded PHP extension: $module"); }
+}
+$db = new PDO('sqlite::memory:');
+Surface\App::run(new Surface\Text('system', 'SQLite result: ' . $db->query('SELECT 42')->fetchColumn()));
+'@
+[IO.File]::WriteAllText((Join-Path $project 'app.php'), $extensions)
+Invoke-Surface @('check', $project) 'SQLite result: 42'
 Push-Location -LiteralPath $project
 try {
     Invoke-Surface @('plugin', 'add', 'device') 'Local packages installed: 1'
@@ -181,6 +192,8 @@ Move-Item -LiteralPath $project -Destination "$project-moved"
 Move-Item -LiteralPath $sdk -Destination "$sdk-moved"
 Move-Item -LiteralPath $kit -Destination "$kit-moved"
 Test-Portable $bundle 'counter' 'Count: 2'
+[IO.File]::WriteAllText((Join-Path $bundle 'app/app.php'), $extensions)
+Test-Portable $bundle 'extensions' 'SQLite result: 42'
 Test-Portable "$bundle-Device" 'device' 'Device: windows'
 $env:LOCALAPPDATA = Join-Path $testDir 'temporary-profile'
 New-Item -ItemType Directory -Path $env:LOCALAPPDATA | Out-Null

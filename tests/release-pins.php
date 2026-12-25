@@ -22,7 +22,7 @@ foreach ([
 ] as $subdir) {
     directory("$dir/$subdir");
 }
-foreach (['package-sdk-release.php', 'build.php', 'cli.php', 'studio-revision'] as $file) {
+foreach (['package-sdk-release.php', 'build.php', 'cli.php', 'studio-revision', 'studio-catalog.php'] as $file) {
     copy(ROOT . "/scripts/$file", "$dir/scripts/$file");
 }
 copy(ROOT . '/installer/install.sh', "$dir/installer/install.sh");
@@ -70,13 +70,17 @@ foreach ($pins['plugins'] + ['dev-client' => $pins['dev-client']] as $name => $v
     $packages["surfacephp/$name"] = ['version' => $version];
 }
 $catalog = ['sdk' => $pins['sdk'], 'schema' => 1, 'packages' => $packages];
-putenv("SURFACE_LOCAL_CATALOG=$dir/catalog");
 putenv("SURFACE_PLUGIN_CACHE=$dir/cache");
 putenv("SURFACE_STUDIO_SOURCE=$dir/studio");
 putenv('SURFACE_STUDIO_REVISION=' . trim(file_get_contents("$dir/scripts/studio-revision")));
-$pack = static function (string $name, array $index, ?string $failure = null) use ($dir): void {
-    writeJson("$dir/catalog/catalog.json", $index);
-    $cmd = [PHP_BINARY, "$dir/scripts/package-sdk-release.php", "$dir/sdk", 'linux-x64', "$dir/$name"];
+$pack = static function (string $name, ?array $index, ?string $failure = null, string $mode = '--with-studio') use (
+    $dir,
+): void {
+    putenv($index === null ? 'SURFACE_LOCAL_CATALOG' : "SURFACE_LOCAL_CATALOG=$dir/catalog");
+    if ($index !== null) {
+        writeJson("$dir/catalog/catalog.json", $index);
+    }
+    $cmd = [PHP_BINARY, "$dir/scripts/package-sdk-release.php", "$dir/sdk", 'linux-x64', "$dir/$name", $mode];
     $process = proc_open($cmd, [STDIN, STDOUT, ['pipe', 'w']], $pipes);
     $message = stream_get_contents($pipes[2]);
     fclose($pipes[2]);
@@ -88,7 +92,7 @@ $pack = static function (string $name, array $index, ?string $failure = null) us
     ensure($code !== 0 && str_contains($message, $failure), "Expected rejection: $failure; got $message");
     ensure(!glob("$dir/$name/*"), "Incomplete release files after $name");
 };
-$pack('release', $catalog);
+$pack('release', null);
 $zip = new ZipArchive();
 ensure($zip->open("$dir/release/surface-sdk-linux-x64.zip") === true, 'Missing fixture ZIP');
 foreach ([
@@ -107,6 +111,19 @@ ensure(
     $zip->statName('android/runtime.zip')['comp_method'] === ZipArchive::CM_STORE
     && hash('sha256', $zip->getFromName('android/runtime.zip')) === $runtimePin['sha256'],
     'Changed Android archive',
+);
+$zip->close();
+$pack('missing-tools', $catalog, 'Missing offline Studio plugin tools');
+touch("$dir/sdk/local-plugins.php");
+$pack('missing-phar', $catalog, 'Missing offline Studio plugin tools');
+touch("$dir/sdk/composer.phar");
+file_put_contents("$dir/studio/src/Release.php", '<?php // unrecognized Studio worker');
+$pack('unknown-worker', $catalog, 'Unexpected Studio Release.php');
+$pack('offline', $catalog, mode: '--sdk-only');
+ensure($zip->open("$dir/offline/surface-sdk-linux-x64.zip") === true, 'Missing offline SDK');
+ensure(
+    trim($zip->getFromName('catalog.sha256')) === hash_file('sha256', "$dir/catalog/catalog.json"),
+    'Wrong catalog pin',
 );
 $zip->close();
 $bad = $runtimePin;
@@ -134,7 +151,7 @@ foreach (array_keys($packages) as $name) {
     $pack('wrong-' . basename($name), $wrong, "Catalog version mismatch: $name");
 }
 unset($catalog['packages']['surfacephp/dev-client']);
-$pack('no-client', $catalog);
+$pack('no-client', $catalog, mode: '--sdk-only');
 unset($catalog['packages']['surfacephp/charts']);
 $pack('incomplete', $catalog, 'incomplete or contains unexpected packages');
-echo "Verified independent component versions, workflow, templates, stored runtime and nine rejections\n";
+echo "Verified independent component versions, workflow, templates, stored runtime and twelve rejections\n";

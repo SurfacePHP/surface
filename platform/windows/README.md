@@ -28,8 +28,22 @@ The SDK directory can be copied as a unit to another Windows machine.
 projects. `build` creates a portable application folder with `run.cmd`,
 the required runtime libraries and the project source and dependencies.
 The bundled PHP CLI stages Composer plugins from the `windows/x64` DLL cache.
+For an offline kit, keep the extracted kit in place and use `install.ps1 -From`
+so the CLI can find the catalog and native downloads after moving the SDK.
+Run `surface.cmd plugin list` to check the catalog.
 NSH renders from embedded resources. The target machine does not need Rust or
 the original Cargo registry.
+
+## Unicode paths
+
+The Windows launchers set the PHP configuration and extension paths for the
+bundled CLI, Studio and Composer. PHP reads these paths before processing UTF-8
+arguments. On volumes without usable short names, `windows-php.ps1` creates a
+temporary directory junction to the PHP runtime and removes it when PHP exits.
+If the temporary directory also has no ASCII alias, set `TEMP` for this shell
+to a private local directory with an ASCII path. The project can keep its
+Unicode name. The portable app uses the Windows UTF-8 process manifest
+(Windows 10 version 1903 or later) and launches directly with `app.exe`.
 
 ## PHP evidence
 
@@ -71,5 +85,13 @@ $ cargo xwin check --locked --target x86_64-pc-windows-msvc --bin surface --bin 
     Finished `dev` profile [unoptimized + debuginfo]
 ```
 
-Linking the NSH executable, the PowerShell scripts, embedded PHP execution
-and GUI behavior still require verification.
+For a local release directory, run the following in a disposable Windows
+profile. The first test verifies both launchers, extension loading, child
+processes and the archive cache before compilation. The second installs a
+local release, builds and relocates standalone applications, and checks DPAPI
+storage across restarts and application IDs.
+
+```powershell
+.\tests\windows-runtime-cache.ps1 -Archives .surface\windows\php-8.5.12
+.\tests\windows-kit.ps1 -Release $kit -Work "$env:TEMP\surface-$([guid]::NewGuid())" -Runtime
+```

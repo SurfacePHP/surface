@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require __DIR__ . '/build.php';
+require __DIR__ . '/studio-catalog.php';
 [, $version, $artifacts, $out] = $argv;
 $targets = ['linux-sdk' => 'linux-x64', 'windows-sdk' => 'windows-x64', 'macos-native-smoke' => 'macos-arm64'];
 $installer = "$artifacts/linux-sdk/release/install.sh";
@@ -54,6 +55,13 @@ foreach ($targets as $job => $target) {
         trim((string) $zip->getFromName('studio/component-version')) === $studioVersion,
         "$target: wrong Studio component version",
     );
+    if ($zip->locateName('catalog.sha256') !== false) {
+        ensure(
+            $zip->locateName('local-plugins.php') !== false
+            && hash('sha256', (string) $zip->getFromName('studio/src/Release.php')) === STUDIO_CATALOG_WORKER,
+            "$target: missing offline Studio integration",
+        );
+    }
     ensure(
         str_contains(
             (string) $zip->getFromName('studio/templates/surface-build.yml'),

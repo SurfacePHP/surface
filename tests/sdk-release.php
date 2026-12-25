@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require __DIR__ . '/support.php';
+require __DIR__ . '/../scripts/studio-catalog.php';
 
 function verifyCatalog(object $api): void
 {
@@ -185,6 +186,13 @@ $withStudio = $package->locateName('studio/start.php') !== false;
 if ($withStudio) {
     $studioVersion = readJson(ROOT . '/scripts/component-versions.json')->studio;
     ensure($package->getFromName('studio/component-version') === $studioVersion, 'Wrong Studio component version');
+    if ($package->locateName('catalog.sha256') !== false) {
+        ensure(
+            $package->locateName('local-plugins.php') !== false
+            && hash('sha256', (string) $package->getFromName('studio/src/Release.php')) === STUDIO_CATALOG_WORKER,
+            'Missing offline Studio integration',
+        );
+    }
 }
 if (is_file("$source/android/runtime.json")) {
     ensure(
@@ -276,6 +284,9 @@ if ($system === 'macos') {
 } else {
     ensure(hash_file('sha256', $runner) === hash_file('sha256', $core), 'Wrong runner');
 }
+// We also keep both SDK versions for rollback. Free the verified minimal
+// app before building a second standalone copy with a native library.
+removeTree($bundle);
 ensure(!is_dir("$sdk/packages") && !is_dir("$sdk/plugins"), 'SDK bundled optional plugins');
 if (is_file("$sdk/plugin-assets.json")) {
     selectedPlugin($cli, $dir, $system, $release);

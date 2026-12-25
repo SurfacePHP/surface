@@ -10,15 +10,20 @@ image='system-images;android-35;google_apis;x86_64'
 mkdir -p "$sdk" "$work/avd" "$work/user-home"
 if [[ "$sdk" != "$source_sdk" ]]; then
     for directory in licenses cmdline-tools platform-tools; do
+        if [[ "$directory" == platform-tools && ! -x "$source_sdk/platform-tools/adb" ]]; then
+            continue # sdkmanager will install it in the isolated SDK.
+        fi
         if [[ ! -d "$sdk/$directory" ]]; then
             cp -a "$source_sdk/$directory" "$sdk/"
         fi
     done
 fi
 
-if [[ ! -x "$sdk/emulator/emulator" || ! -f "$sdk/system-images/android-35/google_apis/x86_64/system.img" ]]; then
-    "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" emulator "$image"
+if [[ ! -x "$sdk/platform-tools/adb" || ! -x "$sdk/emulator/emulator" ||
+      ! -f "$sdk/system-images/android-35/google_apis/x86_64/system.img" ]]; then
+    "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" platform-tools emulator "$image"
 fi
+"$sdk/platform-tools/adb" version
 
 export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
 export ANDROID_AVD_HOME="$work/avd" ANDROID_USER_HOME="$work/user-home"

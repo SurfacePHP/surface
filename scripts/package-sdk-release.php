@@ -120,6 +120,11 @@ if ($catalog = getenv('SURFACE_LOCAL_CATALOG')) {
         $expected = $slug === 'dev-client' ? $components->{'dev-client'} : $components->plugins->$slug;
         ensure(($record->version ?? null) === $expected, "Catalog version mismatch: $package");
     }
+    if ($withStudio) {
+        ensure(isset($files['local-plugins.php'], $files['composer.phar']), 'Missing offline Studio plugin tools');
+        require_once __DIR__ . '/studio-catalog.php';
+        $worker = studioCatalogWorker(file_get_contents("$studio/src/Release.php"));
+    }
 }
 $zip = new ZipArchive();
 ensure($zip->open("$out/$name", ZipArchive::CREATE | ZipArchive::OVERWRITE) === true, "Cannot create $name");
@@ -129,6 +134,10 @@ if ($catalog) {
 if ($withStudio) {
     foreach (['config', 'public', 'src', 'templates', 'vendor'] as $folder) {
         foreach (filesIn("$studio/$folder") as $entry => $path) {
+            if (isset($worker) && $folder === 'src' && $entry === 'Release.php') {
+                ensure($zip->addFromString("studio/$folder/$entry", $worker), 'Cannot add Studio catalog worker');
+                continue;
+            }
             if ($folder === 'templates' && $entry === 'surface-build.yml') {
                 // Studio and the SDK have separate revisions. Generated builds need this SDK.
                 $base = 'https://github.com/SurfacePHP/surface/releases/download/v';

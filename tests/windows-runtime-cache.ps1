@@ -21,6 +21,9 @@ function cargo {
     foreach ($path in $zip, $headers, 'runtime/php8embed.lib', 'devel/php-8.5.12-devel-vs17-x64/include/main/php.h') {
         if (-not (Test-Path -LiteralPath "$cache/$path" -PathType Leaf)) { throw "Missing before Cargo: $path" }
     }
+    if ($env:CARGO_ENCODED_RUSTFLAGS -notlike '*/MANIFEST:EMBED*/MANIFESTINPUT:*utf8.manifest') {
+        throw 'Missing UTF-8 host manifest'
+    }
     throw 'Verified inputs at Cargo boundary'
 }
 function Test-Build([string]$Expected) {
@@ -33,7 +36,7 @@ function Test-Build([string]$Expected) {
 }
 try {
     New-Item -ItemType Directory -Path $cache,$build | Out-Null
-    foreach ($file in 'build-sdk.ps1', 'build-runtime.ps1') {
+    foreach ($file in 'build-sdk.ps1', 'build-runtime.ps1', 'utf8.manifest') {
         Copy-Item -LiteralPath "$windows/$file" -Destination $build
     }
     & "$build/build-runtime.ps1" -ArchivesOnly
@@ -41,6 +44,9 @@ try {
     $requests.Clear()
     Test-Build 'Verified inputs at Cargo boundary'
     if ($requests.Count) { throw 'Warm cache downloaded PHP again' }
+    if ($env:OS -eq 'Windows_NT') {
+        & "$PSScriptRoot/windows-php.ps1" -Runtime "$cache/runtime" -Work $temp
+    }
     # The original cache had only expanded runtime and headers. Restore
     # just that state and check that the SDK can still authenticate its DLLs.
     Remove-Item -LiteralPath "$cache/$zip","$cache/$headers"

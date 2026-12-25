@@ -33,6 +33,16 @@ $settings = @{
     # The official NTS binaries are release builds even when Rust uses the dev profile.
     CFLAGS = '/DPHP_WIN32 /DZEND_WIN32 /DZEND_DEBUG=0 /DWIN32 /DENABLE_INTSAFE_SIGNED_FUNCTIONS'
 }
+# Our own EXEs can opt into UTF-8 at process creation. In particular a
+# relocated app has no launcher to prepare the CRT's narrow environment.
+$flags = @()
+if ($env:CARGO_ENCODED_RUSTFLAGS) {
+    $flags += $env:CARGO_ENCODED_RUSTFLAGS
+} elseif ($env:RUSTFLAGS) {
+    $flags += $env:RUSTFLAGS.Trim() -split '\s+'
+}
+$flags += '-Clink-arg=/MANIFEST:EMBED', "-Clink-arg=/MANIFESTINPUT:$PSScriptRoot/utf8.manifest"
+$settings.CARGO_ENCODED_RUSTFLAGS = $flags -join [char]31
 $previous = @{}
 Push-Location $root
 try {

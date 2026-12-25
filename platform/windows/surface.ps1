@@ -10,8 +10,6 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
-$env:PHPRC = "$root/php.ini"
-$env:SURFACE_PHP_EXTENSION_DIR = "$root/ext"
 
 if ($Command -in @('update', 'upgrade')) {
     $options = @('--sdk', $root)
@@ -25,9 +23,7 @@ if ($Command -in @('update', 'upgrade')) {
     try {
         Copy-Item "$root/php.exe", "$root/*.dll", "$root/ext", "$root/php.ini",
             "$root/cli.php", "$root/update-sdk.php" $temp -Recurse
-        $env:PHPRC = "$temp/php.ini"
-        $env:SURFACE_PHP_EXTENSION_DIR = "$temp/ext"
-        & "$temp/php.exe" "$temp/update-sdk.php" @options
+        & "$root/windows-php.ps1" "$temp/update-sdk.php" @options
         $code = $LASTEXITCODE
     } finally {
         Remove-Item -LiteralPath $temp -Recurse -Force
@@ -40,5 +36,5 @@ $options = @($Command, $Project)
 if ($Output) { $options += $Output }
 if ($NoReload) { $options += '--no-reload' }
 if ($Release) { $options += '--release' }
-& "$root/php.exe" "$root/windows-build.php" @options
+& "$root/windows-php.ps1" "$root/windows-build.php" @options
 exit $LASTEXITCODE

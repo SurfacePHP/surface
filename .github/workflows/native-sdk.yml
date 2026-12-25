@@ -368,6 +368,7 @@ jobs:
         if: inputs.candidate
         run: |
           test "$SURFACE_PACKAGE_MODE" = --with-studio
+          php tests/studio-catalog.php
           mkdir -p artifacts/release
           cp -R candidate/catalog artifacts/release/
           cp scripts/local-kit/start-studio.sh artifacts/release/
@@ -381,7 +382,8 @@ jobs:
       - name: Verify public plugins and build Android launchers
         if: inputs.candidate
         run: |
-          python3 tests/acceptance.py artifacts/release --platform linux --combined-only --report artifacts/plugins
+          python3 tests/acceptance.py artifacts/release --platform linux --platform android --platform ios \
+            --check-only --report artifacts/plugins
           python3 tests/android-apps.py "$RUNNER_TEMP/installed-sdk/surface" "$RUNNER_TEMP/apps" \
             --app go --app dev --app custom --app device
           mkdir artifacts/android
@@ -431,8 +433,12 @@ jobs:
             command -v google-chrome
           else
             sudo setfacl -m "u:$USER:rw" /dev/kvm
+            curl --proto '=https' --retry 3 -fsSL \
+              https://repo.maven.apache.org/maven2/com/vaadin/external/google/android-json/0.0.20131108.vaadin1/android-json-0.0.20131108.vaadin1.jar \
+              -o "$RUNNER_TEMP/android-json.jar"
+            echo "dfb7bae2f404cfe0b72b4d23944698cb716b7665171812a0a4d0f5926c0fac79  $RUNNER_TEMP/android-json.jar" | sha256sum -c -
             export SURFACE_ANDROID_EMULATOR_SDK="$ANDROID_HOME" SURFACE_ANDROID_PARTITION_MB=2048
-            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" platform-tools 'platforms;android-36' 'build-tools;36.0.0'
             bash tests/setup-android-emulator.sh
           fi
       - name: Test the installed SDK and launchers with only loopback networking
@@ -445,6 +451,7 @@ jobs:
             observations/*.json
             observations/*/results.json
             observations/*/observations.json
+            observations/studio/application.zip
             observations/*/*/diagnostic.json
           if-no-files-found: error
           retention-days: 7
@@ -522,8 +529,13 @@ jobs:
       - name: Verify offline installer, portable applications and DPAPI restart
         if: inputs.candidate
         run: |
-          ./tests/windows-kit.ps1 -Release artifacts/release -Work "$env:RUNNER_TEMP/windows-kit" -Runtime
-          Copy-Item -LiteralPath "$env:RUNNER_TEMP/windows-kit/runtime.json" -Destination artifacts/runtime.json
+          try {
+            ./tests/windows-kit.ps1 -Release artifacts/release -Work "$env:RUNNER_TEMP/windows-kit" -Runtime
+          } finally {
+            if (Test-Path -LiteralPath "$env:RUNNER_TEMP/windows-kit/runtime.json") {
+              Copy-Item -LiteralPath "$env:RUNNER_TEMP/windows-kit/runtime.json" -Destination artifacts/runtime.json
+            }
+          }
       - name: Test native classes and animation in a Windows window
         run: |
           $env:SURFACE_DATA_DIR = "$env:RUNNER_TEMP/surface-smoke"

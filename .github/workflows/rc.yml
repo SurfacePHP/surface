@@ -27,7 +27,9 @@ jobs:
           python3 scripts/rc-source.py "$GITHUB_REF_NAME"
           python3 scripts/component-versions.py
           python3 -B tests/rc-artifacts.py -v
+          python3 -B tests/rc-checks.py -v
           python3 -B tests/acceptance-runner.py -v
+          bash tests/android-emulator-tools.sh
           python3 scripts/package-catalog.py candidate/catalog --dev-client tools/local-dev-client
           tar -C candidate -cf catalog.tar catalog
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -53,8 +55,9 @@ jobs:
     needs: source
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
-        target: [ios, macos]
+        target: [macos, ios]
     runs-on: macos-15
     timeout-minutes: 20
     steps:
