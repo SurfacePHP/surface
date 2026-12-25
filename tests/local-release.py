@@ -138,12 +138,17 @@ Surface\\App::run(new Surface\\Text('device', 'Device result: '.$info['platform'
     kit.rename(work / "hidden-release")
     shutil.rmtree(home / ".cache", ignore_errors=True)
     check("device result: linux" in run(bundle / "surface", "--check").lower(), "Standalone needs SDK or source")
+    # The remaining checks install at least two more copies of the SDK.
+    # Release completed fixtures first, especially on tmpfs.
+    shutil.rmtree(bundle)
+    shutil.rmtree(work / "hidden-sdk")
     (work / "hidden-release").rename(kit)
     run(*install)
     check(version in run(cli, "--version"), "Reinstallation failed")
     print("Clean install, corruption checks, selection, standalone and reinstall passed", flush=True)
 
     if previous:
+        shutil.rmtree(sdk)
         previous_version = metadata(previous)
         legacy = home / "Обновление SDK"
         env["SURFACE_INSTALL_DIR"] = str(legacy)

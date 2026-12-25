@@ -132,8 +132,8 @@ $sdk = Join-Path $HOME "SurfacePHP-$version"
 & "$sdk\surface.cmd" studio
 ```
 
-To check the installer and run three exports in a new test directory using
-PowerShell 7, run:
+To check the installer and run seven portable launches (including SQLite
+and DPAPI across process restarts) in a new test directory using PowerShell 7:
 
 ```powershell
 .\checks\windows-kit.ps1 -Release $PWD.Path -Work (Join-Path $env:TEMP ("Surface-" + [guid]::NewGuid())) -Runtime
@@ -154,8 +154,10 @@ compiling local sources. Expect 11 macOS plugin results and three stages
 on a new disposable iOS 17+ iPhone Simulator. Use `--check-sources` to
 verify input files on another host. This skips compilation and execution.
 
-This local release candidate is for evaluation. Linux desktop and Android
-emulator runs, Windows cross-compilation, PowerShell installation checks
-and Wine compatibility runs have different coverage. Native Windows and
-Apple execution, physical hardware, live providers and production signing
-remain unverified. No Apple SDK build is included.
+This local release candidate contains Linux and Windows SDKs, plus local
+Android test builds. The Apple probes require a Mac; install the separate
+Apple Silicon kit for the macOS SDK. See the acceptance report for native
+Windows and Apple results. Wine tests cover compatibility only. Physical
+hardware, live providers and production signing need separate verification.
+Use local builds. Studio's remote build template requires the signed release
+channel.

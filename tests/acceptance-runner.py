@@ -37,6 +37,42 @@ class Runner(unittest.TestCase):
     def report(self):
         return json.loads((self.out / "results.json").read_bytes())
 
+    def test_wine_release_assets(self):
+        assets = runpy.run_path(str(Path(__file__).with_name("windows-wine.py")))["release_assets"]
+        sdk = self.root / "Installed SDK"
+        sdk.mkdir()
+        manifest = sdk / "plugin-assets.json"
+        pins = {}
+        for i in range(22):
+            name = f"windows/x64/surface_plugin_example_{i}.dll"
+            file = self.root / name.replace("/", "-")
+            file.write_bytes(f"library {i}".encode())
+            pins[name] = hashlib.sha256(file.read_bytes()).hexdigest()
+        manifest.write_text(json.dumps(pins))
+        self.assertEqual({name: sha for name, (_, sha) in assets(sdk, self.root).items()},
+                         {Path(p).name: sha for p, sha in pins.items()})
+        extra = self.root / "windows-x64-surface_plugin_unknown.dll"
+        extra.write_text("unexpected")
+        with self.assertRaises(ValueError):
+            assets(sdk, self.root)
+        extra.unlink()
+        file.write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            assets(sdk, self.root)
+        file.unlink()
+        target = self.root / "not-a-companion"
+        target.write_bytes(b"library 21")
+        file.symlink_to(target)
+        with self.assertRaises(ValueError):
+            assets(sdk, self.root)
+        pins.pop(name)
+        manifest.write_text(json.dumps(pins))
+        with self.assertRaises(ValueError):
+            assets(sdk, self.root)
+        manifest.write_text(json.dumps({**pins, "../other.dll": "a" * 64}))
+        with self.assertRaises(ValueError):
+            assets(sdk, self.root)
+
     def test_one_emulator_preserves_both_results(self):
         code = runpy.run_path(str(Path(__file__).with_name("android-pairing.py")))
         suite = code["installed_suite"]

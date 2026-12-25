@@ -17,6 +17,10 @@ static void check(BOOL ok, NSString *message) {
     if (!ok) [NSException raise:@"ProbeFailed" format:@"%@", message];
 }
 
+static BOOL isBoolean(id value) {
+    return [value isKindOfClass:NSNumber.class] && CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID();
+}
+
 static NSDictionary *raw(const char *op, const char *payload) {
     char *result = invoke(op, payload);
     check(result != NULL, @"missing reply");
@@ -25,8 +29,7 @@ static NSDictionary *raw(const char *op, const char *payload) {
     ++replies;
     NSDictionary *reply = [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
     check([reply isKindOfClass:NSDictionary.class] && reply.count == 2 &&
-          [reply[@"ok"] isKindOfClass:NSNumber.class] &&
-          CFGetTypeID((__bridge CFTypeRef)reply[@"ok"]) == CFBooleanGetTypeID(), @"invalid reply envelope");
+          isBoolean(reply[@"ok"]), @"invalid reply envelope");
     if ([reply[@"ok"] boolValue]) check(reply[@"value"] != nil, @"missing value");
     else check([reply[@"error"] isKindOfClass:NSString.class] && [reply[@"error"] length], @"missing error");
     return reply;
@@ -52,7 +55,7 @@ static id request(NSString *op, NSDictionary *args, NSString *expectedError) {
             reply = call(@"poll", pending);
             if (![reply[@"ok"] boolValue]) break;
             NSDictionary *state = reply[@"value"];
-            check([state isKindOfClass:NSDictionary.class] && [state[@"done"] isKindOfClass:NSNumber.class],
+            check([state isKindOfClass:NSDictionary.class] && isBoolean(state[@"done"]),
                   @"invalid poll envelope");
             if ([state[@"done"] boolValue]) {
                 check(state[@"value"] != nil, @"completed without a value");
@@ -82,17 +85,18 @@ static void test(NSString *name, NSString *stage) {
     if ([name isEqual:@"network"]) {
         for (int i = 0; i < 2; ++i) {
             NSDictionary *status = request(@"status", @{}, nil);
-            check([status[@"connected"] isKindOfClass:NSNumber.class] &&
+            check(isBoolean(status[@"connected"]) && isBoolean(status[@"expensive"]) &&
                   [status[@"transports"] isKindOfClass:NSArray.class] &&
                   status[@"internet"] == NSNull.null && status[@"validated"] == NSNull.null, @"network status");
         }
     } else if ([name isEqual:@"biometrics"] || [name isEqual:@"camera"]) {
-        check([request(@"isAvailable", @{}, nil) isKindOfClass:NSNumber.class], @"availability");
+        check(isBoolean(request(@"isAvailable", @{}, nil)), @"availability");
         if ([name isEqual:@"biometrics"]) request(@"authenticate", @{@"title":@"   "}, @"Invalid");
         else request(@"capture", @{@"fullResolution":@7}, @"Invalid");
     } else if ([name isEqual:@"permissions"]) {
         NSDictionary *status = request(@"status", @{@"permission":@"camera"}, nil);
-        check([status[@"permission"] isEqual:@"camera"] && [status[@"granted"] isKindOfClass:NSNumber.class],
+        check([status[@"permission"] isEqual:@"camera"] && isBoolean(status[@"granted"]) &&
+              isBoolean(status[@"shouldShowRationale"]) && ![status[@"shouldShowRationale"] boolValue],
               @"camera permission status");
     } else if ([name isEqual:@"location"]) {
         request(@"current", @{}, @"Missing location usage description");

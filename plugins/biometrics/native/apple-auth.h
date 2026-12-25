@@ -36,7 +36,7 @@ static LAContext *availableBiometrics(LAPolicy policy) {
 static void authenticateBiometrics(NSString *op, NSDictionary *args, BiometricReply done) {
     LAPolicy policy = LAPolicyDeviceOwnerAuthenticationWithBiometrics;
     if ([op isEqualToString:@"isAvailable"]) {
-        done(@(availableBiometrics(policy) != nil), nil);
+        done(availableBiometrics(policy) ? @YES : @NO, nil);
         return;
     }
     NSString *title = args[@"title"];

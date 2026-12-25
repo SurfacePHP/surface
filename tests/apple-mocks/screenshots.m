@@ -39,7 +39,7 @@ static void test(void) {
     expect(call(@"nextRecordingChange", @{}), @YES);
     expect(call(@"nextRecordingChange", @{}), nil);
     for (int n = 0; n < 35; ++n) recorded(screen, n % 2);
-    for (int n = 3; n < 35; ++n) expect(call(@"nextRecordingChange", @{}), @(n % 2 != 0));
+    for (int n = 3; n < 35; ++n) expect(call(@"nextRecordingChange", @{}), n % 2 != 0 ? @YES : @NO);
     expect(call(@"nextRecordingChange", @{}), nil);
     recorded(screen, YES);
     UIScreen *replacement = window.screen = [UIScreen new];

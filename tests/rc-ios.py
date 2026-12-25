@@ -80,8 +80,9 @@ class SimulatorEvidence(unittest.TestCase):
                       force_update=dict(installed=self.build, minimum=1, required=False),
                       permissions=dict(permission="camera", granted=False, shouldShowRationale=False),
                       ble="disconnected", shortcuts=[], background_tasks=[])
-        report["plugins"] = dict(installed=installed, pid=42, results=values, build=self.build,
-                                 operations=ios.OPERATIONS.copy())
+        probe = {ios.PROBE: ios.digest(ROOT / "tests/runtime/ios-go/plugins.php"), ios.LAUNCHER: ios.probe_launcher()}
+        report["plugins"] = dict(installed=installed | probe, pid=42, results=values, build=self.build,
+                                 operations=ios.OPERATIONS.copy(), classes=ios.CLASSES.copy())
         for model, size in [("iPhone", "compact"), ("iPad", "medium")]:
             udid = str(uuid.uuid4())
             devices.append(dict(udid=udid, name=model + " 16", isAvailable=True))
@@ -121,6 +122,11 @@ class SimulatorEvidence(unittest.TestCase):
         report = self.observations()
         for path, value in [
             ("plugins.operations.device", "other"), ("plugins.results.nfc", 0),
+            ("plugins.classes.device", "Surface\\Native"), ("plugins.results.force_update.installed", float(self.build)),
+            ("plugins.installed.surface-app/app/project/probe.php", "4" * 64),
+            ("plugins.installed.surface-app/app/project/app.php", "4" * 64),
+            ("plugins.results.biometrics", 0), ("plugins.results.permissions.granted", 1),
+            ("plugins.results.network.expensive", 0),
             ("plugins.results.force_update.required", 0), ("plugins.results.permissions.permission", "location"),
             ("plugins.installed.uuid", str(uuid.uuid4())), ("plugins.results.network.connected", "true"),
             ("plugins.pid", 46), ("pairing.iPad.unauthorized", 200), ("pairing.iPhone.pid", False),

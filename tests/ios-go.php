@@ -17,7 +17,11 @@ function installGo(string $bundle, string $device): array
     sim('install', $device, $bundle);
     $installed = sim('get_app_container', $device, 'dev.surfacephp.go', 'app');
     $hashes = [];
-    foreach (['surface', 'surface-app/app/project/app.php', 'surface-app/src/PreviewTransport.php'] as $path) {
+    $files = ['surface', 'surface-app/app/project/app.php', 'surface-app/src/PreviewTransport.php'];
+    if (is_file("$bundle/surface-app/app/project/probe.php")) {
+        $files[] = 'surface-app/app/project/probe.php';
+    }
+    foreach ($files as $path) {
         $hashes[$path] = hash_file('sha256', "$installed/$path");
         ensure($hashes[$path] === hash_file('sha256', "$bundle/$path"), "Different installed $path");
     }
@@ -39,46 +43,40 @@ function testPlugins(string $bundle, string $device): array
 {
     $launcher = "$bundle/surface-app/app/project/app.php";
     $original = file_get_contents($launcher);
-    $probe = <<<'APP'
-
-        foreach ([
-            ['device', 'info'], ['camera', 'isAvailable'], ['biometrics', 'isAvailable'],
-            ['permissions', 'status', ['permission' => 'camera']], ['network', 'status'],
-            ['force_update', 'check', ['minimum' => 1]], ['ble', 'state'], ['nfc', 'available'],
-            ['text_to_speech', 'isSpeaking'], ['screenshots', 'isProtected'],
-            ['background_tasks', 'drain'], ['shortcuts', 'ids'],
-        ] as $check) {
-            $saveResult = static function ($value) use ($check): void {
-                file_put_contents(getenv('SURFACE_DATA_DIR').'/plugins.jsonl',
-                    json_encode([$check[0], $check[1], $value], JSON_THROW_ON_ERROR)."\n", FILE_APPEND);
-            };
-            \Surface\Native::request(...$check)->then($saveResult, static fn($error) => $saveResult($error->getMessage()));
-        }
-        APP;
-    file_put_contents($launcher, $original . $probe);
+    $probe = dirname($launcher) . '/probe.php';
+    ensure(!file_exists($probe) && !is_link($probe), 'Unexpected Go probe file');
+    ensure(copy(__DIR__ . '/runtime/ios-go/plugins.php', $probe), 'Cannot install Go probe');
     try {
+        file_put_contents($launcher, $original . "\nrequire __DIR__ . '/probe.php';\n");
         $installed = installGo($bundle, $device);
         [$pid, $file] = launchGo($device, 'plugins.jsonl');
-        [$results, $operations] = until(
+        [$results, $operations, $classes] = until(
             function () use ($file) {
                 $data = [];
                 $methods = [];
+                $types = [];
                 foreach (is_file($file) ? file($file) : [] as $line) {
                     if (str_ends_with($line, "\n")) {
-                        [$name, $method, $value] = json_decode($line, true, flags: JSON_THROW_ON_ERROR);
+                        [$name, $class, $method, $value] = json_decode($line, true, flags: JSON_THROW_ON_ERROR);
                         ensure(!array_key_exists($name, $data), "Duplicate simulator response: $name");
                         $data[$name] = $value;
                         $methods[$name] = $method;
+                        $types[$name] = $class;
                     }
                 }
-                return count($data) === 12 ? [$data, $methods] : null;
+                return count($data) === 12 ? [$data, $methods, $types] : null;
             },
             'Simulator plugin results',
             45,
         );
         $build = (int) output(['plutil', '-extract', 'CFBundleVersion', 'raw', "$bundle/Info.plist"]);
+        $update = $results['force_update'];
         ensure(
-            $results['force_update'] == ['installed' => $build, 'minimum' => 1, 'required' => false],
+            is_array($update)
+            && count($update) === 3
+            && $update['installed'] === $build
+            && $update['minimum'] === 1
+            && $update['required'] === false,
             'Wrong update check',
         );
         ensure(
@@ -87,7 +85,10 @@ function testPlugins(string $bundle, string $device): array
             && $results['background_tasks'] === []
             && $results['shortcuts'] === []
             && $results['permissions']['permission'] === 'camera'
-            && is_bool($results['network']['connected']),
+            && is_bool($results['permissions']['granted'])
+            && $results['permissions']['shouldShowRationale'] === false
+            && is_bool($results['network']['connected'])
+            && is_bool($results['network']['expensive']),
             'Invalid native responses',
         );
         foreach (['camera', 'biometrics', 'nfc', 'text_to_speech', 'screenshots'] as $key) {
@@ -96,9 +97,10 @@ function testPlugins(string $bundle, string $device): array
         sim('terminate', $device, 'dev.surfacephp.go');
         ensure(count(file($file)) === 12, 'Unexpected simulator response count');
         echo "iPhone: twelve native plugin operations verified\n";
-        return compact('pid', 'installed', 'build', 'operations', 'results');
+        return compact('pid', 'installed', 'build', 'operations', 'classes', 'results');
     } finally {
         file_put_contents($launcher, $original);
+        unlink($probe);
     }
 }
 

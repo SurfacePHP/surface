@@ -71,7 +71,7 @@ SURFACE_APPLE_PLUGIN(haptics, ^(NSString *op, NSDictionary *args, SurfaceComplet
             generator = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
             [generator impactOccurred];
         } @catch (NSException *exception) { done(nil, @"Haptic feedback unavailable"); return; }
-        done(@(generator != nil), nil);
+        done(generator ? @YES : @NO, nil);
         return;
     }
     NSArray *timings = nil;

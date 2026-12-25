@@ -126,7 +126,7 @@ __attribute__((visibility("default"))) void surface_plugin_shutdown(void) {
 
 static NSDictionary *dispatch(NSString *operation, NSDictionary *payload) {
     if ([operation isEqualToString:@"isAvailable"])
-        return success(@([AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo] != nil));
+        return success([AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo] ? @YES : @NO);
     return submit(operation, payload, ^(NSString *token) {
         if (![operation isEqual:@"capture"]) { finish_request(token, failure(@"Unknown camera operation.")); return; }
         if (active) { finish_request(token, failure(@"busy")); return; }

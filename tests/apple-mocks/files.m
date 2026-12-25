@@ -120,7 +120,7 @@ static void documents(void) {
     for (NSUInteger i = 0; i < 3; ++i) {
         NSRange part = (NSRange[]){{0, 65536}, {65536, 2}, {65538, 0}}[i];
         NSData *chunk = [first.bytes subdataWithRange:part];
-        expect(stream(@"read", key), @{@"base64": [chunk base64EncodedStringWithOptions:0], @"eof": @(i == 2)});
+        expect(stream(@"read", key), @{@"base64": [chunk base64EncodedStringWithOptions:0], @"eof": i == 2 ? @YES : @NO});
     }
     expect(stream(@"close", key), @YES);
     reject(stream(@"close", key), @"unknown");

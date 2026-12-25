@@ -24,6 +24,27 @@ def digest(file):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def release_assets(sdk, release):
+    """Use the exact DLLs selected by the installed SDK, including hosted MSVC builds."""
+    manifest = sdk / "plugin-assets.json"
+    if manifest.is_symlink() or not release.is_dir() or release.is_symlink():
+        raise ValueError("Expected a Windows SDK and its unpacked release")
+    pins = json.loads(manifest.read_bytes())
+    if not isinstance(pins, dict) or len(pins) != 22:
+        raise ValueError("Expected the complete public Windows companion set")
+    files = {}
+    for path, expected in pins.items():
+        if not re.fullmatch(r"windows/x64/surface_plugin_[a-z0-9_]+\.dll", path):
+            raise ValueError("Invalid Windows companion name")
+        source = release / path.replace("/", "-")
+        if source.is_symlink() or not source.is_file() or digest(source) != expected:
+            raise ValueError("Missing or changed release library: " + path)
+        files[Path(path).name] = (source, expected)
+    if {p.name for p in release.glob("windows-x64-*.dll")} != {p.name for p, _ in files.values()}:
+        raise ValueError("Unexpected Windows release libraries")
+    return files
+
+
 def runtime(redist, drive, env):
     """Use Microsoft's x64 VC runtime in this disposable Wine prefix only."""
     if digest(redist) != REDIST:
@@ -105,6 +126,13 @@ def run(args, tmp):
         dlls = folder / "libraries"
         dlls.mkdir()
         libs = report["libraries"] = {}
+        if args.release_assets:
+            for name, (source, expected) in release_assets(args.sdk, args.release).items():
+                shutil.copyfile(source, dlls / name)
+                libs[name] = digest(dlls / name)
+                if libs[name] != expected:
+                    raise ValueError("Release library changed during staging: " + name)
+            report["releaseAssets"] = digest(args.sdk / "plugin-assets.json")
         for source in args.assets:
             metadata = json.loads((source / "results.json").read_bytes())["results"]
             for file in (source / "windows/x64").glob("*.dll"):
@@ -320,7 +348,8 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("php", type=Path, help="Verified PHP 8.5.12 NTS runtime folder")
     ap.add_argument("report", type=Path)
-    ap.add_argument("--assets", required=True, action="append", type=Path, help="Output of cross-plugins.py")
+    ap.add_argument("--assets", action="append", default=[], type=Path, help="Output of cross-plugins.py")
+    ap.add_argument("--release-assets", action="store_true", help="Verify and use the SDK's own 22 Windows DLLs")
     ap.add_argument("--abi-extra", type=Path, help="Trusted local PHP checks for optional DLLs in the disposable prefix")
     ap.add_argument("--sdk", type=Path, help="Clean installation of the Windows SDK")
     ap.add_argument("--hosts", type=Path, help="Check updated development hosts in the disposable SDK copy")
@@ -330,6 +359,10 @@ if __name__ == "__main__":
     ap.add_argument("--portable", action="store_true", help="Build, relocate and run both standalone Windows profiles")
     ap.add_argument("--redist", type=Path, help="Local Microsoft.VCRedist.2015+.x64 14.44.35211.0 installer")
     opts = ap.parse_args()
+    if not opts.assets and not opts.release_assets:
+        ap.error("Supply --assets or --release-assets")
+    if opts.release_assets and (not opts.sdk or not opts.release):
+        ap.error("--release-assets needs --sdk and --release")
     if opts.portable and (not opts.sdk or not opts.release):
         ap.error("--portable needs --sdk and --release")
     if opts.example and not opts.portable or opts.additional and not opts.example:

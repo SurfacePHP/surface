@@ -1,8 +1,10 @@
 # macOS native desktop (experimental)
 
-Source-build and packaging scripts are prepared for a macOS host. They have
-not been compiled or run on macOS; neither a GUI test nor an Apple-distributable
-artifact exists yet.
+The [ARM64 candidate build](https://github.com/SurfacePHP/surface/actions/runs/51826988418/job/160236050719)
+ran on macOS 15. It built the SDK, tested the signed plugin libraries,
+opened the native window and checked a class and an animation. The candidate
+uses ad hoc signing for development. Developer ID signing, notarization and
+Intel execution require separate verification.
 
 ## Build the SDK on a Mac
 

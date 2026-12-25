@@ -15,6 +15,34 @@ ROOT = Path(__file__).resolve().parents[1]
 GO = ROOT / "apps/surface-go"
 
 
+def check_ios_api(project, folder):
+    """Exercise the simulator fixture against the real Go mirror with a synthetic transport."""
+    script = r"""<?php
+        require 'src/Json.php';
+        require 'src/Native.php';
+        require 'src/NativeRequest.php';
+        require getenv('GO_AUTOLOAD');
+        function surface_native_call($plugin, $op, $payload) {
+            return json_encode(['ok' => true, 'value' => [$plugin, $op, json_decode($payload, true)]]);
+        }
+        require 'tests/runtime/ios-go/plugins.php';
+        if (!Surface\NativeRequest::tick() || Surface\NativeRequest::hasPending()) exit(2);
+    """
+    env = dict(os.environ, SURFACE_DATA_DIR=str(folder), GO_AUTOLOAD=str(project / "vendor/autoload.php"))
+    sp.run(["php"], cwd=ROOT, input=script, env=env, text=True, timeout=20, check=True)
+    rows = [json.loads(line) for line in (folder / "plugins.jsonl").read_text().splitlines()]
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from rc_ios import OPERATIONS, CLASSES
+    payloads = {"permissions": {"permission": "camera"}, "force_update": {"minimum": 1}}
+    if len(rows) != len(OPERATIONS) or {item[0] for item in rows} != OPERATIONS.keys():
+        raise RuntimeError("Missing or duplicate PHP plugin calls")
+    for name, cls, method, args in rows:
+        if (cls != CLASSES[name] or method != OPERATIONS[name]
+                or args != [name, method, payloads.get(name, [])]):
+            raise RuntimeError("Different PHP plugin call: " + name)
+    print("PASS twelve public plugin methods with simulated native transport", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--composer-phar", type=Path)
@@ -78,6 +106,7 @@ def main():
         mirrors = destination / "vendor/surfacephp"
         if len(list(mirrors.iterdir())) != 33 or (mirrors / "admob").exists():
             raise RuntimeError("Unexpected Go package selection")
+        check_ios_api(destination, folder)
         for path in destination.rglob("*"):
             if path.is_symlink() or path.name in (".git", "target", ".surface"):
                 raise RuntimeError("Build cache or link copied")

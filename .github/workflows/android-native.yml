@@ -102,11 +102,9 @@ jobs:
         if: inputs.candidate
         run: |
           PYTHONPATH=tests python3 -c 'from android_build import settings; import json; print("\n".join(f"{k}={v}" for k,v in settings(json.load(open("scripts/component-versions.json"))["sdk"]).items() if k.startswith("SURFACE_ANDROID_VERSION_")))' >> "$GITHUB_ENV"
-          curl --proto '=https' -fsSL --retry 3 https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.3/core-3.5.3.jar -o "$RUNNER_TEMP/core.jar"
-          curl --proto '=https' -fsSL --retry 3 https://raw.githubusercontent.com/zxing/zxing/zxing-3.5.3/LICENSE -o "$RUNNER_TEMP/ZXing-LICENSE"
-          echo "3f62881f0566227a24b12e5a754cc79f39aaa94883038e95c94812e1f50af42f  $RUNNER_TEMP/ZXing-LICENSE" | sha256sum -c -
-          echo "SURFACE_ZXING_JAR=$RUNNER_TEMP/core.jar" >> "$GITHUB_ENV"
-          echo "SURFACE_ZXING_LICENSE=$RUNNER_TEMP/ZXing-LICENSE" >> "$GITHUB_ENV"
+          python3 -B scripts/rc_android_deps.py "$RUNNER_TEMP/zxing"
+          echo "SURFACE_ZXING_JAR=$RUNNER_TEMP/zxing/core.jar" >> "$GITHUB_ENV"
+          echo "SURFACE_ZXING_LICENSE=$RUNNER_TEMP/zxing/ZXing-LICENSE" >> "$GITHUB_ENV"
       - name: Build counter APK
         if: ${{ !inputs.plugin_checks && steps.go.outputs.hit != 'true' }}
         env:

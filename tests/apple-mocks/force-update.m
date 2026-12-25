@@ -6,7 +6,7 @@ static void test(void) {
     reject(call(@"openStore", @{}), @"SurfaceAppStoreID");
     purposes = @{@"CFBundleVersion":@"42", @"SurfaceAppStoreID":@"1234567890"};
     for (int i = 41; i <= 43; ++i) {
-        expect(minimumBuild(@(i)), @{@"installed":@42, @"minimum":@(i), @"required":@(i > 42)});
+        expect(minimumBuild(@(i)), @{@"installed":@42, @"minimum":@(i), @"required": i > 42 ? @YES : @NO});
     }
     for (id item in @[@0, @-1, @YES, @1.5, @"42", NSNull.null]) reject(minimumBuild(item), @"positive integer");
     Reply *one = call(@"openStore", @{});

@@ -177,7 +177,8 @@ SURFACE_APPLE_PLUGIN(ble, ^(NSString *op, NSDictionary *args, SurfaceCompletion 
             name:UIApplicationWillTerminateNotification object:nil];
     }
     if ([op isEqualToString:@"available"]) {
-        done(@(!TARGET_OS_SIMULATOR && ble.central.state != CBManagerStateUnsupported), nil); return;
+        BOOL available = !TARGET_OS_SIMULATOR && ble.central.state != CBManagerStateUnsupported;
+        done(@(available), nil); return;
     }
     if ([op isEqualToString:@"state"]) {
         done(ble.peer.state == CBPeripheralStateConnected ? @"connected" :

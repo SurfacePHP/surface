@@ -135,7 +135,7 @@ static void streamOperation(NSString *operation, NSDictionary *args, DocumentRep
     runDocumentIO(stream, reply, ^id(SurfaceDocumentIO *job, NSString **error) {
         NSData *chunk = [stream read:65536];
         if (!chunk) { *error = @"Cannot read document stream."; return nil; }
-        return @{@"base64": [chunk base64EncodedStringWithOptions:0], @"eof": @(chunk.length == 0)};
+        return @{@"base64": [chunk base64EncodedStringWithOptions:0], @"eof": chunk.length == 0 ? @YES : @NO};
     });
 }
 

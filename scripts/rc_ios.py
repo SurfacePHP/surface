@@ -25,6 +25,13 @@ OPERATIONS = {
 PROJECT = "surface-app/app/project/"
 LAUNCHER = PROJECT + "app.php"
 TRANSPORT = "surface-app/src/PreviewTransport.php"
+PROBE = PROJECT + "probe.php"
+CLASSES = {key: f"Surface\\{slug}\\{slug}" for key in OPERATIONS
+           for slug in [key.title().replace("_", "")]}
+
+
+def probe_launcher():
+    return sha((ROOT / "apps/surface-go/app.php").read_bytes() + b"\nrequire __DIR__ . '/probe.php';\n")
 
 
 def executable_uuid(data):
@@ -116,10 +123,13 @@ def png(path):
 def plugins(probe, version):
     values = probe["results"]
     build = int(version_code(version))
-    require(probe["operations"] == OPERATIONS and values.keys() == OPERATIONS.keys()
+    require(probe["operations"] == OPERATIONS and probe["classes"] == CLASSES and values.keys() == OPERATIONS.keys()
+            and probe["installed"][PROBE] == digest(TESTS / "runtime/ios-go/plugins.php")
+            and probe["installed"][LAUNCHER] == probe_launcher()
             and type(probe["build"]) is int and probe["build"] == build
             and values["force_update"] == dict(installed=build, minimum=1, required=False)
-            and values["force_update"]["required"] is False and type(values["force_update"]["minimum"]) is int,
+            and values["force_update"]["required"] is False and type(values["force_update"]["minimum"]) is int
+            and type(values["force_update"]["installed"]) is int,
             "Unexpected iOS operations or version")
     require(values["device"] == dict(platform="ios", family="unix", architecture="aarch64")
             and values["ble"] == "disconnected" and values["background_tasks"] == [] and values["shortcuts"] == []
@@ -159,7 +169,8 @@ def observations(folder, report, original, pins):
                                    and item["name"].startswith(model + " ")), None) for runtime, items in devices.items()}
         runtime = ios_simulator.runtime([key for key, val in choices.items() if val], original["sdk"])
         screens = pair["screens"]
-        require(re.fullmatch(ios_simulator.UDID, device) and choices[runtime] == device and pair["unauthorized"] == 401
+        require(PROBE not in pair["installed"] and re.fullmatch(ios_simulator.UDID, device)
+                and choices[runtime] == device and pair["unauthorized"] == 401
                 and screens.keys() == {"connected", "reload"}, "Wrong simulator or missing pairing checks")
         size = screens["connected"]["text"].split()[-1]
         require(size in ({"compact"} if model == "iPhone" else {"medium", "expanded", "large"}),
@@ -168,7 +179,7 @@ def observations(folder, report, original, pins):
             require(screens[stage] == dict(text=text + size, sha256=png(folder / f"{model}-{stage}.png")),
                     "Missing preview or stateful reload evidence")
         require(screens["connected"]["sha256"] != screens["reload"]["sha256"], "Identical simulator screenshots")
-    return dict(operations=OPERATIONS, pairing=pairs, level="emulator/Native::request")
+    return dict(operations=OPERATIONS, classes=CLASSES, pairing=pairs, level="emulator/PHP API")
 
 
 def check(folder):

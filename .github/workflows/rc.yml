@@ -31,6 +31,8 @@ jobs:
           python3 -B tests/rc-evidence.py -v
           python3 -B tests/rc-ios.py -v
           python3 -B tests/rc-delivery.py -v
+          python3 -B tests/rc-kit.py -v
+          python3 -B tests/rc-android-deps.py -v
           node --test tests/studio-window.test.mjs
           python3 -B tests/acceptance-runner.py -v
           bash tests/android-emulator-tools.sh

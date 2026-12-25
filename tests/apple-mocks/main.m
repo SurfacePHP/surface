@@ -241,10 +241,27 @@ static Reply *call(NSString *name, NSDictionary *arguments) {
 }
 #endif
 
+// NSNumber equality alone treats @0 as @NO and @1 as @YES. The JSON bridge
+// preserves that distinction, including values inside dictionaries and arrays.
+static BOOL sameJSON(id expected, id actual) {
+    if (!expected) return !actual;
+    if (![expected isEqual:actual]) return NO;
+    if ([expected isKindOfClass:NSNumber.class]) {
+        return (CFGetTypeID((__bridge CFTypeRef)expected) == CFBooleanGetTypeID()) ==
+               (CFGetTypeID((__bridge CFTypeRef)actual) == CFBooleanGetTypeID());
+    }
+    if ([expected isKindOfClass:NSDictionary.class]) {
+        for (NSString *key in expected) if (!sameJSON(expected[key], actual[key])) return NO;
+    } else if ([expected isKindOfClass:NSArray.class]) {
+        for (NSUInteger i = 0; i < [expected count]; ++i) if (!sameJSON(expected[i], actual[i])) return NO;
+    }
+    return YES;
+}
+
 static void expect(Reply *reply, id value) {
     collect(reply);
     if (reply.error) fprintf(stderr, "Unexpected error: %s\n", reply.error.UTF8String);
-    CHECK(reply.count == 1 && !reply.error && (value ? [value isEqual:reply.value] : reply.value == nil));
+    CHECK(reply.count == 1 && !reply.error && sameJSON(value, reply.value));
 }
 static void reject(Reply *reply, NSString *message) {
     collect(reply);

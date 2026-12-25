@@ -21,7 +21,8 @@ SURFACE_APPLE_PLUGIN(force_update, ^(NSString *op, NSDictionary *args, SurfaceCo
             minimum.integerValue < 1 || ![minimum isEqualToNumber:@(minimum.integerValue)]) {
             done(nil, @"Expected positive integer build numbers"); return;
         }
-        done(@{@"installed":@(build), @"minimum":minimum, @"required":@(build < minimum.integerValue)}, nil);
+        BOOL required = build < minimum.integerValue;
+        done(@{@"installed":@(build), @"minimum":minimum, @"required":@(required)}, nil);
         return;
     }
     if (![op isEqualToString:@"openStore"]) { done(nil, @"Unknown update operation"); return; }
