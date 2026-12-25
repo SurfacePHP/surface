@@ -37,6 +37,23 @@ class Runner(unittest.TestCase):
     def report(self):
         return json.loads((self.out / "results.json").read_bytes())
 
+    def test_one_emulator_preserves_both_results(self):
+        code = runpy.run_path(str(Path(__file__).with_name("android-pairing.py")))
+        suite = code["installed_suite"]
+        args = argparse.Namespace(apps=self.root / "apps", device_report=self.out / "device")
+        for standalone, pairing in ((0, 0), (1, 0), (0, 1), (-15, 1)):
+            order = []
+            def probe(cmd):
+                order.append("device")
+                self.assertEqual(cmd[2:], [args.apps, args.device_report, "--case", "device"])
+                return sp.CompletedProcess(cmd, standalone)
+            with patch.object(sp, "run", probe), patch.dict(suite.__globals__, devices=lambda _: order.append("pair") or pairing):
+                self.assertEqual(suite(args), int(bool(standalone or pairing)))
+                self.assertEqual(order, ["device", "pair"])
+        args.device_report = None
+        with patch.object(sp, "run", side_effect=AssertionError), patch.dict(suite.__globals__, devices=lambda _: 0):
+            self.assertEqual(suite(args), 0)
+
     def test_release_instructions(self):
         source = Path(__file__).resolve()
         files = source.parents[1]
@@ -451,6 +468,7 @@ signal.pause()
         for name in ("SurfaceApplePlugin.h", "SurfaceApplePlugin.m"):
             shutil.copyfile(here.parent / "platform/apple/plugins" / name, common / name)
         shutil.copyfile(here / "apple_probe_sources.py", checks / "apple_probe_sources.py")
+        shutil.copyfile(here / "ios_simulator.py", checks / "ios_simulator.py")
         version = "1.0.0-rc.1"
         packages = {}
         expected = {}

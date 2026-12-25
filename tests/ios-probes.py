@@ -14,6 +14,7 @@ import time
 import uuid
 
 from apple_probe_sources import ROOT, digest, packages
+import ios_simulator
 
 HERE = Path(__file__).resolve().parent
 COMMON = ROOT / "platform/apple/plugins"
@@ -26,7 +27,8 @@ APP = "dev.surfacephp.probes"
 
 def inputs(directory, report):
     sources = [COMMON / "SurfaceApplePlugin.m", HERE / "ios-probes.m"]
-    files = [COMMON / "SurfaceApplePlugin.h", *sources, Path(__file__).resolve(), HERE / "apple_probe_sources.py"]
+    files = [COMMON / "SurfaceApplePlugin.h", *sources, Path(__file__).resolve(), HERE / "apple_probe_sources.py",
+             HERE / "ios_simulator.py"]
     for slug in PACKAGES:
         native = directory / slug / "native"
         entry = native / "apple-mobile/Plugin.m"
@@ -41,14 +43,16 @@ def inputs(directory, report):
     return sources
 
 
-def simulator(runtimes):
-    for runtime in sorted(runtimes, key=lambda r: tuple(map(int, r["version"].split("."))), reverse=True):
-        if not runtime.get("isAvailable") or ".iOS-" not in runtime["identifier"] or int(runtime["version"].split(".")[0]) < 17:
+def simulator(runtimes, sdk):
+    phones = {}
+    for runtime in runtimes:
+        if not runtime.get("isAvailable"):
             continue
         for model in runtime.get("supportedDeviceTypes", []):
             if model["name"].startswith("iPhone "):
-                return model["identifier"], runtime["identifier"]
-    raise FileNotFoundError("Install an iOS 17+ Simulator runtime supporting iPhone in Xcode")
+                phones.setdefault(runtime["identifier"], model["identifier"])
+    selected = ios_simulator.runtime(phones, sdk)
+    return phones[selected], selected
 
 
 def exercise(folder, sources, report):
@@ -64,8 +68,10 @@ def exercise(folder, sources, report):
     def sim(*args, **kwargs):
         return run("xcrun", "simctl", *args, **kwargs)
 
-    model, runtime = simulator(json.loads(sim("list", "runtimes", "-j"))["runtimes"])
-    report.update(runtime=runtime, model=model, xcode=run("xcodebuild", "-version"))
+    sdk = run(*ios_simulator.SDK_COMMAND)
+    model, runtime = simulator(json.loads(sim("list", "runtimes", "-j"))["runtimes"], sdk)
+    report.update(runtime=runtime, model=model, sdk=sdk, xcode=run("xcodebuild", "-version"), launches={})
+    print(f"Simulator SDK {sdk}: {runtime}, {model}", flush=True)
     app = folder / "Probe.app"
     app.mkdir()
     (app / "Info.plist").write_bytes(plistlib.dumps(dict(
@@ -80,8 +86,9 @@ def exercise(folder, sources, report):
     entitlements = folder / "probe.plist"
     entitlements.write_bytes(plistlib.dumps({"application-identifier": group, "keychain-access-groups": [group]}))
     run("codesign", "--force", "--sign", "-", "--entitlements", entitlements, app)
+    run("codesign", "--verify", "--strict", app)
     device = sim("create", "Surface-" + uuid.uuid4().hex, model, runtime)
-    if not re.fullmatch(r"[A-Fa-f0-9]{8}(?:-[A-Fa-f0-9]{4}){3}-[A-Fa-f0-9]{12}", device):
+    if not re.fullmatch(ios_simulator.UDID, device):
         raise RuntimeError("Unexpected identifier from simctl create")
     report["created"] = device
     try:
@@ -97,7 +104,12 @@ def exercise(folder, sources, report):
             sim("privacy", device, "revoke" if stage == "revoke" else "grant", "location", APP)
             if stage != "revoke":
                 sim("location", device, "set", "52.5200,13.4050")
-            sim("launch", device, APP, stage)
+            report["commands"].append(["xcrun", "simctl", "launch", device, APP, stage])
+            start = time.monotonic()
+            try:
+                ios_simulator.launch(device, APP, stage, attempts=report["launches"].setdefault(stage, []))
+            finally:
+                report["seconds"].append(round(time.monotonic() - start, 3))
             path = Path(sim("get_app_container", device, APP, "data")) / "Documents" / stage
             deadline = time.monotonic() + 100
             while not path.is_file():

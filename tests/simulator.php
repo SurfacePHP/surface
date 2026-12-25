@@ -5,14 +5,28 @@ declare(strict_types=1);
 require_once __DIR__ . '/../scripts/build.php';
 function simulator(object $devices, string $model = 'iPhone'): string
 {
-    foreach (array_reverse((array) $devices) as $runtime => $list) {
+    $choices = [];
+    foreach ($devices as $runtime => $list) {
         foreach ($list as $device) {
-            if (str_contains($runtime, 'iOS') && str_starts_with($device->name, $model) && $device->isAvailable) {
-                return $device->udid;
+            if (
+                str_contains($runtime, '.iOS-')
+                && str_starts_with($device->name, $model . ' ')
+                && $device->isAvailable
+            ) {
+                $choices[$runtime] = $device->udid;
+                break;
             }
         }
     }
-    throw new RuntimeException("Missing $model simulator");
+    ensure($choices !== [], "Missing $model simulator");
+    $runtime = trim(output(['python3', '-B', __DIR__ . '/ios_simulator.py', 'runtime', ...array_keys($choices)]));
+    ensure(isset($choices[$runtime]), 'Unknown simulator runtime');
+    return $choices[$runtime];
+}
+
+function launchSimulator(string $device, string $bundle): void
+{
+    run(['python3', '-B', __DIR__ . '/ios_simulator.py', 'launch', $device, $bundle]);
 }
 
 if (realpath($argv[0]) === __FILE__) {

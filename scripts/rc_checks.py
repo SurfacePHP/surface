@@ -30,7 +30,7 @@ CHECKS = {
                     "Verify Surface Go bindings", "Assemble both Android Web runtimes", "Test CLI and updater",
                     "Test native runtime in Xvfb", "Exercise native service and class contracts",
                     "Stage public offline packages", "Package and test installation",
-                    "Verify public plugins and build Android launchers"),
+                    "Verify public plugins and build Android launchers", "Verify all public project commands and artifacts"),
     "sdk / windows": ("Verify cached archives and recovery before compiling the SDK",
                       "Test Windows release DLLs", "Build SDK", "Test embedded PHP CLI",
                       "Package SDK and verify ZIP update and rollback",
@@ -44,7 +44,10 @@ CHECKS = {
 for target in ("arm64-v8a", "x86_64"):
     CHECKS[f"sdk / android-web ({target})"] = ("Build web PHP CLI and verify symbols",)
 for suite in ("desktop", "android"):
-    CHECKS[f"sdk / installed ({suite})"] = ("Test the installed SDK and launchers with only loopback networking",)
+    CHECKS[f"sdk / installed ({suite})"] = (
+        "Test the installed SDK and launchers with only loopback networking",
+        "Verify the installed observations against their SDK and logs",
+    )
 for target in ("macos", "ios"):
     CHECKS[f"apple-plugins ({target})"] = ("Probe Apple plugins on the hosted machine or disposable simulator",)
 

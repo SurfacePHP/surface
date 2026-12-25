@@ -228,7 +228,7 @@ jobs:
           fi
           bundle="$(find "dist/apple/$APPLE_TARGET" -name SurfacePHP.app -type d -print -quit)"
           xcrun simctl install "$device" "$bundle"
-          xcrun simctl launch "$device" dev.surfacephp.smoke
+          python3 -B tests/ios_simulator.py launch "$device" dev.surfacephp.smoke
           data="$(xcrun simctl get_app_container "$device" dev.surfacephp.smoke data)"
           result="$data/Library/Application Support/SurfacePHP/surface-native-smoke.json"
           for attempt in {1..90}; do
@@ -263,7 +263,7 @@ jobs:
           xcrun simctl bootstatus "$device" -b
           trap 'xcrun simctl shutdown "$device" || true' EXIT
           xcrun simctl install "$device" "$bundle"
-          xcrun simctl launch "$device" dev.surfacephp.go
+          python3 -B tests/ios_simulator.py launch "$device" dev.surfacephp.go
           sleep 5
           xcrun simctl spawn "$device" launchctl list | awk '/dev.surfacephp.go/ && $1 ~ /^[0-9]+$/ { found=1 } END { exit !found }'
           xcrun simctl io "$device" screenshot artifacts/surface-go.png

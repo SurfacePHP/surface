@@ -8,7 +8,7 @@ if (isset($argv[1])) {
     foreach (['SURFACE_TEST_URL', 'SURFACE_TEST_SCRIPT'] as $key) {
         putenv("SIMCTL_CHILD_$key=".getenv($key));
     }
-    run(['xcrun', 'simctl', 'launch', $device, $app]);
+    launchSimulator($device, $app);
     $path = trim(output(['xcrun', 'simctl', 'get_app_container', $device, $app, 'data'])).'/Documents/result';
     until(fn() => is_file($path), 'No WKWebView result', 60);
     ensure(file_get_contents($path) === 'passed', file_get_contents($path));

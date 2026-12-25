@@ -23,6 +23,9 @@ runs:
         mkdir -p apps
         mkdir apps/studio
         tar -xzf "$archive" --strip-components=1 -C apps/studio
+        python=python3
+        if [[ "$RUNNER_OS" == Windows ]]; then python=python; fi
+        "$python" -B tests/studio-checkout.py apps/studio
         echo "SURFACE_STUDIO_REVISION=$revision" >> "$GITHUB_ENV"
         echo 'ready=true' >> "$GITHUB_OUTPUT"
     - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6

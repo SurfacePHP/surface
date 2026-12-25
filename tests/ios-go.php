@@ -18,7 +18,7 @@ function installGo(string $bundle, string $device): void
 
 function launchGo(string $device): string
 {
-    sim('launch', $device, 'dev.surfacephp.go');
+    launchSimulator($device, 'dev.surfacephp.go');
     return sim('get_app_container', $device, 'dev.surfacephp.go', 'data') . '/Library/Application Support/SurfacePHP';
 }
 

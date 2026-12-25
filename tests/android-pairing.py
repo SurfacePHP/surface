@@ -111,6 +111,18 @@ def preview(sdk, work, source=None, entry=None):
                 server.wait()
 
 
+def installed_suite(args):
+    """Optionally run the standalone Device probe in the same disposable AVD."""
+    status = 0
+    if args.device_report:
+        status = sp.run([sys.executable, TESTS / "android-native-suite.py", args.apps, args.device_report,
+                         "--case", "device"]).returncode
+    # The standalone probe stops and uninstalls its package. Each launcher
+    # independently resets its data, and still runs if that probe failed.
+    pairing = devices(args)
+    return int(bool(status or pairing))
+
+
 def devices(args):
     def adb(*cmd):
         return sp.check_output(["adb", "-P", "5038", "-s", "emulator-5560", *cmd], timeout=35)
@@ -203,6 +215,8 @@ def main():
         parser.add_argument(arg, type=Path)
     parser.add_argument("--client", action="append", choices=[*CLIENTS, EXTERNAL])
     parser.add_argument("--method", action="append", choices=["qr", "manual", "protocol"])
+    parser.add_argument("--device-report", type=Path,
+                        help="Run the Device APK before the complete pairing suite and save its separate report")
     parser.add_argument("--inside", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     os.umask(0o077)
@@ -222,8 +236,13 @@ def main():
         if (digest(source / "vendor/acme/demo-echo/src/DemoEcho.php") != build["apiSha256"]
                 or digest(TESTS / "runtime/third-party/app.php") != build["fixtureSha256"]):
             parser.error("Rebuild the third-party fixture with tests/third-party.py")
+    if args.device_report:
+        args.device_report = args.device_report.resolve()
+        if (args.client or args.method or args.device_report.exists() or args.device_report == args.evidence.resolve()
+                or not (args.apps / "device.apk").is_file() or args.manifest.name != "results.json"):
+            parser.error("Use a fresh, separate Device report and the full set of built launchers")
     if args.inside:
-        return devices(args)
+        return installed_suite(args)
     if args.evidence.exists() or not (args.sdk.parent / "sdk-version").is_file():
         parser.error("Provide an installed SDK and a fresh evidence directory")
     with tempfile.TemporaryDirectory(prefix="surface-pairing-") as temp:

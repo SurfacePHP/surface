@@ -28,6 +28,7 @@ jobs:
           python3 scripts/component-versions.py
           python3 -B tests/rc-artifacts.py -v
           python3 -B tests/rc-checks.py -v
+          python3 -B tests/rc-evidence.py -v
           python3 -B tests/acceptance-runner.py -v
           bash tests/android-emulator-tools.sh
           python3 scripts/package-catalog.py candidate/catalog --dev-client tools/local-dev-client
@@ -46,7 +47,10 @@ jobs:
       candidate: true
 
   apple:
-    needs: source
+    # Leave simulator capacity for the smaller probe jobs first. Still
+    # exercise both SDK builds if a probe fails.
+    needs: [source, apple-plugins]
+    if: ${{ !cancelled() && needs.source.result == 'success' }}
     uses: ./.github/workflows/apple-native.yml
     with:
       candidate: true

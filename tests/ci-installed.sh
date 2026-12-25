@@ -62,8 +62,9 @@ else
     apps="$PWD/candidate/android"
     python3 tests/acceptance.py "$kit" --platform android --profile jvm --profiles-only \
         --android-json "$RUNNER_TEMP/android-json.jar" --report "$PWD/observations/profiles" || status=1
-    SURFACE_ANDROID_TEST_WORK="$RUNNER_TEMP/device-avd" bash tests/run-android-emulator.sh suite \
-        python3 tests/android-native-suite.py "$apps" "$PWD/observations/device" --case device || status=1
-    python3 tests/android-pairing.py "$SURFACE_SDK" "$apps" "$PWD/observations/pairing" || status=1
+    [[ -c /dev/kvm && -r /dev/kvm && -w /dev/kvm ]] ||
+        { echo 'No KVM access for the isolated runner' >&2; exit 1; }
+    python3 tests/android-pairing.py "$SURFACE_SDK" "$apps" "$PWD/observations/pairing" \
+        --device-report "$PWD/observations/device" || status=1
 fi
 exit "$status"

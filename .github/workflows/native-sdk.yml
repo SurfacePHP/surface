@@ -388,6 +388,9 @@ jobs:
             --app go --app dev --app custom --app device
           mkdir artifacts/android
           cp "$RUNNER_TEMP/apps/"{go.apk,dev.apk,custom.apk,device.apk,results.json} artifacts/android/
+      - name: Verify all public project commands and artifacts
+        if: inputs.candidate
+        run: python3 -B scripts/rc_installed.py projects artifacts
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -425,24 +428,34 @@ jobs:
           sudo apt-get install -y libsecret-1-0 libgtk-4-1 libwebkitgtk-6.0-4 libasound2t64 \
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good xvfb xauth at-spi2-core mesa-vulkan-drivers \
             libzip4t64 libonig5 libsodium23 libcurl4t64 libicu74 imagemagick tesseract-ocr tesseract-ocr-rus \
-            zbar-tools qrencode fonts-dejavu-core acl
+            zbar-tools qrencode fonts-dejavu-core
           bash tests/ci-image-tools.sh
           if [[ "$SUITE" == desktop ]]; then
             cargo build --locked --manifest-path tests/x11/Cargo.toml --target-dir tests/x11/target
             npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund --ignore-scripts --no-save playwright@1.64.1
             command -v google-chrome
           else
-            sudo setfacl -m "u:$USER:rw" /dev/kvm
+            # The device ACL can be reset between cold boots. Grant only
+            # the disposable runner access through its KVM group. The
+            # isolated child initializes supplementary groups with setpriv.
+            test -c /dev/kvm
+            sudo chgrp kvm /dev/kvm
+            sudo usermod -aG kvm "$USER"
+            sudo chmod g+rw /dev/kvm
+            id -nG "$USER" | tr ' ' '\n' | grep -Fx kvm
             curl --proto '=https' --retry 3 -fsSL \
               https://repo.maven.apache.org/maven2/com/vaadin/external/google/android-json/0.0.20131108.vaadin1/android-json-0.0.20131108.vaadin1.jar \
               -o "$RUNNER_TEMP/android-json.jar"
             echo "dfb7bae2f404cfe0b72b4d23944698cb716b7665171812a0a4d0f5926c0fac79  $RUNNER_TEMP/android-json.jar" | sha256sum -c -
             export SURFACE_ANDROID_EMULATOR_SDK="$ANDROID_HOME" SURFACE_ANDROID_PARTITION_MB=2048
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" platform-tools 'platforms;android-36' 'build-tools;36.0.0'
-            bash tests/setup-android-emulator.sh
+            # Refresh the group for -accel-check in this already running shell.
+            sg kvm -c 'exec bash tests/setup-android-emulator.sh'
           fi
       - name: Test the installed SDK and launchers with only loopback networking
         run: bash tests/ci-installed.sh "${{ matrix.suite }}"
+      - name: Verify the installed observations against their SDK and logs
+        run: python3 -B scripts/rc_installed.py "${{ matrix.suite }}" candidate --sha "$GITHUB_SHA" --observations observations
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
@@ -473,6 +486,7 @@ jobs:
           coverage: none
       - name: Verify Composer runtime dependencies
         run: composer check-platform-reqs --lock --no-dev
+      - uses: ./.github/actions/build-studio
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
@@ -513,7 +527,6 @@ jobs:
           $sdk = "$PWD/dist/surface-sdk-windows-x64-release"
           & "$sdk/surface.cmd" check templates
           if ($LASTEXITCODE -ne 0) { throw 'Native CLI check failed' }
-      - uses: ./.github/actions/build-studio
       - name: Verify Authenticode with an ephemeral certificate
         run: ./tests/windows-release.ps1 dist/surface-sdk-windows-x64-release
       - name: Package SDK and verify ZIP update and rollback
