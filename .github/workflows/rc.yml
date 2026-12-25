@@ -29,6 +29,9 @@ jobs:
           python3 -B tests/rc-artifacts.py -v
           python3 -B tests/rc-checks.py -v
           python3 -B tests/rc-evidence.py -v
+          python3 -B tests/rc-ios.py -v
+          python3 -B tests/rc-delivery.py -v
+          node --test tests/studio-window.test.mjs
           python3 -B tests/acceptance-runner.py -v
           bash tests/android-emulator-tools.sh
           python3 scripts/package-catalog.py candidate/catalog --dev-client tools/local-dev-client

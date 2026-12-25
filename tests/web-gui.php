@@ -26,6 +26,21 @@ $ui->start(["$bundle/surface"], $config->title, size: [960, 700]);
 if ($hybrid) {
     $ui->visible('native', 'Native screen');
     $ui->press('website');
+    // WebKit starts on first use. Check a small crop while the new view
+    // loads so OCR of the old native screen cannot consume the whole wait.
+    $started = hrtime(true);
+    until(
+        static function () use ($ui): bool {
+            $ui->pid();
+            $image = $ui->shot('opening');
+            $crop = "$ui->dir/heading.png";
+            run(['magick', $image, '-crop', '360x220+0+0', '+repage', $crop]);
+            return stripos(textOf(words($crop)), 'Local PHP page') !== false;
+        },
+        'Hybrid WebView first paint',
+        45,
+    );
+    printf("Hybrid first visible heading after click: %.3f s\n", (hrtime(true) - $started) / 1e9);
     $ui->visible('page', 'Local PHP page');
     $ui->press('Return');
     $ui->visible('returned', 'Native screen');
@@ -36,6 +51,6 @@ if ($hybrid) {
     $ui->press('Save');
     $text = $ui->visible('submitted', 'saved: surface test');
     ensure(str_contains(strtolower($text), 'submissions: 1'), $text);
-    $ui->close();
 }
+$ui->close();
 echo "Web Mode GUI integration tests passed\n";

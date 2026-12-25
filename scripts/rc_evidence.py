@@ -3,6 +3,7 @@ from collections import Counter
 import hashlib
 import json
 from pathlib import Path, PurePosixPath
+import plistlib
 import re
 import runpy
 import subprocess as sp
@@ -84,6 +85,38 @@ def apple_sources(report, target):
     return files
 
 
+def simulator_build(report, commands, bundle):
+    """Tie simulator keychain checks to the installed binary, linker inputs and ad hoc signature."""
+    probe = runpy.run_path(str(TESTS / "ios-probes.py"))
+    build = report["build"]
+    base = PurePosixPath(bundle)
+    xml, der = map(str, probe["entitlement_files"](base.parent))
+    binary = str(base / "Probe")
+    require(base.name == "Probe.app" and base.is_absolute() and ".." not in base.parts
+            and build["architecture"] == "arm64" and build["platform"] == "IOSSIMULATOR"
+            and build["executable"] == report["executable"]
+            and build["xml"] == sha(probe["simulator_entitlements"]()) and re.fullmatch(HEX, build["der"])
+            and build["info"] == sha(plistlib.dumps(probe["simulator_info"](report["sdk"]))),
+            "Unexpected simulator binary or entitlement metadata")
+    compiles = [c for c in commands if c[:4] == ["xcrun", "--sdk", "iphonesimulator", "clang"]]
+    suffix = [*probe["entitlement_args"](xml, der), "-o", binary]
+    require(len(compiles) == 1 and compiles[0][4:6] == ["-target", "arm64-apple-ios17.0-simulator"]
+            and compiles[0][-len(suffix):] == suffix, "Unexpected simulator linker options")
+    required = [
+        [probe["DERQ"], "query", "-f", "xml", "-i", xml, "-o", der, "--raw"],
+        compiles[0],
+        ["codesign", "--force", "--sign", "-", bundle],
+        ["codesign", "--verify", "--strict", bundle],
+        ["xcrun", "lipo", binary, "-verify_arch", "arm64"],
+        ["xcrun", "vtool", "-show-build", binary],
+    ]
+    require([c for c in commands if c[0] in ("codesign", probe["DERQ"]) or c in required] == required
+            and commands.index(required[-1]) < next(i for i, c in enumerate(commands)
+                                                     if c[:3] == ["xcrun", "simctl", "install"]),
+            "Simulator packaging or signature checks incomplete")
+    return build
+
+
 def apple(report, target, *, libraries=None):
     """These exercise the native ABI directly; they do not assert PHP API coverage."""
     require(target in ("ios", "macos") and report["status"] == "PASS" and report["host"].startswith("macOS-")
@@ -129,7 +162,8 @@ def apple(report, target, *, libraries=None):
                 [[op, "location", bundle] for op in ("grant", "revoke", "grant")]
                 and [c[2:] for c in actions if c[0] == "location"] == [["set", "52.5200,13.4050"]] * 2,
                 "Wrong permission or location input")
-        return dict(details, level="emulator/ABI", packages=report["packages"], simulator=report["runtime"],
+        build = simulator_build(report, commands, actions[3][2])
+        return dict(details, level="emulator/ABI", packages=report["packages"], simulator=report["runtime"], build=build,
                     sdk=report["sdk"], launches=report["launches"],
                     model=report["model"], compiler=report["xcode"], stages=list(stages), binary=report["executable"])
 

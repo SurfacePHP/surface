@@ -5,13 +5,14 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { frame } from './studio-window.mjs'
 
 const require = createRequire(import.meta.url)
 const { chromium } = require(process.env.SURFACE_PLAYWRIGHT || 'playwright')
 const [home, evidence, version] = process.argv.slice(2)
 const project = join(home, 'Моё приложение')
 const entry = join(project, 'app.php')
-const probe = (...args) => execFileSync(process.env.SURFACE_X11_PROBE, args.map(String), { maxBuffer: 8 << 20 })
+const probe = (...args) => execFileSync(process.env.SURFACE_X11_PROBE, args.map(String), { maxBuffer: 8 << 20, stdio: 'pipe' })
 const find = () => probe('find', 'My Surface App').toString().trim()
 const browser = await chromium.launch({
   executablePath: process.env.SURFACE_CHROMIUM || '/usr/bin/chromium',
@@ -50,15 +51,12 @@ async function waitFor(description, fn) {
 async function nativeScreen(name, title, count) {
   const image = join(evidence, name + '.png')
   return waitFor(name, async () => {
-    const id = find()
-    if (!id) return
-    probe('focus', id)
-    await delay(200)
-    if (id !== find()) return
-    execFileSync('magick', ['ppm:-', image], { input: probe('shot', id) })
+    const shot = await frame(find, probe, () => delay(200), name === 'reload')
+    if (!shot) return
+    execFileSync('magick', ['ppm:-', image], { input: shot.pixels })
     const crop = execFileSync('magick', [image, '-crop', '360x75+8+4', '+repage', '-resize', '300%', '-negate', 'png:-'])
     const text = execFileSync('tesseract', ['stdin', 'stdout', '--psm', '6'], { input: crop }).toString()
-    if (text.toLowerCase().includes(title.toLowerCase()) && new RegExp(`Count:\\s*${count}\\b`).test(text)) return id
+    if (text.toLowerCase().includes(title.toLowerCase()) && new RegExp(`Count:\\s*${count}\\b`).test(text)) return shot.id
   })
 }
 async function install(name, expected = 'succeeded') {

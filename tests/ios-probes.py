@@ -23,6 +23,65 @@ PACKAGES = ("background-tasks", "camera", "force-update", "location", "screensho
 FRAMEWORKS = ("UIKit", "CoreGraphics", "Foundation", "BackgroundTasks", "UserNotifications",
               "AVFoundation", "CoreLocation", "LocalAuthentication", "Network", "Security")
 APP = "dev.surfacephp.probes"
+GROUP = "SURFACEDEV." + APP
+DERQ = "/usr/bin/derq"
+
+
+def simulator_info(sdk):
+    return dict(
+        CFBundleIdentifier=APP, CFBundleName="Probe", CFBundleVersion="17", CFBundleShortVersionString="1.0",
+        CFBundleInfoDictionaryVersion="6.0", CFBundleDisplayName="Surface Probe", CFBundlePackageType="APPL",
+        CFBundleExecutable="Probe", CFBundleSupportedPlatforms=["iPhoneSimulator"], LSRequiresIPhoneOS=True,
+        DTPlatformName="iphonesimulator", DTPlatformVersion=sdk, DTSDKName="iphonesimulator" + sdk,
+        MinimumOSVersion="17.0", UIDeviceFamily=[1], UILaunchScreen={},
+        NSCameraUsageDescription="Test camera availability", NSFaceIDUsageDescription="Test biometrics",
+        NSLocationWhenInUseUsageDescription="Check a simulated location")
+
+
+def entitlement_files(folder):
+    return folder / "probe.plist", folder / "probe.der"
+
+
+def simulator_entitlements():
+    return plistlib.dumps({"application-identifier": GROUP, "keychain-access-groups": [GROUP]})
+
+
+def entitlement_args(xml, der):
+    # Pass paths as separate linker arguments: a temporary directory may
+    # contain spaces or commas, both in a checkout and in a downloaded kit.
+    result = []
+    for section, path in (("__entitlements", xml), ("__ents_der", der)):
+        for flag in ("-sectcreate", "__TEXT", section, str(path)):
+            result.extend(["-Xlinker", flag])
+    return result
+
+
+def build(folder, sources, sdk, run):
+    app = folder / "Probe.app"
+    app.mkdir()
+    (app / "Info.plist").write_bytes(plistlib.dumps(simulator_info(sdk)))
+    xml, der = entitlement_files(folder)
+    xml.write_bytes(simulator_entitlements())
+    # The simulator reads iOS entitlements from Mach-O sections. Giving
+    # them to codesign instead applies them to the macOS host process.
+    run(DERQ, "query", "-f", "xml", "-i", xml, "-o", der, "--raw")
+    binary = app / "Probe"
+    arch = platform.machine()
+    run("xcrun", "--sdk", "iphonesimulator", "clang", "-target", arch + "-apple-ios17.0-simulator",
+        "-isysroot", run("xcrun", "--sdk", "iphonesimulator", "--show-sdk-path"), "-fobjc-arc", "-fblocks",
+        "-I", COMMON, *sources, *(v for framework in FRAMEWORKS for v in ("-framework", framework)),
+        *entitlement_args(xml, der), "-o", binary)
+    run("codesign", "--force", "--sign", "-", app)
+    run("codesign", "--verify", "--strict", app)
+    run("xcrun", "lipo", binary, "-verify_arch", arch)
+    version = run("xcrun", "vtool", "-show-build", binary)
+    if not re.search(r"^\s*platform\s+IOSSIMULATOR\s*$", version, re.M):
+        raise RuntimeError("Probe was not linked for the iOS simulator")
+    data = binary.read_bytes()
+    if not der.stat().st_size or not all(path.read_bytes() in data for path in (xml, der)):
+        raise RuntimeError("Missing embedded simulator entitlements")
+    return app, dict(architecture=arch, platform="IOSSIMULATOR", info=digest(app / "Info.plist"),
+                     xml=digest(xml), der=digest(der), executable=digest(binary))
 
 
 def inputs(directory, report):
@@ -69,24 +128,10 @@ def exercise(folder, sources, report):
         return run("xcrun", "simctl", *args, **kwargs)
 
     sdk = run(*ios_simulator.SDK_COMMAND)
-    model, runtime = simulator(json.loads(sim("list", "runtimes", "-j"))["runtimes"], sdk)
+    model, runtime = simulator(json.loads(sim("list", "runtimes", "-j", timeout=240))["runtimes"], sdk)
     report.update(runtime=runtime, model=model, sdk=sdk, xcode=run("xcodebuild", "-version"), launches={})
     print(f"Simulator SDK {sdk}: {runtime}, {model}", flush=True)
-    app = folder / "Probe.app"
-    app.mkdir()
-    (app / "Info.plist").write_bytes(plistlib.dumps(dict(
-        CFBundleIdentifier=APP, CFBundleName="Probe", CFBundleVersion="17", CFBundleShortVersionString="1.0",
-        CFBundlePackageType="APPL", CFBundleExecutable="Probe", MinimumOSVersion="17.0", UIDeviceFamily=[1],
-        UILaunchScreen={}, NSCameraUsageDescription="Test camera availability", NSFaceIDUsageDescription="Test biometrics",
-        NSLocationWhenInUseUsageDescription="Check a simulated location")))
-    run("xcrun", "--sdk", "iphonesimulator", "clang", "-target", platform.machine() + "-apple-ios17.0-simulator",
-        "-isysroot", run("xcrun", "--sdk", "iphonesimulator", "--show-sdk-path"), "-fobjc-arc", "-fblocks",
-        "-I", COMMON, *sources, *(v for framework in FRAMEWORKS for v in ("-framework", framework)), "-o", app / "Probe")
-    group = "SURFACEDEV." + APP
-    entitlements = folder / "probe.plist"
-    entitlements.write_bytes(plistlib.dumps({"application-identifier": group, "keychain-access-groups": [group]}))
-    run("codesign", "--force", "--sign", "-", "--entitlements", entitlements, app)
-    run("codesign", "--verify", "--strict", app)
+    app, report["build"] = build(folder, sources, sdk, run)
     device = sim("create", "Surface-" + uuid.uuid4().hex, model, runtime)
     if not re.fullmatch(ios_simulator.UDID, device):
         raise RuntimeError("Unexpected identifier from simctl create")
@@ -97,8 +142,10 @@ def exercise(folder, sources, report):
         # app services, even after bootstatus reports success.
         sim("install", device, app, timeout=300)
         installed = Path(sim("get_app_container", device, APP, "app"))
-        if digest(installed / "Probe") != digest(app / "Probe"):
+        if digest(installed / "Probe") != report["build"]["executable"]:
             raise RuntimeError("Different app installed on simulator")
+        if plistlib.loads((installed / "Info.plist").read_bytes()) != simulator_info(sdk):
+            raise RuntimeError("Different app metadata installed on simulator")
         report["executable"] = digest(installed / "Probe")
         for stage in ("grant", "revoke", "grant-again"):
             sim("privacy", device, "revoke" if stage == "revoke" else "grant", "location", APP)
@@ -108,6 +155,9 @@ def exercise(folder, sources, report):
             start = time.monotonic()
             try:
                 ios_simulator.launch(device, APP, stage, attempts=report["launches"].setdefault(stage, []))
+            except (sp.SubprocessError, RuntimeError):
+                report["launchDiagnostic"] = ios_simulator.diagnose(device, APP)
+                raise
             finally:
                 report["seconds"].append(round(time.monotonic() - start, 3))
             path = Path(sim("get_app_container", device, APP, "data")) / "Documents" / stage

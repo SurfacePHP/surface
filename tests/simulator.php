@@ -24,9 +24,11 @@ function simulator(object $devices, string $model = 'iPhone'): string
     return $choices[$runtime];
 }
 
-function launchSimulator(string $device, string $bundle): void
+function launchSimulator(string $device, string $bundle): int
 {
-    run(['python3', '-B', __DIR__ . '/ios_simulator.py', 'launch', $device, $bundle]);
+    $pid = trim(output(['python3', '-B', __DIR__ . '/ios_simulator.py', 'launch', $device, $bundle]));
+    ensure((bool) preg_match('/^[1-9][0-9]*$/D', $pid), 'Missing simulator application PID');
+    return (int) $pid;
 }
 
 if (realpath($argv[0]) === __FILE__) {

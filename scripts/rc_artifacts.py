@@ -29,6 +29,7 @@ JOBS = {
     "linux-sdk": ("sdk / linux", "ubuntu-24.04", None),
     "rc-installed-android": ("sdk / installed (android)", "ubuntu-24.04", None),
     "rc-installed-desktop": ("sdk / installed (desktop)", "ubuntu-24.04", None),
+    "windows-unpackaged": ("sdk / windows", "windows-2022", None),
     "windows-sdk": ("sdk / windows", "windows-2022", None),
     "macos-native-smoke": ("apple / macos", "macos-15", None),
     "ios-native-smoke": ("apple / ios", "macos-15", None),

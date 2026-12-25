@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import plistlib
 import re
 import runpy
 import subprocess
@@ -58,7 +59,21 @@ class Apple(unittest.TestCase):
 
         app = tools["APP"]
         sim("list", "runtimes", "-j")
-        report["commands"].append(["codesign", "--verify", "--strict", "/scratch/Probe.app"])
+        path = "/scratch/Probe.app"
+        binary = path + "/Probe"
+        xml, der = "/scratch/probe.plist", "/scratch/probe.der"
+        report["build"] = dict(architecture="arm64", platform="IOSSIMULATOR", executable=report["executable"],
+                               info=rc.sha(plistlib.dumps(tools["simulator_info"](report["sdk"]))),
+                               xml=rc.sha(tools["simulator_entitlements"]()), der="d" * 64)
+        report["commands"] += [
+            ["/usr/bin/derq", "query", "-f", "xml", "-i", xml, "-o", der, "--raw"],
+            ["xcrun", "--sdk", "iphonesimulator", "clang", "-target", "arm64-apple-ios17.0-simulator",
+             *tools["entitlement_args"](xml, der), "-o", binary],
+            ["codesign", "--force", "--sign", "-", path],
+            ["codesign", "--verify", "--strict", path],
+            ["xcrun", "lipo", binary, "-verify_arch", "arm64"],
+            ["xcrun", "vtool", "-show-build", binary],
+        ]
         sim("create", "Surface-Test", report["model"], report["runtime"])
         sim("bootstatus", device, "-b")
         sim("install", device, "/scratch/Probe.app")
@@ -127,6 +142,22 @@ class Apple(unittest.TestCase):
         report["runtime"] = "com.apple.CoreSimulator.SimRuntime.iOS-18-6"
         self.assertRaises(ValueError, rc.apple, report, "ios")
 
+    def test_simulator_signature(self):
+        for token in ("__ents_der", "__entitlements", "IOSSIMULATOR", "xml", "executable", "codesign"):
+            report = self.ios()
+            if token == "codesign":
+                cmd = next(c for c in report["commands"] if "--sign" in c)
+                cmd[-1:-1] = ["--entitlements", "/scratch/probe.plist"]
+            elif token == "IOSSIMULATOR":
+                report["build"]["platform"] = "IOS"
+            elif token in report["build"]:
+                report["build"][token] = "f" * 64
+            else:
+                cmd = next(c for c in report["commands"] if token in c)
+                cmd.remove(token)
+            with self.subTest(token=token), self.assertRaises(ValueError):
+                rc.apple(report, "ios")
+
     def test_source_only(self):
         report = self.ios()
         report["level"] = "analysis"
@@ -138,6 +169,53 @@ class Simulator(unittest.TestCase):
     app = "dev.surfacephp.probes"
     rejected = sim.sp.CompletedProcess([], 1, "", "An error was encountered processing the command "
                                        "(domain=FBSOpenApplicationServiceErrorDomain, code=1):\n" + sim.DENIED)
+
+    def test_simulator_build_layout(self):
+        tools = runpy.run_path(str(rc.TESTS / "ios-probes.py"))
+        group = "SURFACEDEV.dev.surfacephp.probes"
+        with tempfile.TemporaryDirectory(prefix="Simulator, test ") as tmp:
+            directory = Path(tmp)
+            commands = []
+
+            def run(*args):
+                cmd = list(map(str, args))
+                commands.append(cmd)
+                if cmd[0] == "/usr/bin/derq":
+                    self.assertEqual(plistlib.loads(Path(cmd[5]).read_bytes()), {
+                        "application-identifier": group, "keychain-access-groups": [group]})
+                    Path(cmd[7]).write_bytes(b"fixture DER")
+                if "--show-sdk-path" in cmd:
+                    return "/mock"
+                if "clang" in cmd:
+                    self.assertEqual(cmd[5], "arm64-apple-ios17.0-simulator")
+                    self.assertEqual(cmd[-18:-2:2], ["-Xlinker"] * 8)
+                    self.assertEqual(cmd[-17:-2:2], [
+                        "-sectcreate", "__TEXT", "__entitlements", tmp + "/probe.plist",
+                        "-sectcreate", "__TEXT", "__ents_der", tmp + "/probe.der"])
+                    Path(cmd[-1]).write_bytes(tools["simulator_entitlements"]() + b"fixture DER")
+                if "vtool" in cmd:
+                    return "   platform IOSSIMULATOR\n      minos 17.0"
+
+            with patch.object(tools["platform"], "machine", return_value="arm64"):
+                app, info = tools["build"](directory, [], "18.5", run)
+            self.assertEqual(info["executable"], rc.digest(app / "Probe"))
+            plist = plistlib.loads((app / "Info.plist").read_bytes())
+            self.assertEqual(plist["CFBundleSupportedPlatforms"], ["iPhoneSimulator"])
+            self.assertEqual(plist["DTSDKName"], "iphonesimulator18.5")
+            self.assertEqual([c for c in commands if c[0] == "codesign"], [
+                ["codesign", "--force", "--sign", "-", str(app)], ["codesign", "--verify", "--strict", str(app)]])
+
+    def test_diagnostic_categories_only(self):
+        data = "dev.surfacephp.probes: Launch failed. RBSRequestErrorDomain: 5 job spawn failed. private child token"
+        with patch.object(sim.sp, "run", return_value=sim.sp.CompletedProcess([], 0, data, "")) as run:
+            result = sim.diagnose(self.device, self.app)
+            self.assertEqual(result, dict(available=True, categories=["launch failed", "job spawn failed"],
+                                          errors=["RBSRequestErrorDomain: 5"]))
+            self.assertRaises(ValueError, sim.diagnose, "booted", self.app)
+            self.assertRaises(ValueError, sim.diagnose, self.device, "unknown")
+            run.assert_called_once()
+        with patch.object(sim.sp, "run", side_effect=sim.sp.TimeoutExpired("log", 40)):
+            self.assertEqual(sim.diagnose(self.device, self.app), {"available": False})
 
     def test_sdk_selection(self):
         ids = ["com.apple.CoreSimulator.SimRuntime.iOS-" + version for version in ("18-5", "18-6", "26-2", "16-4")]
@@ -188,6 +266,12 @@ class Simulator(unittest.TestCase):
             self.assertRaises(sim.sp.CalledProcessError, sim.launch, self.device, self.app)
             self.assertEqual(run.call_count, 5)
             self.assertEqual(wait.call_count, 4)
+
+    def test_launch_timeout_is_not_a_denial(self):
+        with patch.object(sim.sp, "run", side_effect=sim.sp.TimeoutExpired("launch", 300)) as run:
+            self.assertRaises(sim.sp.TimeoutExpired, sim.launch, self.device, "dev.surfacephp.smoke")
+            run.assert_called_once()
+            self.assertEqual(run.call_args.kwargs["timeout"], 300)
 
     def test_no_retry_for_other_errors_or_started_app(self):
         for rc_, output, message in [(1, "", "Missing application"), (1, "pid", self.rejected.stderr),

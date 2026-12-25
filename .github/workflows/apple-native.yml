@@ -267,13 +267,15 @@ jobs:
           sleep 5
           xcrun simctl spawn "$device" launchctl list | awk '/dev.surfacephp.go/ && $1 ~ /^[0-9]+$/ { found=1 } END { exit !found }'
           xcrun simctl io "$device" screenshot artifacts/surface-go.png
-          ditto -c -k --keepParent "$bundle" artifacts/SurfaceGo.app.zip
+          codesign --verify --strict "$bundle"
+          ditto -c -k --norsrc --keepParent "$bundle" artifacts/SurfaceGo.app.zip
       - name: Test twelve Go operations, preview and stateful reload on iPhone and iPad
         if: inputs.candidate
         run: |
           composer install --no-dev --no-interaction --no-progress
           ditto -x -k artifacts/SurfaceGo.app.zip "$RUNNER_TEMP/ios-pairing"
-          php tests/ios-go.php "$RUNNER_TEMP/ios-pairing/SurfacePHP.app" --plugins
+          php tests/ios-go.php "$RUNNER_TEMP/ios-pairing/SurfacePHP.app" --plugins --candidate
+          python3 -B scripts/rc_ios.py artifacts
       - name: Cache simulator packages for PHP-only changes
         if: inputs.ios_only && steps.go.outputs.hit != 'true'
         run: |
