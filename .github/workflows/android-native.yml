@@ -128,12 +128,16 @@ jobs:
           bash scripts/build-android-sdk.sh dist/surface-android.apk dist/mobile
           SURFACE_PLUGIN_CACHE="$PWD/dist/mobile/plugins" bash scripts/build-plugins.sh arm64-v8a x86_64
           tar -C dist/mobile -cf dist/android-template.tar android plugins/android
+      - name: Match both ABIs to the original binaries, source PHP and exported template
+        if: inputs.candidate
+        run: python3 -B tests/android-host.py dist/surface-android.apk dist/mobile/android --build-outputs --report dist/host.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.template
         with:
           name: android-template
           path: dist/android-template.tar
           if-no-files-found: error
+          retention-days: 7
       - name: Build Surface Go
         if: inputs.surface_go && steps.go.outputs.hit != 'true'
         run: |
@@ -148,8 +152,11 @@ jobs:
         with:
           name: android-apks
           compression-level: 0
-          path: dist/*.apk
+          path: |
+            dist/*.apk
+            dist/host.json
           if-no-files-found: error
+          retention-days: 7
 
   emulator:
     needs: build

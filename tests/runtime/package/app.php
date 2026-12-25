@@ -13,11 +13,15 @@ require getenv('SURFACE_AUTOLOAD');
 $packages = [];
 if (is_file(__DIR__ . '/vendor/autoload.php')) {
     require __DIR__ . '/vendor/autoload.php';
-    $installed = json_decode(file_get_contents(__DIR__ . '/vendor/composer/installed.json'), true, flags: JSON_THROW_ON_ERROR);
+    $installed = json_decode(
+        file_get_contents(__DIR__ . '/vendor/composer/installed.json'),
+        true,
+        flags: JSON_THROW_ON_ERROR,
+    );
     foreach ($installed['packages'] as $package) {
         $prefix = array_key_first($package['autoload']['psr-4']);
         $class = $prefix . basename(str_replace('\\', '/', $prefix));
-        if (!class_exists($class) || !(new ReflectionClass($class))->getMethods(ReflectionMethod::IS_PUBLIC)) {
+        if (!class_exists($class) || !new ReflectionClass($class)->getMethods(ReflectionMethod::IS_PUBLIC)) {
             throw new RuntimeException('Missing plugin API: ' . $class);
         }
         $packages[$package['name']] = $package['version'];
@@ -28,8 +32,15 @@ $verify = static function () use ($packages, $status): void {
     $name = array_key_first($packages);
     $status->value = $name ? $name . ' ' . $packages[$name] : 'Core only';
 };
-App::run(static fn() => new Column('root', [
-    new Text('title', 'Loaded packages: ' . count($packages)),
-    new Text('status', $status->get()),
-    new Button('details', 'Show version', $verify),
-], spacing: 12, padding: 24));
+App::run(
+    static fn() => new Column(
+        'root',
+        [
+            new Text('title', 'Loaded packages: ' . count($packages)),
+            new Text('status', $status->get()),
+            new Button('details', 'Show version', $verify),
+        ],
+        spacing: 12,
+        padding: 24,
+    ),
+);

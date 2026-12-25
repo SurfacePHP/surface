@@ -7,13 +7,28 @@ require __DIR__ . '/display.php';
 $ui = new TestDisplay($argv[1]);
 $dir = $ui->dir;
 $env = array_intersect_key($ui->env, array_flip([
-    'PATH', 'DISPLAY', 'SURFACE_TEST_DISPLAY', 'XAUTHORITY', 'GDK_BACKEND',
-    'XDG_CACHE_HOME', 'XDG_DATA_HOME', 'SURFACE_LOCAL_RELEASE', 'TESSDATA_PREFIX',
+    'PATH',
+    'DISPLAY',
+    'SURFACE_TEST_DISPLAY',
+    'XAUTHORITY',
+    'GDK_BACKEND',
+    'XDG_CACHE_HOME',
+    'XDG_DATA_HOME',
+    'SURFACE_LOCAL_RELEASE',
+    'TESSDATA_PREFIX',
 ])) + [
-    'HOME' => $dir, 'LANG' => 'C.UTF-8', 'TMPDIR' => $dir, 'XDG_RUNTIME_DIR' => "$dir/run",
-    'SURFACE_DATA_DIR' => $dir, 'COMPOSER_DISABLE_NETWORK' => '1', 'GTK_USE_PORTAL' => '0',
-    'GTK_A11Y' => 'none', 'GSETTINGS_BACKEND' => 'memory', 'GIO_USE_VFS' => 'local',
-    'GIO_USE_VOLUME_MONITOR' => 'unix', 'DBUS_SESSION_BUS_ADDRESS' => 'disabled:',
+    'HOME' => $dir,
+    'LANG' => 'C.UTF-8',
+    'TMPDIR' => $dir,
+    'XDG_RUNTIME_DIR' => "$dir/run",
+    'SURFACE_DATA_DIR' => $dir,
+    'COMPOSER_DISABLE_NETWORK' => '1',
+    'GTK_USE_PORTAL' => '0',
+    'GTK_A11Y' => 'none',
+    'GSETTINGS_BACKEND' => 'memory',
+    'GIO_USE_VFS' => 'local',
+    'GIO_USE_VOLUME_MONITOR' => 'unix',
+    'DBUS_SESSION_BUS_ADDRESS' => 'disabled:',
 ];
 mkdir("$dir/run", 0700);
 touch("$dir/fixture");
@@ -30,7 +45,7 @@ run(['magick', $source, '-resize', '160x320!', '-quality', '95', "$dir/test_imag
 copy("$dir/test_images/Bravo Ω.jpg", "$dir/sample.jpg");
 file_put_contents("$dir/bad.png", "wrong type\n");
 $large = fopen("$dir/large.png", 'xb');
-ensure(ftruncate($large, 16 * 1024 * 1024 + 1), 'Cannot prepare size test');
+ensure(ftruncate($large, (16 * 1024 * 1024) + 1), 'Cannot prepare size test');
 fclose($large);
 writeJson("$ui->artifacts/inputs.json", [
     'hostSha256' => hash_file('sha256', "$dir/Standalone/surface.bin"),
@@ -68,8 +83,7 @@ foreach ([
         $ui->command('key', 'enter');
         if ($case === 'multiple') {
             // The first entry is selected in blue and sometimes unreadable to OCR.
-            $point = until(static fn() => position(words($ui->shot('folder')), 'Bravo'),
-                'Image list in GTK dialog', 8);
+            $point = until(static fn() => position(words($ui->shot('folder')), 'Bravo'), 'Image list in GTK dialog', 8);
             $ui->command('click', ...$point);
             usleep(200000);
             $ui->command('key', 'ctrl', 'a');
@@ -78,7 +92,11 @@ foreach ([
         }
     }
     ++$step;
-    until(static fn() => is_file("$dir/results.jsonl") && count(file("$dir/results.jsonl")) >= $step, "Answer $case", 12);
+    until(
+        static fn() => is_file("$dir/results.jsonl") && count(file("$dir/results.jsonl")) >= $step,
+        "Answer $case",
+        12,
+    );
     $lines = file("$dir/results.jsonl");
     ensure(count($lines) === $step, "Duplicate answer $case");
     $reply = json_decode($lines[$step - 1], true, flags: JSON_THROW_ON_ERROR);
@@ -90,8 +108,13 @@ foreach ([
         $items = $reply['images'];
         ensure(($case === 'invalid') === is_string($reply['error']), "Unexpected error state for $case");
         if ($case === 'size') {
-            ensure(count($items) === 1 && $items[0]['status'] === 'tooLarge' && !isset($items[0]['sha256'])
-                && $items[0]['size'] === filesize("$dir/large.png"), 'Large image not withheld');
+            ensure(
+                count($items) === 1
+                && $items[0]['status'] === 'tooLarge'
+                && !isset($items[0]['sha256'])
+                && $items[0]['size'] === filesize("$dir/large.png"),
+                'Large image not withheld',
+            );
         } elseif ($case === 'invalid' || $case === 'cancel') {
             ensure($items === [], "Unexpected image on $case");
         } else {
@@ -107,15 +130,24 @@ foreach ([
                 if ($case === 'original' || $case === 'quality') {
                     $dimensions = $png ? [320, 160] : [160, 320];
                 }
-                ensure($item['status'] === 'read' && [$item['width'], $item['height']] === $dimensions,
-                    "Wrong dimensions for $case");
+                ensure(
+                    $item['status'] === 'read' && [$item['width'], $item['height']] === $dimensions,
+                    "Wrong dimensions for $case",
+                );
                 $actual = getimagesize("$dir/returned-$i");
-                ensure($actual && [$actual[0], $actual[1]] === $dimensions && $actual['mime'] === $item['mime']
-                    && in_array($item['mime'], ['image/jpeg', 'image/png'], true), "Content mismatch for $case");
+                ensure(
+                    $actual
+                    && [$actual[0], $actual[1]] === $dimensions
+                    && $actual['mime'] === $item['mime']
+                    && in_array($item['mime'], ['image/jpeg', 'image/png'], true),
+                    "Content mismatch for $case",
+                );
                 run(['magick', "$dir/returned-$i", 'null:']);
                 if ($case === 'original' || $case === 'quality') {
-                    ensure(($case === 'original') === ($item['sha256'] === hash_file('sha256', "$dir/$path")),
-                        "Encoding mismatch for $case");
+                    ensure(
+                        ($case === 'original') === ($item['sha256'] === hash_file('sha256', "$dir/$path")),
+                        "Encoding mismatch for $case",
+                    );
                 }
             }
         }

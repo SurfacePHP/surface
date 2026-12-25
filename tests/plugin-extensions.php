@@ -14,29 +14,51 @@ foreach (['Files', 'Haptics', 'Share', 'Screenshots'] as $class) {
     require dirname(__DIR__) . '/plugins/' . strtolower($class) . "/src/{$class}.php";
 }
 
+final class ExtensionFixture
+{
+    public static array $expected;
+    public static mixed $outcome;
+    public static int $calls = 0;
+}
+
 function surface_native_call(string $plugin, string $operation, string $payload): string
 {
-    global $expected, $outcome, $calls;
+    $expected = ExtensionFixture::$expected;
+    $outcome = ExtensionFixture::$outcome;
     $actual = [$plugin, $operation, json_decode($payload, true, flags: JSON_THROW_ON_ERROR)];
-    $calls++;
+    ExtensionFixture::$calls++;
     if ($actual === [$expected[0], 'poll', ['request' => '42']]) {
-        return json_encode($outcome === 'error'
-            ? ['ok' => false, 'error' => 'Unavailable']
-            : ['ok' => true, 'value' => ['done' => true, 'value' => $outcome]], JSON_THROW_ON_ERROR);
+        return json_encode(
+            $outcome === 'error'
+                ? ['ok' => false, 'error' => 'Unavailable']
+                : ['ok' => true, 'value' => ['done' => true, 'value' => $outcome]],
+            JSON_THROW_ON_ERROR,
+        );
     }
     if ($actual !== $expected) {
-        throw new LogicException("Unexpected dispatch: " . json_encode($actual));
+        throw new LogicException('Unexpected dispatch: ' . json_encode($actual));
     }
     return '{"ok":true,"value":{"request":"42"}}';
 }
 
 $file = ['base64' => 'YWJj', 'size' => 3, 'mimeType' => 'text/plain'];
 $tests = [
-    ['files', 'pickMany', ['mimeType' => 'text/plain', 'limit' => 3], fn() => Files::pickMany('text/plain', 3), [$file, $file]],
+    [
+        'files',
+        'pickMany',
+        ['mimeType' => 'text/plain', 'limit' => 3],
+        fn() => Files::pickMany('text/plain', 3),
+        [$file, $file],
+    ],
     ['files', 'pickMany', ['mimeType' => '*/*', 'limit' => 8], fn() => Files::pickMany(), null],
     ['files', 'open', ['mimeType' => '*/*'], fn() => Files::open(), null],
-    ['files', 'open', ['mimeType' => 'text/plain'], fn() => Files::open('text/plain'),
-        ['id' => 'a', 'mimeType' => 'text/plain', 'size' => 3, 'name' => 'Ω']],
+    [
+        'files',
+        'open',
+        ['mimeType' => 'text/plain'],
+        fn() => Files::open('text/plain'),
+        ['id' => 'a', 'mimeType' => 'text/plain', 'size' => 3, 'name' => 'Ω'],
+    ],
     ['files', 'read', ['id' => 'a'], fn() => Files::read('a'), ['base64' => 'YWJj', 'eof' => false]],
     ['files', 'read', ['id' => 'a'], fn() => Files::read('a'), ['base64' => '', 'eof' => true]],
     ['files', 'close', ['id' => 'a'], fn() => Files::close('a'), true],
@@ -49,16 +71,22 @@ $tests = [
     ['screenshots', 'nextRecordingChange', [], fn() => Screenshots::nextRecordingChange(), null],
     ['screenshots', 'stopWatching', [], fn() => Screenshots::stopWatching(), true],
 ];
-$routes = (new ReflectionClass(Surface\PreviewPlugins::class))->getConstant('PLUGINS');
+$routes = new ReflectionClass(Surface\PreviewPlugins::class)->getConstant('PLUGINS');
 foreach ($tests as [$id, $op, $args, $invoke, $value]) {
-    $expected = [$id, $op, $args];
+    ExtensionFixture::$expected = [$id, $op, $args];
     if (!in_array($op, $routes[$id], true)) {
         throw new LogicException("Missing preview route: $id.$op");
     }
     foreach ([$value, 'error', $value] as $outcome) {
-        $calls = 0;
+        ExtensionFixture::$outcome = $outcome;
+        ExtensionFixture::$calls = 0;
         $pending = $invoke();
-        if (!$pending instanceof NativeRequest || !$pending->poll() || !$pending->poll() || $calls !== 2) {
+        if (
+            !$pending instanceof NativeRequest
+            || !$pending->poll()
+            || !$pending->poll()
+            || ExtensionFixture::$calls !== 2
+        ) {
             throw new LogicException("Invalid request for $id.$op");
         }
         try {
@@ -93,12 +121,12 @@ $invalid = [
     fn() => Share::chooseFiles(["/invalid\0"]),
 ];
 foreach ($invalid as $probe) {
-    $calls = 0;
+    ExtensionFixture::$calls = 0;
     try {
         $probe();
         throw new LogicException('Invalid input accepted');
     } catch (InvalidArgumentException) {
-        if ($calls) {
+        if (ExtensionFixture::$calls) {
             throw new LogicException('Invalid input dispatched');
         }
     }

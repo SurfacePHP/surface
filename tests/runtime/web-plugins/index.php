@@ -49,8 +49,12 @@ if ($action === 'disabled') {
     verifyBridge(!$socket && !function_exists('surface_native_call'), 'Bridge enabled by default');
     $checks[] = 'disabled';
 } else {
-    verifyBridge(str_starts_with($socket, "$home/surface-") && filetype($socket) === 'socket'
-        && (fileperms(dirname($socket)) & 0777) === 0700, 'Unprotected socket');
+    verifyBridge(
+        str_starts_with($socket, "$home/surface-")
+        && filetype($socket) === 'socket'
+        && (fileperms(dirname($socket)) & 0777) === 0700,
+        'Unprotected socket',
+    );
     $expected = ['platform' => 'linux', 'family' => 'unix', 'architecture' => 'x86_64'];
     verifyBridge(Device::info() == $expected, 'Allowed operation failed');
     deniedBridge(static fn() => Native::call('device', 'missing'));

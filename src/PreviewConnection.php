@@ -14,11 +14,11 @@ final class PreviewConnection
     private readonly PreviewTransport $transport;
     private readonly PreviewPlugins $plugins;
     private float $nextTick = 0;
-    /** @var \SplQueue<array<string, mixed>> */
+    /** @var \SplQueue<array{id: string, ok: bool, value?: mixed, error?: string}> */
     private readonly \SplQueue $replies;
     private readonly \Closure $enqueue;
     private int $consecutiveReplies = 0;
-    /** @var array<string, mixed>|null */
+    /** @var array{id: string, ok: bool, value?: mixed, error?: string}|null */
     private ?array $unconfirmed = null;
     private bool $retrying = false;
     private ?string $failure = null;
@@ -80,8 +80,11 @@ final class PreviewConnection
         $now = microtime(true);
         // Each response can contain one-shot UI commands. Deliver one result
         // per frame and give reload a turn even under continuous device traffic.
-        if ($this->failure === null && !$this->replies->isEmpty()
-            && ($this->consecutiveReplies < 4 || $now < $this->nextTick)) {
+        if (
+            $this->failure === null
+            && !$this->replies->isEmpty()
+            && ($this->consecutiveReplies < 4 || $now < $this->nextTick)
+        ) {
             ++$this->consecutiveReplies;
             $reply = $this->replies->dequeue();
             $retry = $this->retrying;
@@ -106,8 +109,10 @@ final class PreviewConnection
         try {
             // A response lost during reload may have contained the only fresh tree.
             if ($this->unconfirmed !== null) {
-                $snapshot = $this->request(['action' => 'snapshot', 'checkPluginResult' => $this->unconfirmed['id']])
-                    ?? throw new RuntimeException('No preview snapshot');
+                $snapshot = $this->request([
+                    'action' => 'snapshot',
+                    'checkPluginResult' => $this->unconfirmed['id'],
+                ]) ?? throw new RuntimeException('No preview snapshot');
             } else {
                 $snapshot = $this->failure === null ? $this->request(['action' => 'tick']) : $this->snapshot();
             }
@@ -134,7 +139,7 @@ final class PreviewConnection
         // A remote worker can be idle while this client still has to poll
         // for edits, reconnection and device-side plugin completions.
         unset($snapshot->idle);
-        $pending = $snapshot->pendingPluginResult ?? null;
+        $pending = is_string($snapshot->pendingPluginResult ?? null) ? $snapshot->pendingPluginResult : null;
         unset($snapshot->pendingPluginResult);
         $this->plugins->process($snapshot, $this->enqueue);
         $encoded = json_encode($snapshot, JSON_THROW_ON_ERROR);

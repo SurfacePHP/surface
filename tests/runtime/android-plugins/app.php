@@ -28,8 +28,14 @@ function checks(): Generator
     }
     $same = yield ForceUpdate::check($build);
     $next = yield ForceUpdate::check($build + 1);
-    if ($same['installed'] !== $build || $same['minimum'] !== $build || $same['required'] !== false
-        || $next['installed'] !== $build || $next['minimum'] !== $build + 1 || $next['required'] !== true) {
+    if (
+        $same['installed'] !== $build
+        || $same['minimum'] !== $build
+        || $same['required'] !== false
+        || $next['installed'] !== $build
+        || $next['minimum'] !== ($build + 1)
+        || $next['required'] !== true
+    ) {
         throw new RuntimeException('Version comparison failed');
     }
     if (!is_bool(yield Nfc::available()) || !is_bool(yield Ble::available())) {

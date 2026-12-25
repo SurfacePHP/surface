@@ -64,8 +64,10 @@ function speechChecks(string $case): Generator
             requireSpeech($value === null && $error === null, "Stop accepted $op");
             [$event, $error] = yield $next;
             if ($op === 'retry') {
-                requireSpeech($event == ['type' => 'result', 'text' => 'Fixture Ω', 'isFinal' => true] && $error === null,
-                    'Received final text');
+                requireSpeech(
+                    $event == ['type' => 'result', 'text' => 'Fixture Ω', 'isFinal' => true] && $error === null,
+                    'Received final text',
+                );
                 [$event, $error] = yield $next;
             }
             $reason = $op === 'failure' ? 'speech process failed' : null;

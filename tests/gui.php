@@ -47,8 +47,10 @@ function sizing(TestDisplay $ui): void
     $ui->command('click', $field[0] + 30, $field[1] + 24);
     $ui->type('surface');
     $below = fn($r) => strtolower($r['text']) === 'surface' && ($r['y'] - ($r['height'] / 2)) > ($field[1] + 48);
-    until(fn() => array_any($ui->rows('sizing-input'), $below)
-        || array_any($ui->lightText('sizing-input'), $below), 'Input echo');
+    until(
+        fn() => array_any($ui->rows('sizing-input'), $below) || array_any($ui->lightText('sizing-input'), $below),
+        'Input echo',
+    );
     ensure($measure('typed') === $expected, 'Typing changed layout');
 }
 
@@ -99,7 +101,19 @@ function reportRows(string $path): array
 
 function pluginUI(TestDisplay $ui, string $report): void
 {
-    $initial = ['editor', 'rich', 'terminal', 'thread', 'push', 'speech', 'photos', 'picker', 'recognize', 'recent', 'register'];
+    $initial = [
+        'editor',
+        'rich',
+        'terminal',
+        'thread',
+        'push',
+        'speech',
+        'photos',
+        'picker',
+        'recognize',
+        'recent',
+        'register',
+    ];
     until(fn() => !array_diff($initial, array_column(reportRows($report), 0)), 'Plugin responses');
     until(function () use ($ui) {
         $image = $ui->shot('plugins');
@@ -113,14 +127,16 @@ function pluginUI(TestDisplay $ui, string $report): void
             return $bytes;
         };
         $bars = array_map(fn($x) => substr_count($region($x, 324, 1, 128), hex2bin('2b7fff')), [76, 204, 332]);
-        $blue = fn($area) => array_any(str_split($area, 3),
-            fn($rgb) => ord($rgb[2]) > 150 && ord($rgb[2]) > ord($rgb[0]) + 65);
+        $blue = fn($area) => array_any(
+            str_split($area, 3),
+            fn($rgb) => ord($rgb[2]) > 150 && ord($rgb[2]) > (ord($rgb[0]) + 65),
+        );
         $formula = unpack('C*', $region(570, 12, 70, 44));
         $syntax = $region(425, 116, 180, 34);
         return (
             $bars === [32, 128, 64]
             && $blue($region(12, 458, 384, 132))
-            && max($formula) - min($formula) > 200
+            && (max($formula) - min($formula)) > 200
             && $blue($syntax)
             && array_any(str_split($syntax, 3), fn($rgb) => ord($rgb[1]) > (ord($rgb[0]) + 30))
         );
@@ -159,11 +175,30 @@ function standalonePlugins(TestDisplay $ui, string $report): void
 {
     $project = "$ui->dir/Plugins";
     $bundle = "$ui->dir/Bundle";
-    $packages = ['editor', 'rich-editor', 'terminal', 'charts', 'math', 'syntax-highlight', 'emoji-picker', 'push',
-        'speech', 'photos'];
+    $packages = [
+        'editor',
+        'rich-editor',
+        'terminal',
+        'charts',
+        'math',
+        'syntax-highlight',
+        'emoji-picker',
+        'push',
+        'speech',
+        'photos',
+    ];
     $ui->env = array_intersect_key($ui->env, array_flip([
-        'PATH', 'LANG', 'XAUTHORITY', 'DISPLAY', 'GDK_BACKEND', 'XDG_CACHE_HOME', 'XDG_DATA_HOME',
-        'SURFACE_TEST_DISPLAY', 'SURFACE_DATA_DIR', 'SURFACE_LOCAL_RELEASE', 'TESSDATA_PREFIX',
+        'PATH',
+        'LANG',
+        'XAUTHORITY',
+        'DISPLAY',
+        'GDK_BACKEND',
+        'XDG_CACHE_HOME',
+        'XDG_DATA_HOME',
+        'SURFACE_TEST_DISPLAY',
+        'SURFACE_DATA_DIR',
+        'SURFACE_LOCAL_RELEASE',
+        'TESSDATA_PREFIX',
     ])) + ['HOME' => $ui->dir, 'TMPDIR' => $ui->dir, 'SURFACE_TEST_PLUGIN_BUNDLE' => '1', 'COMPOSER_DISABLE_NETWORK' => '1'];
     output([SDK, 'new', $project], $ui->dir, $ui->env);
     output([SDK, 'plugin', 'add', ...$packages], $project, $ui->env);
@@ -186,16 +221,42 @@ function standalonePlugins(TestDisplay $ui, string $report): void
     }
     $shot = $ui->shot('typed');
     $diff = output(['magick', $shot, '-crop', '384x20+12+596', '+repage', '-depth', '8', 'rgb:-']);
-    ensure(substr_count($diff, hex2bin('dc2626')) >= 40 && substr_count($diff, hex2bin('16a34a')) >= 40,
-        'Missing removed and added spans');
+    ensure(
+        substr_count($diff, hex2bin('dc2626')) >= 40 && substr_count($diff, hex2bin('16a34a')) >= 40,
+        'Missing removed and added spans',
+    );
     $caption = "$ui->dir/caption.png";
     run(['magick', $shot, '-crop', '180x38+402+590', '+repage', '-resize', '300%', $caption]);
     ensure(str_contains(textOf(words($caption, 7)), 'Summary'), 'Markdown did not render');
     $ui->command('click', 450, 652);
-    $keys = ['access', 'missing', 'picked', 'thumbnail', 'limited', 'next-photo', 'deselect', 'token', 'next-push', 'close',
-        'completion', 'global', 'custom', 'cleared', 'term-input', 'code-input', 'rich-input', 'code-change',
-        'rich-change', 'reset', 'rewritten'];
-    until(fn() => !array_diff($keys, array_column(reportRows($report), 0)), 'Plugin input and additional responses', 15);
+    $keys = [
+        'access',
+        'missing',
+        'picked',
+        'thumbnail',
+        'limited',
+        'next-photo',
+        'deselect',
+        'token',
+        'next-push',
+        'close',
+        'completion',
+        'global',
+        'custom',
+        'cleared',
+        'term-input',
+        'code-input',
+        'rich-input',
+        'code-change',
+        'rich-change',
+        'reset',
+        'rewritten',
+    ];
+    until(
+        fn() => !array_diff($keys, array_column(reportRows($report), 0)),
+        'Plugin input and additional responses',
+        15,
+    );
     $ui->shot('inspected');
     $ui->close();
     $values = $errors = [];
@@ -208,18 +269,31 @@ function standalonePlugins(TestDisplay $ui, string $report): void
     foreach (['missing', 'picked', 'thumbnail', 'limited', 'next-photo', 'next-push', 'close', 'completion'] as $key) {
         ensure(isset($errors[$key]) && $errors[$key] !== '', "Missing error: $key");
     }
-    ensure($values['access'] === ['unavailable'] && $values['token'] === [null], 'Unexpected provider');
-    ensure(!isset($errors['deselect']) && $values['deselect'] === [null] && !isset($values['selection']),
-        'Embedded picker must mount without producing a selection on Linux');
-    ensure($values['global'] == [['banner' => false, 'list' => true, 'sound' => false, 'badge' => true]]
+    $registrations = $values['token'];
+    ensure($values['access'] === ['unavailable'] && $registrations === [null], 'Unexpected provider');
+    ensure(
+        !isset($errors['deselect']) && $values['deselect'] === [null] && !isset($values['selection']),
+        'Embedded picker must mount without producing a selection on Linux',
+    );
+    ensure(
+        $values['global'] == [['banner' => false, 'list' => true, 'sound' => false, 'badge' => true]]
         && $values['custom'] == [['banner' => true, 'list' => true, 'sound' => false, 'badge' => false]]
-        && $values['cleared'] === $values['global'], 'Thread did not revert to global presentation');
-    ensure($values['code-input'] === ['Changedalpha']
+        && $values['cleared'] === $values['global'],
+        'Thread did not revert to global presentation',
+    );
+    ensure(
+        $values['code-input'] === ['Changedalpha']
         && $values['rich-input'][0]['content'][0]['content'][0]['text'] === 'Insertedbravo'
         && end($values['code-change'])['value'] === 'Changedalpha'
-        && end($values['rich-change'])['change']['revision'] > 1, 'Typed text or change handler mismatch');
-    ensure(implode('', array_column($values['term-input'], 'data')) === 'charlie' && trim($values['reset'][0]) === ''
-        && rtrim($values['rewritten'][0]) === 'After reset', 'Terminal input or reset mismatch');
+        && end($values['rich-change'])['change']['revision'] > 1,
+        'Typed text or change handler mismatch',
+    );
+    ensure(
+        implode('', array_column($values['term-input'], 'data')) === 'charlie'
+        && trim($values['reset'][0]) === ''
+        && rtrim($values['rewritten'][0]) === 'After reset',
+        'Terminal input or reset mismatch',
+    );
     echo "Standalone NSH: ten packages, rendering, real keyboard events, reset, callbacks and provider errors passed\n";
 }
 

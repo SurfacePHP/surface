@@ -15,11 +15,13 @@ function expectDll(bool $ok, string $message): void
     }
 }
 
+// @mago-expect lint:no-ffi -- Native ABI probe, guarded by the disposable profile check above.
 function invokeDll(FFI $ffi, string $op, string $payload): array
 {
     $result = $ffi->surface_plugin_call($op, $payload);
     expectDll($result !== null, 'Missing result');
     try {
+        // @mago-expect lint:no-ffi -- Copy the returned buffer before freeing it.
         return json_decode(FFI::string($result), true, flags: JSON_THROW_ON_ERROR);
     } finally {
         $ffi->surface_plugin_free($result);
@@ -28,11 +30,17 @@ function invokeDll(FFI $ffi, string $op, string $payload): array
 
 function rejected(array $answer): void
 {
-    expectDll(count($answer) === 2 && $answer['ok'] === false && is_string($answer['error'])
-        && $answer['error'] !== '' && !preg_match('/panic|timed out|busy|interrupted/i', $answer['error']),
-        'Missing expected error');
+    expectDll(
+        count($answer) === 2
+        && $answer['ok'] === false
+        && is_string($answer['error'])
+        && $answer['error'] !== ''
+        && !preg_match('/panic|timed out|busy|interrupted/i', $answer['error']),
+        'Missing expected error',
+    );
 }
 
+// @mago-expect lint:no-ffi -- The polling probe uses the same DLL handle.
 function waitForDll(FFI $ffi, string $op, array $arguments): array
 {
     $answer = invokeDll($ffi, $op, json_encode($arguments, JSON_THROW_ON_ERROR));
@@ -66,6 +74,7 @@ $failed = false;
 foreach ($paths as $file) {
     $id = substr(basename($file), strlen('surface_plugin_'), -4);
     try {
+        // @mago-expect lint:no-ffi -- Load the DLL under test only in this process.
         $ffi = FFI::cdef($api, $file);
         expectDll($ffi->surface_plugin_id() === $id && $ffi->surface_plugin_abi_version() === 1, 'Wrong ID or ABI');
         $seen = [];
@@ -93,8 +102,10 @@ foreach ($paths as $file) {
         }
         if ($id === 'device') {
             $info = invokeDll($ffi, 'info', '{}');
-            expectDll($info['ok'] && $info['value']['platform'] === 'windows'
-                && $info['value']['architecture'] === 'x86_64', 'Wrong Device result');
+            expectDll(
+                $info['ok'] && $info['value']['platform'] === 'windows' && $info['value']['architecture'] === 'x86_64',
+                'Wrong Device result',
+            );
         }
         if ($id === 'files') {
             foreach (['read', 'close', 'read'] as $op) {

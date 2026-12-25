@@ -8,7 +8,7 @@ import sys
 
 def validate(branch, pins, roots):
     version = pins["sdk"]
-    if not re.fullmatch(r"1\.0\.0-rc\.[1-9]\d*", version) or branch != "ci/rc/" + version:
+    if not re.fullmatch(r"1\.0\.0-rc\.[1-9][0-9]?", version) or branch != "ci/rc/" + version:
         raise ValueError("Expected the branch for this exact release candidate")
     if len(pins["plugins"]) != 34 or set(pins["plugins"]) != set(roots):
         raise ValueError("Wrong public plugin list")

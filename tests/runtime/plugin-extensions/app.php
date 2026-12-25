@@ -70,16 +70,21 @@ function extensionAction(string $op): Generator
                 do {
                     $chunk = yield Files::read($id);
                     $decoded = base64_decode($chunk['base64'], true);
-                    if ($decoded === false || strlen($decoded) > 65536 || ++$chunks > 128
-                        || $chunk['eof'] !== ($decoded === '')) {
+                    if (
+                        $decoded === false
+                        || strlen($decoded) > 65536
+                        || ++$chunks > 128
+                        || $chunk['eof'] !== ($decoded === '')
+                    ) {
                         throw new RuntimeException('Malformed document chunk');
                     }
                     $body .= $decoded;
                 } while (!$chunk['eof']);
             } finally {
-                if ((yield Files::close($id)) !== true) {
-                    throw new RuntimeException('Document did not close');
-                }
+                $closed = yield Files::close($id);
+            }
+            if ($closed !== true) {
+                throw new RuntimeException('Document did not close');
             }
             try {
                 yield Files::read($id);
@@ -119,7 +124,7 @@ function extensionAction(string $op): Generator
             return ($wave ? 'Pattern requested' : 'No vibrator') . ($strength ? ' with intensity' : ' default only');
         case 'observe':
             $initial = yield Screenshots::watchRecording();
-            if (!is_bool($initial) || $initial !== (yield Screenshots::watchRecording())) {
+            if (!is_bool($initial) || $initial !== yield Screenshots::watchRecording()) {
                 throw new RuntimeException('Inconsistent observer');
             }
             return $initial ? 'Watching active' : 'Watching idle';
@@ -159,17 +164,22 @@ function extensionAction(string $op): Generator
                 $denied = str_contains($e->reason, 'protected');
             }
             yield Screenshots::protect(false);
-            $cleared = !(yield Screenshots::isProtected());
+            $cleared = !yield Screenshots::isProtected();
             if (!$active || !$stillActive || !$stillProtected || !$denied || !$cleared) {
                 return 'Protection conflict ' . implode('', array_map(intval(...), [
-                    $active, $stillActive, $stillProtected, $denied, $cleared,
+                    $active,
+                    $stillActive,
+                    $stillProtected,
+                    $denied,
+                    $cleared,
                 ]));
             }
             $image = yield Screenshots::capture();
             try {
                 $info = getimagesize($image);
                 return $info && min($info[0], $info[1]) > 200 && $info[2] === IMAGETYPE_PNG
-                    ? 'Shield and PNG verified' : 'Invalid PNG';
+                    ? 'Shield and PNG verified'
+                    : 'Invalid PNG';
             } finally {
                 unlink($image);
             }
@@ -180,7 +190,9 @@ function extensionAction(string $op): Generator
 function advance(Generator $steps, Signal $status, Signal $busy, mixed $value = null, ?Throwable $error = null): void
 {
     try {
-        $operation = $error ? $steps->throw($error) : (func_num_args() === 3 ? $steps->current() : $steps->send($value));
+        $operation = $error
+            ? $steps->throw($error)
+            : (func_num_args() === 3 ? $steps->current() : $steps->send($value));
         if (!$steps->valid()) {
             $status->value = $steps->getReturn();
             $busy->value = false;
@@ -200,9 +212,17 @@ function advance(Generator $steps, Signal $status, Signal $busy, mixed $value = 
 }
 
 $buttons = [
-    'single' => 'Single', 'multiple' => 'Multiple', 'limit' => 'Limit', 'stream' => 'Stream',
-    'text' => 'Message', 'share' => 'Attachments', 'pattern' => 'Pattern', 'observe' => 'Observe',
-    'next' => 'Transition', 'stop' => 'Release', 'guard' => 'Shield',
+    'single' => 'Single',
+    'multiple' => 'Multiple',
+    'limit' => 'Limit',
+    'stream' => 'Stream',
+    'text' => 'Message',
+    'share' => 'Attachments',
+    'pattern' => 'Pattern',
+    'observe' => 'Observe',
+    'next' => 'Transition',
+    'stop' => 'Release',
+    'guard' => 'Shield',
 ];
 $status = new Signal('Ready', key: false);
 $busy = new Signal(false, key: false);
@@ -213,9 +233,21 @@ $start = static function (string $name) use ($status, $busy): void {
         advance(extensionAction($name), $status, $busy);
     }
 };
-App::run(static fn() => new Column('probe', [
-    new Text('status', $status->value, fontSize: 18),
-    ...array_map(static fn($id, $label) => new Button(
-        $id, $label, static fn() => $start($id), disabled: $busy->value,
-    ), array_keys($buttons), array_values($buttons)),
-], spacing: 8, padding: 16), 'Extension checks', 480, 690);
+App::run(
+    static fn() => new Column(
+        'probe',
+        [
+            new Text('status', $status->value, fontSize: 18),
+            ...array_map(
+                static fn($id, $label) => new Button($id, $label, static fn() => $start($id), disabled: $busy->value),
+                array_keys($buttons),
+                array_values($buttons),
+            ),
+        ],
+        spacing: 8,
+        padding: 16,
+    ),
+    'Extension checks',
+    480,
+    690,
+);

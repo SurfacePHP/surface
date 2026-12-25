@@ -88,7 +88,9 @@ try {
     touch("$dir/restart.tmp");
     $parent = proc_get_status($server)['pid'];
     ensure(
-        $original > 1 && $parent > 1 && str_contains(file_get_contents("/proc/$original/cmdline"), $entry)
+        $original > 1
+        && $parent > 1
+        && str_contains(file_get_contents("/proc/$original/cmdline"), $entry)
         && preg_match('/^PPid:\s*' . $parent . '$/m', file_get_contents("/proc/$original/status")),
         'Unexpected preview worker',
     );

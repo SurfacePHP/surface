@@ -7,8 +7,16 @@ ensure(PHP_OS_FAMILY === 'Linux' && is_file(SDK) && is_executable('/usr/bin/pyth
 $ui = new TestDisplay($argv[1]);
 $dir = $ui->dir;
 $env = array_intersect_key($ui->env, array_flip([
-    'PATH', 'LANG', 'DISPLAY', 'SURFACE_TEST_DISPLAY', 'XAUTHORITY', 'GDK_BACKEND', 'XDG_CACHE_HOME',
-    'XDG_DATA_HOME', 'SURFACE_LOCAL_RELEASE', 'TESSDATA_PREFIX',
+    'PATH',
+    'LANG',
+    'DISPLAY',
+    'SURFACE_TEST_DISPLAY',
+    'XAUTHORITY',
+    'GDK_BACKEND',
+    'XDG_CACHE_HOME',
+    'XDG_DATA_HOME',
+    'SURFACE_LOCAL_RELEASE',
+    'TESSDATA_PREFIX',
 ])) + ['HOME' => $dir, 'TMPDIR' => $dir, 'SURFACE_DATA_DIR' => $dir, 'COMPOSER_DISABLE_NETWORK' => '1'];
 output([SDK, 'new', "$dir/Example"], $dir, $env);
 output([SDK, 'plugin', 'add', 'speech'], "$dir/Example", $env);
@@ -33,16 +41,21 @@ writeJson("$ui->artifacts/inputs.json", [
     'host' => hash_file('sha256', "$dir/Bundle/surface.bin"),
 ]);
 $failures = [];
-foreach (['model' => 'Unavailable', 'permissions' => 'Unavailable', 'sequence' => 'Retry verified',
-    'close' => 'Recording fixture', 'kill' => 'Recording fixture'] as $case => $expected) {
+foreach ([
+    'model' => 'Unavailable',
+    'permissions' => 'Unavailable',
+    'sequence' => 'Retry verified',
+    'close' => 'Recording fixture',
+    'kill' => 'Recording fixture',
+] as $case => $expected) {
     foreach (['result', 'checks', 'pid', 'calls'] as $key) {
         if (is_file("$dir/$key")) {
             unlink("$dir/$key");
         }
     }
     chmod("$dir/bin/whisper-cli", $case === 'permissions' ? 0600 : 0700);
-    $ui->env = $env + ['SURFACE_WHISPER_MODEL' => "$dir/" . ($case === 'model' ? 'absent' : 'model'),
-        'SURFACE_SPEECH_TEST' => $case];
+    $ui->env = $env
+    + ['SURFACE_WHISPER_MODEL' => "$dir/" . ($case === 'model' ? 'absent' : 'model'), 'SURFACE_SPEECH_TEST' => $case];
     $ui->start(["$dir/Bundle/surface"], 'Speech fixture', $case);
     until(static fn() => is_file("$dir/result"), "Speech status: $case", 12);
     $value = file_get_contents("$dir/result");
@@ -61,8 +74,11 @@ foreach (['model' => 'Unavailable', 'permissions' => 'Unavailable', 'sequence' =
         until($stopped, 'Stop helper', 1.0, 50000);
     } catch (RuntimeException) {
         // Only signal the helper we started, after checking its full script path.
-        if ($pid > 1 && is_file("/proc/$pid/cmdline")
-            && str_contains(file_get_contents("/proc/$pid/cmdline"), "\0$dir/bin/ffmpeg\0")) {
+        if (
+            $pid > 1
+            && is_file("/proc/$pid/cmdline")
+            && str_contains(file_get_contents("/proc/$pid/cmdline"), "\0$dir/bin/ffmpeg\0")
+        ) {
             posix_kill($pid, SIGKILL);
         }
         $failures[] = "$case: orphan helper";
@@ -74,8 +90,12 @@ foreach (['model' => 'Unavailable', 'permissions' => 'Unavailable', 'sequence' =
     foreach ($left as $folder) {
         removeTree($folder);
     }
-    if ($value !== $expected || ($case === 'sequence' && (!in_array('Aborted pending request', $checks, true)
-        || $calls !== ['failure', 'retry'])) || ($expected === 'Unavailable' && $pid)) {
+    if (
+        $value !== $expected
+        || $case === 'sequence'
+        && (!in_array('Aborted pending request', $checks, true) || $calls !== ['failure', 'retry'])
+        || $expected === 'Unavailable' && $pid
+    ) {
         $failures[] = "$case: $value";
     }
     writeJson("$ui->artifacts/$case.json", compact('case', 'expected', 'value', 'checks', 'calls', 'failures'));

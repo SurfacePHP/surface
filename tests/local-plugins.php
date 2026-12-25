@@ -18,7 +18,10 @@ $reject = static function (string ...$args) use ($sdk, $project, $env): void {
 $run(['new', $project]);
 $hadLocal = is_dir("$project/.surface");
 $reject('update', '--dry-run');
-ensure(is_dir("$project/.surface") === $hadLocal && !file_exists("$project/.surface/local.lock"), 'Dry run created local state');
+ensure(
+    is_dir("$project/.surface") === $hadLocal && !file_exists("$project/.surface/local.lock"),
+    'Dry run created local state',
+);
 $catalog = $run(['plugin', 'list'], $project);
 ensure(substr_count($catalog, 'surfacephp/') >= 34, 'Missing local packages');
 $run(['plugin', 'add', 'device', 'surfacephp/clipboard'], $project);
@@ -29,9 +32,13 @@ $version = readJson($manifest)->require->{'surfacephp/device'};
 ensure(str_contains($catalog, "surfacephp/device $version\n"), 'Unexpected version');
 $clipboard = readJson($manifest)->require->{'surfacephp/clipboard'};
 ensure(str_contains($catalog, "surfacephp/clipboard $clipboard\n"), 'Unexpected clipboard version');
-ensure(array_column(readJson($installed)->packages, 'version', 'name') == [
-    'surfacephp/device' => $version, 'surfacephp/clipboard' => $clipboard,
-], 'Missing installed package');
+ensure(
+    array_column(readJson($installed)->packages, 'version', 'name') == [
+        'surfacephp/device' => $version,
+        'surfacephp/clipboard' => $clipboard,
+    ],
+    'Missing installed package',
+);
 ensure(!str_contains(file_get_contents($lock), $dir), 'Checkout-specific dependency');
 $before = array_map(static fn($path) => hash_file('sha256', $path), [$manifest, $lock, $installed]);
 ensure(str_contains($run(['plugin', 'update', '--dry-run'], $project), 'No changes made.'), 'Dry run missing');
@@ -110,7 +117,10 @@ foreach (['composer.json', 'composer.lock', 'app.php'] as $name) {
 $run(['plugin', 'sync'], $copy);
 ensure(is_file("$copy/vendor/surfacephp/device/src/Device.php"), 'Could not restore local package');
 $run(['plugin', 'update'], $copy);
-ensure(readJson("$copy/composer.json")->require->{'surfacephp/device'} === $version, 'Unexpected change to current pin');
+ensure(
+    readJson("$copy/composer.json")->require->{'surfacephp/device'} === $version,
+    'Unexpected change to current pin',
+);
 $run(['plugin', 'remove', 'device'], $project);
 ensure(readJson($installed)->packages === [], 'Expected empty project');
 echo "Offline catalog, Composer versions, edit protection, state migration, removal and recovery passed\n";

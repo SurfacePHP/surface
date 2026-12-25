@@ -14,10 +14,12 @@ putenv("SURFACE_PLUGIN_CACHE=$root/cache");
 $prefix = 'SURFACE_SAMPLE_SERVICE_';
 $settings = ['origin', 'rpId', 'ca'];
 $prepare = static function (mixed $selection) use ($project): void {
-    writeJson("$project/vendor/composer/installed.json", ['packages' => [[
-        'name' => 'test/sample-service',
-        'extra' => ['surfacephp' => ['plugin' => 'sample_service', 'desktopSettings' => $selection]],
-    ]]]);
+    writeJson("$project/vendor/composer/installed.json", [
+        'packages' => [[
+            'name' => 'test/sample-service',
+            'extra' => ['surfacephp' => ['plugin' => 'sample_service', 'desktopSettings' => $selection]],
+        ]],
+    ]);
 };
 $build = static function (array $env, string $failure = '') use ($root, $project, $prefix): ?array {
     $dest = temporary($root, 'stage-');
@@ -40,13 +42,37 @@ ensure($build([]) === null, 'Unconfigured plugin should keep its native defaults
 $expected = ['origin' => 'https://127.0.0.1:8443', 'rpId' => 'login.example.org'];
 $valid = ['ORIGIN' => 'https://127.0.0.1:8443/', 'RP_ID' => 'login.example.org'];
 ensure($build($valid) === $expected, 'Build settings missing or changed');
-foreach (['', 'http://example.com', 'https://a/b', 'https://name:password@host', 'https://host?x=1',
-    'https://host/#', 'https://host\\test', 'https://host:0', 'https://host:65536', "https://hi\n",
-    'https://host//', 'https://host:01', 'https://host..name', 'https://-host', 'https://127.1'] as $origin) {
+foreach ([
+    '',
+    'http://example.com',
+    'https://a/b',
+    'https://name:password@host',
+    'https://host?x=1',
+    'https://host/#',
+    'https://host\\test',
+    'https://host:0',
+    'https://host:65536',
+    "https://hi\n",
+    'https://host//',
+    'https://host:01',
+    'https://host..name',
+    'https://-host',
+    'https://127.1',
+] as $origin) {
     $build(['ORIGIN' => $origin], $prefix . 'ORIGIN');
 }
-foreach (['', 'localhost', 'login.', '.example.org', '127.0.0.1', '127.1', 'Login.example.com',
-    'login.example.com:123', '-host.invalid', "host.invalid\n"] as $rp) {
+foreach ([
+    '',
+    'localhost',
+    'login.',
+    '.example.org',
+    '127.0.0.1',
+    '127.1',
+    'Login.example.com',
+    'login.example.com:123',
+    '-host.invalid',
+    "host.invalid\n",
+] as $rp) {
     $build(['RP_ID' => $rp], $prefix . 'RP_ID');
 }
 foreach (['SURFACE_OTHER_KEY', 'token', ['origin', 'origin'], ['path'], ['origin' => true]] as $selection) {
@@ -61,11 +87,28 @@ file_put_contents($file, str_repeat('!', 65537));
 $build(['CA_FILE' => $file], $prefix . 'CA_FILE');
 file_put_contents($file, "-----BEGIN CERTIFICATE-----\ninvalid\n-----END CERTIFICATE-----\n");
 $build(['CA_FILE' => $file], $prefix . 'CA_FILE');
-run(['openssl', 'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-noenc',
-    '-days', '1', '-subj', '/CN=Example CA', '-addext', 'basicConstraints=critical,CA:TRUE',
-    '-keyout', "$root/key", '-out', $file]);
+run([
+    'openssl',
+    'req',
+    '-x509',
+    '-newkey',
+    'ec',
+    '-pkeyopt',
+    'ec_paramgen_curve:prime256v1',
+    '-noenc',
+    '-days',
+    '1',
+    '-subj',
+    '/CN=Example CA',
+    '-addext',
+    'basicConstraints=critical,CA:TRUE',
+    '-keyout',
+    "$root/key",
+    '-out',
+    $file,
+]);
 $cert = file_get_contents($file);
-ensure($build($valid + ['CA_FILE' => $file]) === $expected + ['ca' => $cert], 'Wrong CA certificate');
+ensure($build($valid + ['CA_FILE' => $file]) === ($expected + ['ca' => $cert]), 'Wrong CA certificate');
 foreach ([$cert, file_get_contents("$root/key"), "unexpected\n"] as $extra) {
     file_put_contents($file, $cert . $extra);
     $build(['CA_FILE' => $file], $prefix . 'CA_FILE');

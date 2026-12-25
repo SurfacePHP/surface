@@ -46,7 +46,10 @@ function storageScenario(string $scenario): Generator
                 yield SecureStorage::get($invalid);
                 throw new LogicException('Accepted bad name');
             } catch (NativePluginException $e) {
-                checkStorage($e->reason !== '' && ($invalid === '' || !str_contains($e->reason, $invalid)), 'Bad error');
+                checkStorage(
+                    $e->reason !== '' && ($invalid === '' || !str_contains($e->reason, $invalid)),
+                    'Bad error',
+                );
             }
         }
         try {
@@ -70,7 +73,10 @@ function storageScenario(string $scenario): Generator
                 yield SecureStorage::get($key);
                 throw new LogicException('Missing key returned data');
             } catch (NativePluginException $e) {
-                checkStorage($e->reason === 'Secure storage unavailable or encrypted data cannot be accessed', 'Bad reset error');
+                checkStorage(
+                    $e->reason === 'Secure storage unavailable or encrypted data cannot be accessed',
+                    'Bad reset error',
+                );
             }
         }
         checkStorage((yield Native::request('test_storage', 'retained')) === true, 'Read changed storage');
@@ -89,7 +95,9 @@ function storageScenario(string $scenario): Generator
 function runStorage(Generator $scenario, Signal $result, mixed $value = null, ?Throwable $error = null): void
 {
     try {
-        $next = $error ? $scenario->throw($error) : (func_num_args() === 2 ? $scenario->current() : $scenario->send($value));
+        $next = $error
+            ? $scenario->throw($error)
+            : (func_num_args() === 2 ? $scenario->current() : $scenario->send($value));
         if (!$scenario->valid()) {
             $result->value = $scenario->getReturn();
             return;
@@ -99,7 +107,9 @@ function runStorage(Generator $scenario, Signal $result, mixed $value = null, ?T
             static fn(Throwable $e) => runStorage($scenario, $result, null, $e),
         );
     } catch (Throwable $e) {
-        $result->value = $e instanceof LogicException ? $e->getMessage() : 'Storage operation failed at ' . $e->getLine();
+        $result->value = $e instanceof LogicException
+            ? $e->getMessage()
+            : 'Storage operation failed at ' . $e->getLine();
     }
 }
 
@@ -111,18 +121,31 @@ $action = static function (string $name) use ($result): void {
     }
 };
 if ($scenario = getenv('SURFACE_STORAGE_PROBE')) {
-    checkStorage(str_starts_with((string) getenv('SURFACE_APP_ID'), 'dev.surfacephp.teststorage'), 'Test application required');
+    checkStorage(
+        str_starts_with((string) getenv('SURFACE_APP_ID'), 'dev.surfacephp.teststorage'),
+        'Test application required',
+    );
     $action($scenario);
     $start = microtime(true);
-    while ($result->value === 'Working' && microtime(true) - $start < 10) {
+    while ($result->value === 'Working' && (microtime(true) - $start) < 10) {
         \Surface\NativeRequest::tick();
         usleep(10000);
     }
     App::run(new Text('response', 'Storage result: ' . $result->value));
 } else {
-    App::run(static fn() => new Column('root', [
-        new Text('result', $result->value, fontSize: 20),
-        ...array_map(static fn($op) => new Button($op, ucfirst($op), static fn() => $action($op)),
-            ['create', 'reset', 'remove', 'absent']),
-    ], padding: 16, spacing: 8), 'Storage fixture');
+    App::run(
+        static fn() => new Column(
+            'root',
+            [
+                new Text('result', $result->value, fontSize: 20),
+                ...array_map(
+                    static fn($op) => new Button($op, ucfirst($op), static fn() => $action($op)),
+                    ['create', 'reset', 'remove', 'absent'],
+                ),
+            ],
+            padding: 16,
+            spacing: 8,
+        ),
+        'Storage fixture',
+    );
 }

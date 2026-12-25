@@ -20,16 +20,16 @@ $snapshot = static function (string $path): array {
 };
 $failed = [];
 $cases = [
-    ['sdk', 'sync'],
-    ['sdk', 'remove', 'clipboard'],
-    ['sdk', 'add', 'files'],
-    ['sdk', 'update'],
-    ['sdk', 'update', '--dry-run'],
-    ['package', 'add', 'device'],
-    ['package', 'add', 'surfacephp/device'],
-    ['lock', 'sync'],
-    ['lock', 'add', 'device'],
-    ['lock', 'remove', 'clipboard'],
+    ['sdk',     'sync'],
+    ['sdk',     'remove', 'clipboard'],
+    ['sdk',     'add',    'files'],
+    ['sdk',     'update'],
+    ['sdk',     'update', '--dry-run'],
+    ['package', 'add',    'device'],
+    ['package', 'add',    'surfacephp/device'],
+    ['lock',    'sync'],
+    ['lock',    'add',    'device'],
+    ['lock',    'remove', 'clipboard'],
 ];
 foreach ($cases as $index => $case) {
     $type = array_shift($case);

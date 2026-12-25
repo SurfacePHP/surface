@@ -86,6 +86,10 @@ jobs:
       - name: Build plugins
         if: inputs.private_plugins || inputs.candidate
         run: bash platform/macos/build-plugins.sh
+      - name: Test all signed macOS release libraries
+        if: inputs.candidate
+        run: |
+          python3 -B tests/desktop-probes.py --libraries ".surface/plugins/macos/$(uname -m)" --report artifacts/abi.json
       - name: Build SDK
         run: bash platform/macos/build-sdk.sh
       - name: Verify Apple signing requirements and ad hoc macOS packaging
@@ -112,7 +116,11 @@ jobs:
       - uses: ./.github/actions/build-studio
       - name: Package SDK
         run: |
-          if [[ -n "${SURFACE_LOCAL_CATALOG:-}" ]]; then test "$SURFACE_PACKAGE_MODE" = --with-studio; fi
+          if [[ -n "${SURFACE_LOCAL_CATALOG:-}" ]]; then
+            test "$SURFACE_PACKAGE_MODE" = --with-studio
+            mkdir -p artifacts/release
+            cp -R candidate/catalog artifacts/release/
+          fi
           arch="$(uname -m)"
           case "$arch" in
             arm64) target=macos-arm64 ;;
@@ -132,7 +140,7 @@ jobs:
     if: ${{ !inputs.simulator_run }}
     runs-on: macos-15
     env:
-      CARGO_BUILD_JOBS: ${{ inputs.ios_only && '3' || '1' }}
+      CARGO_BUILD_JOBS: ${{ (inputs.ios_only || inputs.candidate) && '3' || '1' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -163,7 +171,7 @@ jobs:
         with:
           platform: ios
       - name: Validate all iOS plugin sources before building the runtime
-        if: inputs.ios_only && steps.go.outputs.hit != 'true'
+        if: (inputs.ios_only || inputs.candidate) && steps.go.outputs.hit != 'true'
         run: |
           python3 apps/surface-go/prepare.py "$RUNNER_TEMP/surface-go"
           php platform/apple/plugins/select.php "$RUNNER_TEMP/surface-go" > "$RUNNER_TEMP/plugins.txt"
@@ -188,11 +196,7 @@ jobs:
         run: |
           mkdir -p artifacts
           sdk="$RUNNER_TEMP/ios-cli"
-          mkdir -p "$sdk/Surface.app/Contents/MacOS"
-          ln -s "$(command -v php)" "$sdk/Surface.app/Contents/MacOS/php"
-          cp scripts/{mobile,plugins,cli}.php "$sdk/"
-          cp platform/macos/surface.sh "$sdk/surface"
-          bash platform/macos/stage-ios.sh "$sdk"
+          bash tests/stage-ios-cli.sh "$sdk"
           export APPLE_PHP_PREFIX="$(cat ".surface/apple/php-8.5.12/$APPLE_TARGET/17.0/install-path")"
           export APPLE_APP_OUTPUT="$PWD/dist/apple/$APPLE_TARGET"
           export SURFACE_APPLE_APP_ID=dev.surfacephp.smoke SURFACE_IOS_TARGET="$APPLE_TARGET"
@@ -235,7 +239,7 @@ jobs:
           cp "$result" artifacts/ios-result.json
           php tests/smoke.php ios
       - name: Package interactive counter using the simulator smoke runtime
-        if: inputs.ios_only
+        if: inputs.ios_only || inputs.candidate
         run: |
           set -euo pipefail
           smoke="$(find "dist/apple/$APPLE_TARGET" -name SurfacePHP.app -type d -print -quit)"
@@ -248,7 +252,7 @@ jobs:
           ditto -c -k --norsrc --keepParent "$bundle" artifacts/SurfacePHP.app.zip
           unzip -tq artifacts/SurfacePHP.app.zip
       - name: Build and launch Surface Go on the iOS simulator
-        if: inputs.ios_only
+        if: inputs.ios_only || inputs.candidate
         run: |
           set -euo pipefail
           if [[ "${{ steps.go.outputs.hit }}" != true ]]; then
@@ -264,6 +268,12 @@ jobs:
           xcrun simctl spawn "$device" launchctl list | awk '/dev.surfacephp.go/ && $1 ~ /^[0-9]+$/ { found=1 } END { exit !found }'
           xcrun simctl io "$device" screenshot artifacts/surface-go.png
           ditto -c -k --keepParent "$bundle" artifacts/SurfaceGo.app.zip
+      - name: Test twelve Go operations, preview and stateful reload on iPhone and iPad
+        if: inputs.candidate
+        run: |
+          composer install --no-dev --no-interaction --no-progress
+          ditto -x -k artifacts/SurfaceGo.app.zip "$RUNNER_TEMP/ios-pairing"
+          php tests/ios-go.php "$RUNNER_TEMP/ios-pairing/SurfacePHP.app" --plugins
       - name: Cache simulator packages for PHP-only changes
         if: inputs.ios_only && steps.go.outputs.hit != 'true'
         run: |

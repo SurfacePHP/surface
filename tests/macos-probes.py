@@ -60,7 +60,7 @@ def execute(args, folder, report):
     report["probeSha256"] = digest(binary)
     for slug, record in report["cases"].items():
         name = slug.replace("-", "_")
-        library = folder / f"libsurface_plugin_{name}.dylib"
+        library = (args.libraries or folder) / f"libsurface_plugin_{name}.dylib"
 
         def probe(stage, identity=service):
             line = run(record, binary, library, name, stage, identity=identity)
@@ -70,8 +70,11 @@ def execute(args, folder, report):
             print(slug, stage, line, flush=True)
 
         try:
-            run(record, "bash", args.plugins / slug / "native/macos/build.sh", library)
-            run(record, "codesign", "--force", "--sign", "-", library)
+            if args.libraries is None:
+                run(record, "bash", args.plugins / slug / "native/macos/build.sh", library)
+                run(record, "codesign", "--force", "--sign", "-", library)
+            if library.is_symlink() or not library.is_file():
+                raise RuntimeError("Expected a regular plugin library")
             run(record, "codesign", "--verify", "--strict", library)
             record["librarySha256"] = digest(library)
             probe("abi")
@@ -85,6 +88,8 @@ def execute(args, folder, report):
                     probe("cleanup")
             if record["sources"] != inputs(args.plugins, slug):
                 raise RuntimeError("Package changed during run")
+            if record["librarySha256"] != digest(library):
+                raise RuntimeError("Library changed during run")
             record["status"] = "PASS"
         except (OSError, RuntimeError, sp.SubprocessError) as exc:
             record.update(status="FAIL", reason=str(exc))
@@ -96,6 +101,7 @@ def execute(args, folder, report):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--plugins", type=Path, help="Trusted local plugin root (default: kit or checkout)")
+    parser.add_argument("--libraries", type=Path, help="Verify and exercise already signed release dylibs")
     parser.add_argument("--package", action="append", choices=PACKAGES)
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--check-sources", action="store_true", help="Check local inputs only, without Xcode")
@@ -103,6 +109,10 @@ def main():
     args = parser.parse_args()
     if args.report.exists() or args.report.is_symlink():
         parser.error("Choose a new report file")
+    if args.libraries:
+        if args.check_sources or not args.libraries.is_dir() or args.libraries.is_symlink():
+            parser.error("--libraries requires a directory and a runtime run")
+        args.libraries = args.libraries.resolve()
     if args.keychain and (args.check_sources or (args.package and "secure-storage" not in args.package)):
         parser.error("--keychain requires a runtime run including secure-storage")
     cases = {slug: dict(status="NOT_RUN", commands=[], observations={}) for slug in args.package or PACKAGES}

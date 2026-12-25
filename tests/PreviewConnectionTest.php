@@ -207,15 +207,18 @@ final class PreviewConnectionTest extends TestCase
         require __DIR__ . '/fixtures/native-request-host.php';
         $history = [];
         $handler = HandlerStack::create(new MockHandler([
-            new Response(200, [], json_encode(['ok' => true, 'snapshot' => [
-                'version' => 1,
-                'root' => ['id' => 'paired'],
-                'calls' => [[
-                    'id' => 'late-device-result',
-                    'method' => 'Preview.plugin',
-                    'arguments' => ['example', 'start', ['id' => 'later']],
-                ]],
-            ]], JSON_THROW_ON_ERROR)),
+            new Response(200, [], json_encode([
+                'ok' => true,
+                'snapshot' => [
+                    'version' => 1,
+                    'root' => ['id' => 'paired'],
+                    'calls' => [[
+                        'id' => 'late-device-result',
+                        'method' => 'Preview.plugin',
+                        'arguments' => ['example', 'start', ['id' => 'later']],
+                    ]],
+                ],
+            ], JSON_THROW_ON_ERROR)),
             new Response(200, [], '{"ok":true,"snapshot":{"version":1,"root":{"id":"unexpected"}}}'),
         ]));
         $handler->push(Middleware::history($history));
@@ -250,17 +253,25 @@ final class PreviewConnectionTest extends TestCase
         $replies = [];
         foreach (['one', 'two'] as $id) {
             $calls[] = ['id' => $id, 'method' => 'Preview.plugin', 'arguments' => ['device', 'info', (object) []]];
-            $replies[] = new Response(200, [], json_encode(['ok' => true, 'snapshot' => [
-                'version' => 1,
-                'root' => ['id' => "result-$id"],
-                'calls' => [['id' => "call-$id", 'method' => 'Screen.keepAwake', 'arguments' => [$id === 'one']]],
-            ]], JSON_THROW_ON_ERROR));
+            $replies[] = new Response(200, [], json_encode([
+                'ok' => true,
+                'snapshot' => [
+                    'version' => 1,
+                    'root' => ['id' => "result-$id"],
+                    'calls' => [['id' => "call-$id", 'method' => 'Screen.keepAwake', 'arguments' => [$id === 'one']]],
+                ],
+            ], JSON_THROW_ON_ERROR));
         }
         $history = [];
         $handler = HandlerStack::create(new MockHandler([
-            new Response(200, [], json_encode(['ok' => true, 'snapshot' => [
-                'version' => 1, 'root' => ['id' => 'paired'], 'calls' => $calls,
-            ]], JSON_THROW_ON_ERROR)),
+            new Response(200, [], json_encode([
+                'ok' => true,
+                'snapshot' => [
+                    'version' => 1,
+                    'root' => ['id' => 'paired'],
+                    'calls' => $calls,
+                ],
+            ], JSON_THROW_ON_ERROR)),
             ...$replies,
         ]));
         $handler->push(Middleware::history($history));
@@ -283,14 +294,18 @@ final class PreviewConnectionTest extends TestCase
     {
         $responses = [];
         for ($i = 0; $i < 5; ++$i) {
-            $responses[] = new Response(200, [], json_encode(['ok' => true, 'snapshot' => [
-                'version' => 1,
-                'root' => ['id' => "frame-$i"],
-                'calls' => [[
-                    'id' => "missing-$i", 'method' => 'Preview.plugin',
-                    'arguments' => ['unavailable', 'start', (object) []],
-                ]],
-            ]], JSON_THROW_ON_ERROR));
+            $responses[] = new Response(200, [], json_encode([
+                'ok' => true,
+                'snapshot' => [
+                    'version' => 1,
+                    'root' => ['id' => "frame-$i"],
+                    'calls' => [[
+                        'id' => "missing-$i",
+                        'method' => 'Preview.plugin',
+                        'arguments' => ['unavailable', 'start', (object) []],
+                    ]],
+                ],
+            ], JSON_THROW_ON_ERROR));
         }
         $responses[] = new Response(200, [], '{"ok":true,"snapshot":{"version":1,"root":{"id":"reload"}}}');
         $responses[] = new Response(200, [], '{"ok":true,"snapshot":{"version":1,"root":{"id":"final"}}}');
@@ -319,12 +334,17 @@ final class PreviewConnectionTest extends TestCase
     {
         $id = str_repeat('a', 32);
         $frame = static fn(string $name, array $fields = []) => new Response(200, [], json_encode([
-            'ok' => true, 'snapshot' => ['version' => 1, 'root' => ['id' => $name]] + $fields,
+            'ok' => true,
+            'snapshot' => ['version' => 1, 'root' => ['id' => $name]] + $fields,
         ], JSON_THROW_ON_ERROR));
-        $initial = ['calls' => [[
-            'id' => $id, 'method' => 'Preview.plugin', 'arguments' => ['unavailable', 'read', (object) []],
-        ]]];
-        foreach ([$id, str_repeat('b', 32), null] as $pending) {
+        $initial = [
+            'calls' => [[
+                'id' => $id,
+                'method' => 'Preview.plugin',
+                'arguments' => ['unavailable', 'read', (object) []],
+            ]],
+        ];
+        foreach ([$id, str_repeat('b', 32), null, true, [$id], (object) ['id' => $id]] as $pending) {
             $history = [];
             $handler = HandlerStack::create(new MockHandler([
                 $frame('start', $initial),
@@ -346,7 +366,10 @@ final class PreviewConnectionTest extends TestCase
             self::assertSame(['action' => 'snapshot', 'checkPluginResult' => $id], $query);
             if ($pending === $id) {
                 self::assertSame('accepted', json_decode($connection->tick())->root->id);
-                self::assertSame((string) $history[1]['request']->getBody(), (string) $history[3]['request']->getBody());
+                self::assertSame(
+                    (string) $history[1]['request']->getBody(),
+                    (string) $history[3]['request']->getBody(),
+                );
             } else {
                 self::assertNull($connection->tick());
                 if (isset($history[3])) {

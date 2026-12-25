@@ -8,7 +8,9 @@ require getenv('SURFACE_AUTOLOAD');
 require __DIR__ . '/vendor/autoload.php';
 require __DIR__ . '/operations.php';
 
-probePanel('Biometric probe', ['Invalid', 'Unavailable', 'Available', 'Unlock', 'Failure'],
+probePanel(
+    'Biometric probe',
+    ['Invalid', 'Unavailable', 'Available', 'Unlock', 'Failure'],
     static function (string $name): Generator {
         if ($name === 'Invalid') {
             foreach (['', ' ', "a\0b"] as $bad) {
@@ -41,4 +43,5 @@ probePanel('Biometric probe', ['Invalid', 'Unavailable', 'Available', 'Unlock', 
         $matched = yield Biometrics::authenticate('Unlock test screen');
         verifyResult(is_bool($matched), 'Authentication type');
         return $matched ? 'Match' : 'Cancelled';
-    });
+    },
+);

@@ -7,12 +7,24 @@ require __DIR__ . '/display.php';
 $ui = new TestDisplay($argv[1]);
 $dir = $ui->dir;
 $env = array_intersect_key($ui->env, array_flip([
-    'PATH', 'DISPLAY', 'SURFACE_TEST_DISPLAY', 'XAUTHORITY', 'GDK_BACKEND',
-    'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'SURFACE_LOCAL_RELEASE', 'TESSDATA_PREFIX',
+    'PATH',
+    'DISPLAY',
+    'SURFACE_TEST_DISPLAY',
+    'XAUTHORITY',
+    'GDK_BACKEND',
+    'XDG_DATA_HOME',
+    'XDG_CACHE_HOME',
+    'SURFACE_LOCAL_RELEASE',
+    'TESSDATA_PREFIX',
 ])) + [
-    'HOME' => $dir, 'LANG' => 'C.UTF-8', 'TMPDIR' => $dir, 'SURFACE_DATA_DIR' => $dir,
-    'COMPOSER_DISABLE_NETWORK' => '1', 'DBUS_SESSION_BUS_ADDRESS' => 'disabled:',
-    'GSETTINGS_BACKEND' => 'memory', 'GTK_A11Y' => 'none',
+    'HOME' => $dir,
+    'LANG' => 'C.UTF-8',
+    'TMPDIR' => $dir,
+    'SURFACE_DATA_DIR' => $dir,
+    'COMPOSER_DISABLE_NETWORK' => '1',
+    'DBUS_SESSION_BUS_ADDRESS' => 'disabled:',
+    'GSETTINGS_BACKEND' => 'memory',
+    'GTK_A11Y' => 'none',
 ];
 touch("$dir/fixture");
 output([SDK, 'new', "$dir/Example"], $dir, $env);
@@ -21,8 +33,10 @@ copy(__DIR__ . '/runtime/push/app.php', "$dir/Example/app.php");
 output([SDK, 'build', "$dir/Example", "$dir/Bundle"], $dir, $env);
 removeTree("$dir/Example");
 writeJson("$ui->artifacts/inputs.json", [
-    'app' => hash_file('sha256', "$dir/Bundle/app/app.php"), 'probe' => hash_file('sha256', __FILE__),
-    'provider' => hash_file('sha256', __DIR__ . '/ntfy-fixture.py'), 'host' => hash_file('sha256', "$dir/Bundle/surface.bin"),
+    'app' => hash_file('sha256', "$dir/Bundle/app/app.php"),
+    'probe' => hash_file('sha256', __FILE__),
+    'provider' => hash_file('sha256', __DIR__ . '/ntfy-fixture.py'),
+    'host' => hash_file('sha256', "$dir/Bundle/surface.bin"),
 ]);
 $env['SURFACE_NTFY_TOKEN'] = bin2hex(random_bytes(32));
 $log = fopen("$ui->artifacts/service.log", 'x');
@@ -32,11 +46,14 @@ try {
     $env['SURFACE_NTFY_SERVER'] = "https://127.0.0.1:$port";
     file_put_contents("$dir/bad.pem", "invalid\n");
     foreach ([
-        'disabled' => 'Disabled', 'untrusted' => 'Untrusted', 'badca' => 'Untrusted',
-        'pending' => 'Waiting', 'stream' => 'Stream verified',
+        'disabled' => 'Disabled',
+        'untrusted' => 'Untrusted',
+        'badca' => 'Untrusted',
+        'pending' => 'Waiting',
+        'stream' => 'Stream verified',
     ] as $case => $expected) {
-        $ui->env = $env + ['SURFACE_NTFY_TOPIC' => $case === 'disabled' ? 'invalid/path' : 'test-room',
-            'PUSH_TEST_MODE' => $case];
+        $ui->env = $env
+        + ['SURFACE_NTFY_TOPIC' => $case === 'disabled' ? 'invalid/path' : 'test-room', 'PUSH_TEST_MODE' => $case];
         if ($case !== 'untrusted') {
             $ui->env['SURFACE_NTFY_CA_FILE'] = $case === 'badca' ? "$dir/bad.pem" : "$dir/ca.pem";
         }
@@ -54,7 +71,7 @@ try {
         }
         $before = microtime(true);
         $ui->close();
-        ensure(microtime(true) - $before < 3, 'Blocked closing a subscription');
+        ensure((microtime(true) - $before) < 3, 'Blocked closing a subscription');
         if ($case === 'pending') {
             until(static fn() => is_file("$dir/cancelled-1"), 'Interrupted pending registration', 3);
         } elseif ($case !== 'stream') {

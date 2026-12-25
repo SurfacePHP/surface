@@ -100,10 +100,15 @@ final class TestDisplay
 
     public function waitForWindow(string $title): void
     {
-        until(function () use ($title) {
-            $this->pid();
-            return trim(output([$this->probe, 'find', $title], env: $this->env));
-        }, "Window $title", 20, 10_000);
+        until(
+            function () use ($title) {
+                $this->pid();
+                return trim(output([$this->probe, 'find', $title], env: $this->env));
+            },
+            "Window $title",
+            20,
+            10_000,
+        );
     }
 
     public function focus(string $title, array $size = []): void
@@ -197,10 +202,17 @@ final class TestDisplay
     {
         // Keep all observations on one frame. A dark heading and a light
         // button may require different filters on the same screenshot.
-        $matches = static fn(array $readings): bool => array_any($readings, static fn(string $actual) =>
-            stripos(str_replace(' ', '', $actual), str_replace(' ', '', $text)) !== false)
-            && array_all($also, static fn(string $extra) =>
-                array_any($readings, static fn(string $actual) => str_contains($actual, $extra)));
+        $matches = static fn(array $readings): bool => (
+            array_any(
+                $readings,
+                static fn(string $actual) => (
+                    stripos(str_replace(' ', '', $actual), str_replace(' ', '', $text)) !== false
+                ),
+            )
+            && array_all($also, static fn(
+                string $extra,
+            ) => array_any($readings, static fn(string $actual) => str_contains($actual, $extra)))
+        );
         return until(
             function () use ($name, $matches) {
                 $readings = [textOf($this->rows($name))];
@@ -243,9 +255,9 @@ final class TestDisplay
                     $target,
                 ]);
                 $point = position(words($target), $text);
-                return $point
-                    ? [intdiv($point[0], 2), intdiv($point[1], 2)]
-                    : position($this->lightText('action'), $text);
+                return (
+                    $point ? [intdiv($point[0], 2), intdiv($point[1], 2)] : position($this->lightText('action'), $text)
+                );
             },
             "Control $text",
             10,

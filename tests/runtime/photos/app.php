@@ -71,7 +71,17 @@ $pick = static function () use ($dir, $status): void {
         quality: $case === 'quality' ? 0.25 : null,
     );
 };
-App::run(static fn() => new Column('panel', [
-    new Text('status', $status->value, fontSize: 22),
-    new Button('choose', 'Choose', $pick),
-], padding: 18, spacing: 12), 'Photo selection', 460, 180);
+App::run(
+    static fn() => new Column(
+        'panel',
+        [
+            new Text('status', $status->value, fontSize: 22),
+            new Button('choose', 'Choose', $pick),
+        ],
+        padding: 18,
+        spacing: 12,
+    ),
+    'Photo selection',
+    460,
+    180,
+);

@@ -24,8 +24,10 @@ function expectNativeError(Closure $start, string $message = ''): Generator
     try {
         yield $start();
     } catch (NativePluginException $failure) {
-        verifyResult($failure->reason !== '' && ($message === '' || str_contains($failure->reason, $message)),
-            "Unexpected error for {$failure->operation}");
+        verifyResult(
+            $failure->reason !== '' && ($message === '' || str_contains($failure->reason, $message)),
+            "Unexpected error for {$failure->operation}",
+        );
         return;
     }
     throw new LogicException('Expected platform error');
@@ -34,7 +36,9 @@ function expectNativeError(Closure $start, string $message = ''): Generator
 function stepProbe(Generator $action, Signal $result, mixed $value = null, ?Throwable $failure = null): void
 {
     try {
-        $request = $failure ? $action->throw($failure) : (func_num_args() === 2 ? $action->current() : $action->send($value));
+        $request = $failure
+            ? $action->throw($failure)
+            : (func_num_args() === 2 ? $action->current() : $action->send($value));
         if (!$action->valid()) {
             $result->value = $action->getReturn();
             return;
@@ -46,7 +50,8 @@ function stepProbe(Generator $action, Signal $result, mixed $value = null, ?Thro
         );
     } catch (Throwable $error) {
         // Never show provider payloads, app credentials or arbitrary error strings.
-        $result->value = $error instanceof LogicException ? 'Failed: ' . $error->getMessage()
+        $result->value = $error instanceof LogicException
+            ? 'Failed: ' . $error->getMessage()
             : 'Failed: ' . $error::class . ' line ' . $error->getLine();
     }
 }
@@ -72,9 +77,25 @@ function probePanel(string $title, array $actions, Closure $scenario, int $timeo
         App::run(new Text('result', $result->value));
         return;
     }
-    App::run(static fn() => new Column('panel', [
-        new Text('result', $result->value, fontSize: 19),
-        ...array_map(static fn($label, $i) => new Button("action-$i", $label, static fn() => $start($label),
-            disabled: $result->value === 'Working'), $actions, array_keys($actions)),
-    ], padding: 16, spacing: 8), $title);
+    App::run(
+        static fn() => new Column(
+            'panel',
+            [
+                new Text('result', $result->value, fontSize: 19),
+                ...array_map(
+                    static fn($label, $i) => new Button(
+                        "action-$i",
+                        $label,
+                        static fn() => $start($label),
+                        disabled: $result->value === 'Working',
+                    ),
+                    $actions,
+                    array_keys($actions),
+                ),
+            ],
+            padding: 16,
+            spacing: 8,
+        ),
+        $title,
+    );
 }

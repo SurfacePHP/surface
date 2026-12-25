@@ -59,8 +59,10 @@ removeTree($project);
 $path = "$bundle/sdk/src/App.php";
 $installed = dirname(SDK) . '/sdk/src/App.php';
 $before = hash_file('sha256', $installed);
-ensure($before === hash_file('sha256', $path) && !is_link($path) && fileinode($path) !== fileinode($installed),
-    'Expected a private app copy of App.php');
+ensure(
+    $before === hash_file('sha256', $path) && !is_link($path) && fileinode($path) !== fileinode($installed),
+    'Expected a private app copy of App.php',
+);
 $instrumented = preg_replace(
     '/public static function tick\(\): \?string\s*\{/',
     '$0' . "\n        file_put_contents(getenv('TICK_TRACE'), hrtime(true) . PHP_EOL, FILE_APPEND);",
@@ -74,8 +76,10 @@ $ui->visible('initial', 'Sleeping');
 $renderer = readJson($settings);
 ensure($renderer->sapi === 'embed', 'Expected the embedded PHP runtime');
 if (getenv('SURFACE_TEST_XVFB') && !getenv('GSK_RENDERER') && !getenv('GDK_DISABLE')) {
-    ensure($renderer->renderer === 'cairo' && $renderer->disabled === 'gl,vulkan' && $renderer->software !== '1',
-        'Unexpected renderer on Xvfb: ' . json_encode($renderer));
+    ensure(
+        $renderer->renderer === 'cairo' && $renderer->disabled === 'gl,vulkan' && $renderer->software !== '1',
+        'Unexpected renderer on Xvfb: ' . json_encode($renderer),
+    );
 }
 $count = static fn() => count(file($ticks, FILE_IGNORE_NEW_LINES));
 $quiet = static function (string $phase) use ($ui, $count): void {
@@ -91,20 +95,24 @@ for ($i = 1; $i <= 2; ++$i) {
     $baseline = $count();
     $ui->press('Listen');
     $ui->visible("listen-$i", 'Listening');
-    until(static fn() => $count() >= $baseline + 4, 'Callback did not wake polling', 5, 50_000);
+    until(static fn() => $count() >= ($baseline + 4), 'Callback did not wake polling', 5, 50_000);
     $ui->press('Release');
     $ui->visible("release-$i", 'Sleeping');
     $quiet("released $i");
     $beforeRequest = $count();
     $ui->press('Request');
     $ui->visible("result-$i", 'Completed 5');
-    ensure($count() - $beforeRequest === 2, 'Expected one tick for each of two chained native requests');
+    ensure(($count() - $beforeRequest) === 2, 'Expected one tick for each of two chained native requests');
     $quiet("completed $i");
 }
 $ui->close();
 ensure(hash_file('sha256', $installed) === $before, 'Installed SDK changed');
 writeJson("$ui->artifacts/observations.json", [
-    'appClass' => $before, 'instrumented' => hash_file('sha256', $path),
-    'runtime' => hash_file('sha256', "$bundle/surface.bin"), 'ticks' => $count(),
-    'idleWindows' => 5, 'chains' => 2, 'renderer' => $renderer,
+    'appClass' => $before,
+    'instrumented' => hash_file('sha256', $path),
+    'runtime' => hash_file('sha256', "$bundle/surface.bin"),
+    'ticks' => $count(),
+    'idleWindows' => 5,
+    'chains' => 2,
+    'renderer' => $renderer,
 ]);

@@ -18,7 +18,11 @@ function portalChecks(string $case): Generator
         foreach ([true, false] as $enabled) {
             yield from expectNativeError(static fn() => Screenshots::protect($enabled), 'unsupported');
         }
-        foreach ([Screenshots::watchRecording(...), Screenshots::nextRecordingChange(...), Screenshots::stopWatching(...)] as $call) {
+        foreach ([
+            Screenshots::watchRecording(...),
+            Screenshots::nextRecordingChange(...),
+            Screenshots::stopWatching(...),
+        ] as $call) {
             yield from expectNativeError($call, 'recording events require');
         }
         verifyResult((yield Screenshots::isProtected()) === false, 'Unsupported setting changed');
@@ -40,29 +44,48 @@ function portalChecks(string $case): Generator
             if ($type === 'screen') {
                 if ($step !== 'valid') {
                     yield from expectNativeError(Screenshots::capture(...), match ($step) {
-                        'cancel' => 'cancel', 'oversize' => 'too large', 'invalid' => 'invalid screenshot',
-                        'remote' => 'nonlocal', 'timeout' => 'timed out', default => '',
+                        'cancel' => 'cancel',
+                        'oversize' => 'too large',
+                        'invalid' => 'invalid screenshot',
+                        'remote' => 'nonlocal',
+                        'timeout' => 'timed out',
+                        default => '',
                     });
                     continue;
                 }
                 $image = yield Screenshots::capture();
-                verifyResult(is_string($image) && str_starts_with($image, "$home/data/")
-                    && is_file($image) && !is_link($image), 'Invalid screenshot path');
-                verifyResult(hash_file('sha256', $image) === hash_file('sha256', "$home/Portal Ω.png"),
-                    'Screenshot content mismatch');
-                verifyResult((fileperms($image) & 0777) === 0600 && (fileperms(dirname($image)) & 0777) === 0700,
-                    'Screenshot permissions');
+                verifyResult(
+                    is_string($image) && str_starts_with($image, "$home/data/") && is_file($image) && !is_link($image),
+                    'Invalid screenshot path',
+                );
+                verifyResult(
+                    hash_file('sha256', $image) === hash_file('sha256', "$home/Portal Ω.png"),
+                    'Screenshot content mismatch',
+                );
+                verifyResult(
+                    (fileperms($image) & 0777) === 0600 && (fileperms(dirname($image)) & 0777) === 0700,
+                    'Screenshot permissions',
+                );
                 verifyResult(unlink($image), 'Screenshot cleanup');
             } elseif ($step === 'cancel') {
                 verifyResult((yield Location::current()) === false, 'Cancellation');
             } elseif (!in_array($step, ['valid', 'fraction'], true)) {
                 yield from expectNativeError(Location::current(...), match ($step) {
-                    'invalid', 'badtime' => 'invalid location', 'timeout' => 'timed out', default => '',
+                    'invalid', 'badtime' => 'invalid location',
+                    'timeout' => 'timed out',
+                    default => '',
                 });
             } else {
                 $fix = yield Location::current();
-                verifyResult($fix == ['latitude' => 51.5, 'longitude' => -0.125, 'accuracy' => 8.5,
-                    'timestamp' => $step === 'fraction' ? 1700000000123 : 1700000000000], 'Incorrect fix or cross-session delivery');
+                verifyResult(
+                    $fix == [
+                        'latitude' => 51.5,
+                        'longitude' => -0.125,
+                        'accuracy' => 8.5,
+                        'timestamp' => $step === 'fraction' ? 1700000000123 : 1700000000000,
+                    ],
+                    'Incorrect fix or cross-session delivery',
+                );
             }
         }
     }

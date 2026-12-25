@@ -55,7 +55,11 @@ def exercise(folder, sources, report):
     def run(*args, timeout=90, check=True):
         cmd = list(map(str, args))
         report["commands"].append(cmd)
-        return sp.run(cmd, check=check, stdout=sp.PIPE, text=True, timeout=timeout).stdout.strip()
+        start = time.monotonic()
+        try:
+            return sp.run(cmd, check=check, stdout=sp.PIPE, text=True, timeout=timeout).stdout.strip()
+        finally:
+            report.setdefault("seconds", []).append(round(time.monotonic() - start, 3))
 
     def sim(*args, **kwargs):
         return run("xcrun", "simctl", *args, **kwargs)
@@ -82,7 +86,13 @@ def exercise(folder, sources, report):
     report["created"] = device
     try:
         sim("bootstatus", device, "-b", timeout=300)
-        sim("install", device, app)
+        # The first install can spend minutes initializing a new simulator's
+        # app services, even after bootstatus reports success.
+        sim("install", device, app, timeout=300)
+        installed = Path(sim("get_app_container", device, APP, "app"))
+        if digest(installed / "Probe") != digest(app / "Probe"):
+            raise RuntimeError("Different app installed on simulator")
+        report["executable"] = digest(installed / "Probe")
         for stage in ("grant", "revoke", "grant-again"):
             sim("privacy", device, "revoke" if stage == "revoke" else "grant", "location", APP)
             if stage != "revoke":

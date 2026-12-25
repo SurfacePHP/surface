@@ -3,8 +3,13 @@
 declare(strict_types=1);
 
 require __DIR__ . '/android.php';
-ensure(getenv('SURFACE_ANDROID_EPHEMERAL') === '1' && getenv('ANDROID_SERIAL') === 'emulator-5560'
-    && getenv('ADB_SERVER_PORT') === '5038' && getenv('SURFACE_ANDROID_TEST_WORK'), 'Requires the disposable AVD');
+ensure(
+    getenv('SURFACE_ANDROID_EPHEMERAL') === '1'
+    && getenv('ANDROID_SERIAL') === 'emulator-5560'
+    && getenv('ADB_SERVER_PORT') === '5038'
+    && getenv('SURFACE_ANDROID_TEST_WORK'),
+    'Requires the disposable AVD',
+);
 android('dev.surfacephp.actions', dirname($argv[1]) . '/actions-test');
 ensure(deviceShell('getprop', 'ro.kernel.qemu') === '1', 'Expected an emulator');
 $scan = ($argv[3] ?? '') === 'scan';
@@ -19,49 +24,84 @@ function offline(): bool
         preg_match_all('/^default\s.*$/m', deviceShell('ip', $family, 'route', 'show', 'table', 'all'), $matches);
         array_push($routes, ...$matches[0]);
     }
-    file_put_contents(ARTIFACTS . '/network.jsonl', json_encode(compact('wifi', 'airplane', 'active', 'routes')) . "\n",
-        FILE_APPEND);
-    return $airplane === '1' && $wifi === '0' && !$active
-        && array_all($routes, static fn($line) => str_starts_with($line, 'default dev dummy0 '));
+    file_put_contents(
+        ARTIFACTS . '/network.jsonl',
+        json_encode(compact('wifi', 'airplane', 'active', 'routes')) . "\n",
+        FILE_APPEND,
+    );
+    return $airplane === '1'
+    && $wifi === '0'
+    && !$active
+    && array_all($routes, static fn($line) => str_starts_with($line, 'default dev dummy0 '));
+}
+
+final class ActionReport
+{
+    public static array $results = [];
+    public static string $section;
 }
 
 function action(string $label, bool $tap = true): void
 {
-    global $results, $section;
-    if ($tap) tapNode(appButton($label));
-    until(static function () use ($label) {
-        foreach (nodes() as $node) {
-            if ($node['package'] !== PACKAGE) continue;
-            ensure(!str_starts_with($node['text'], 'Failed:'), $node['text']);
-            if ($node['text'] === "$label verified") return true;
-        }
-        return false;
-    }, "Visible $label result", $label === 'Position' ? 36 : 22);
-    $file = capture("$section-" . count($results[$section]['steps']) . "-$label");
-    $results[$section]['steps'][] = [
-        'action' => $label, 'result' => "$label verified", 'image' => basename($file), 'sha256' => hash_file('sha256', $file),
+    $section = ActionReport::$section;
+    if ($tap)
+        tapNode(appButton($label));
+    until(
+        static function () use ($label) {
+            foreach (nodes() as $node) {
+                if ($node['package'] !== PACKAGE)
+                    continue;
+                ensure(!str_starts_with($node['text'], 'Failed:'), $node['text']);
+                if ($node['text'] === "$label verified")
+                    return true;
+            }
+            return false;
+        },
+        "Visible $label result",
+        $label === 'Position' ? 36 : 22,
+    );
+    $file = capture("$section-" . count(ActionReport::$results[$section]['steps']) . "-$label");
+    ActionReport::$results[$section]['steps'][] = [
+        'action' => $label,
+        'result' => "$label verified",
+        'image' => basename($file),
+        'sha256' => hash_file('sha256', $file),
     ];
     echo "$section: $label verified\n";
-    writeJson(ARTIFACTS . '/observations.json', $results);
+    writeJson(ARTIFACTS . '/observations.json', ActionReport::$results);
 }
 
 function systemControl(string $name, string $package = '', float $timeout = 10): array
 {
-    return until(static function () use ($name, $package) {
-        $ui = nodes();
-        writeJson(ARTIFACTS . "/ui-$name.json", $ui);
-        return array_find($ui, static fn($node) => str_contains($node['package'], $package) && $node['enabled'] === 'true'
-            && in_array($name, [basename($node['resource-id']), $node['text'], $node['content-desc']], true));
-    }, "System UI: $name", $timeout);
+    return until(
+        static function () use ($name, $package) {
+            $ui = nodes();
+            writeJson(ARTIFACTS . "/ui-$name.json", $ui);
+            return array_find(
+                $ui,
+                static fn($node) => (
+                    str_contains($node['package'], $package)
+                    && $node['enabled'] === 'true'
+                    && in_array($name, [basename($node['resource-id']), $node['text'], $node['content-desc']], true)
+                ),
+            );
+        },
+        "System UI: $name",
+        $timeout,
+    );
 }
 
 function fixture(string $message, int $count = 1): void
 {
-    until(static function () use ($message, $count) {
-        $log = adb('logcat', '-d', '-v', 'raw', '-s', 'SurfaceFixture:I');
-        file_put_contents(ARTIFACTS . '/provider.log', $log);
-        return substr_count($log, $message) === $count;
-    }, "Fixture: $message ($count)", 8);
+    until(
+        static function () use ($message, $count) {
+            $log = adb('logcat', '-d', '-v', 'raw', '-s', 'SurfaceFixture:I');
+            file_put_contents(ARTIFACTS . '/provider.log', $log);
+            return substr_count($log, $message) === $count;
+        },
+        "Fixture: $message ($count)",
+        8,
+    );
 }
 
 function permission(string $label, string $id): void
@@ -82,14 +122,18 @@ function returnToApp(): void
 function background(): void
 {
     pressKey('HOME');
-    until(static function () {
-        $state = deviceShell('dumpsys', 'activity', 'activities', PACKAGE);
-        if (!str_contains(focus(), 'launcher') || !preg_match('/\b(?:mState|state)=STOPPED\b/', $state)) {
-            return false;
-        }
-        file_put_contents(ARTIFACTS . "/{$GLOBALS['section']}-background.txt", $state);
-        return true;
-    }, 'Activity stopped in background', 14);
+    until(
+        static function () {
+            $state = deviceShell('dumpsys', 'activity', 'activities', PACKAGE);
+            if (!str_contains(focus(), 'launcher') || !preg_match('/\b(?:mState|state)=STOPPED\b/', $state)) {
+                return false;
+            }
+            file_put_contents(ARTIFACTS . '/' . ActionReport::$section . '-background.txt', $state);
+            return true;
+        },
+        'Activity stopped in background',
+        14,
+    );
 }
 
 function testBasics(): void
@@ -143,10 +187,9 @@ function testQr(): void
 
 function testScan(): void
 {
-    global $results;
     $image = getenv('SURFACE_ANDROID_CAMERA_IMAGE');
     ensure($image && is_file($image), 'Run tests/android-qr.py first');
-    $results['scan']['camera'] = hash_file('sha256', $image);
+    ActionReport::$results['scan']['camera'] = hash_file('sha256', $image);
     deviceShell('pm', 'grant', PACKAGE, 'android.permission.CAMERA');
     action('Allowed');
     action('Decode');
@@ -164,17 +207,29 @@ function testLocation(): void
         deviceShell('pm', 'grant', PACKAGE, "android.permission.ACCESS_{$type}_LOCATION");
     }
     deviceShell('cmd', 'location', 'set-location-enabled', 'false');
-    until(static function () {
-        $ui = nodes();
-        $popup = array_find($ui, static fn($node) => $node['package'] === 'com.google.android.gms'
-            && $node['text'] === 'No location access');
-        if ($popup !== null) {
-            capture('location-disabled');
-            tapNode(systemControl('Close', 'com.google.android.gms'));
-            return false;
-        }
-        return array_any($ui, static fn($node) => $node['package'] === PACKAGE && $node['content-desc'] === 'NoService');
-    }, 'Location disabled, return to test', 18);
+    until(
+        static function () {
+            $ui = nodes();
+            $popup = array_find(
+                $ui,
+                static fn($node) => (
+                    $node['package'] === 'com.google.android.gms'
+                    && $node['text'] === 'No location access'
+                ),
+            );
+            if ($popup !== null) {
+                capture('location-disabled');
+                tapNode(systemControl('Close', 'com.google.android.gms'));
+                return false;
+            }
+            return array_any(
+                $ui,
+                static fn($node) => $node['package'] === PACKAGE && $node['content-desc'] === 'NoService',
+            );
+        },
+        'Location disabled, return to test',
+        18,
+    );
     action('NoService');
     tapNode(appButton('Settings'));
     until(static fn() => str_contains(focus(), 'com.android.settings'), 'Location settings', 10);
@@ -191,8 +246,17 @@ function testLocation(): void
         deviceShell('cmd', 'location', 'providers', 'set-test-provider-enabled', 'fused', 'true');
         foreach (['first', 'retry'] as $name) {
             tapNode(appButton('Position'));
-            deviceShell('cmd', 'location', 'providers', 'set-test-provider-location', 'fused', '--location',
-                '52.52,13.405', '--accuracy', '3');
+            deviceShell(
+                'cmd',
+                'location',
+                'providers',
+                'set-test-provider-location',
+                'fused',
+                '--location',
+                '52.52,13.405',
+                '--accuracy',
+                '3',
+            );
             action('Position', false);
             $location = deviceShell('dumpsys', 'location');
             preg_match_all('/^.*fused.*mock.*$/im', $location, $matches);
@@ -201,7 +265,8 @@ function testLocation(): void
             action('Enabled');
         }
     } finally {
-        if ($added) deviceShell('cmd', 'location', 'providers', 'remove-test-provider', 'fused');
+        if ($added)
+            deviceShell('cmd', 'location', 'providers', 'remove-test-provider', 'fused');
         deviceShell('appops', 'set', 'com.android.shell', 'android:mock_location', 'default');
     }
 }
@@ -210,7 +275,10 @@ function testNotifications(): void
 {
     tapNode(appButton('System'));
     permission('Deny', 'permission_deny_button');
-    ensure(!str_contains(deviceShell('dumpsys', 'notification', '--noredact'), 'Surface delivery'), 'Notification after refusal');
+    ensure(
+        !str_contains(deviceShell('dumpsys', 'notification', '--noredact'), 'Surface delivery'),
+        'Notification after refusal',
+    );
     permission('Notify', 'permission_allow_button');
     deviceShell('cmd', 'statusbar', 'expand-notifications');
     try {
@@ -246,8 +314,15 @@ function testShare(): void
     // Window focus can change while the app is still drawing underneath.
     systemControl('Surface chooser test');
     [$w, $h] = getimagesize(capture('share-chooser'));
-    deviceShell('input', 'swipe', (string) intdiv($w, 2), (string) round($h * .7), (string) intdiv($w, 2),
-        (string) round($h * .12), '450');
+    deviceShell(
+        'input',
+        'swipe',
+        (string) intdiv($w, 2),
+        (string) round($h * .7),
+        (string) intdiv($w, 2),
+        (string) round($h * .12),
+        '450',
+    );
     tapNode(systemControl('TextProbe'));
     fixture('Text verified');
     action('Share', false);
@@ -266,8 +341,12 @@ function testLinks(): void
             deviceShell('pm', 'disable-user', '--user', '0', $app);
         }
     }
-    foreach (['Show' => 'Pin verified', 'Search' => 'Query verified', 'Directions' => 'Route verified',
-        'Store' => 'Store link verified'] as $action => $expected) {
+    foreach ([
+        'Show' => 'Pin verified',
+        'Search' => 'Query verified',
+        'Directions' => 'Route verified',
+        'Store' => 'Store link verified',
+    ] as $action => $expected) {
         tapNode(appButton($action));
         fixture($expected);
         action($action, false);
@@ -284,13 +363,29 @@ function testShortcut(): void
     action('Empty');
     foreach (['cancel', 'add'] as $step) {
         tapNode(appButton('Pin'));
-        $confirm = until(static function () use ($step) {
-            $ui = nodes();
-            writeJson(ARTIFACTS . "/pin-$step.json", $ui);
-            return array_find($ui, static fn($node) => str_contains($node['package'], 'launcher') && $node['enabled'] === 'true'
-                && (in_array(basename($node['resource-id']), ['add_button', 'accept', 'button1'], true)
-                || in_array(strtolower($node['text']), ['add', 'add automatically', 'add to home screen'], true)));
-        }, 'Launcher pin request', 10);
+        $confirm = until(
+            static function () use ($step) {
+                $ui = nodes();
+                writeJson(ARTIFACTS . "/pin-$step.json", $ui);
+                return array_find(
+                    $ui,
+                    static fn($node) => (
+                        str_contains($node['package'], 'launcher')
+                        && $node['enabled'] === 'true'
+                        && (
+                            in_array(basename($node['resource-id']), ['add_button', 'accept', 'button1'], true)
+                            || in_array(
+                                strtolower($node['text']),
+                                ['add', 'add automatically', 'add to home screen'],
+                                true,
+                            )
+                        )
+                    ),
+                );
+            },
+            'Launcher pin request',
+            10,
+        );
         capture("pin-$step");
         if ($step === 'cancel') {
             pressKey('BACK');
@@ -314,7 +409,15 @@ function testShortcut(): void
 function testVoice(): void
 {
     // A test service holds the request and reports cancellation. Do not use a real voice.
-    $engines = deviceShell('cmd', 'package', 'query-services', '--brief', '--components', '-a', 'android.intent.action.TTS_SERVICE');
+    $engines = deviceShell(
+        'cmd',
+        'package',
+        'query-services',
+        '--brief',
+        '--components',
+        '-a',
+        'android.intent.action.TTS_SERVICE',
+    );
     file_put_contents(ARTIFACTS . '/engines.txt', $engines);
     foreach (explode("\n", $engines) as $engine) {
         if (preg_match('/^([\w.]+)\//', trim($engine), $match) && $match[1] !== 'dev.surfacephp.fixture') {
@@ -323,9 +426,21 @@ function testVoice(): void
     }
     deviceShell('settings', 'put', 'secure', 'tts_default_synth', 'dev.surfacephp.fixture');
     // The platform's TtsEngines uses PackageManager.MATCH_DEFAULT_ONLY.
-    $active = deviceShell('cmd', 'package', 'query-services', '--brief', '--components', '--query-flags', '65536',
-        '-a', 'android.intent.action.TTS_SERVICE');
-    ensure(trim($active) === 'dev.surfacephp.fixture/.SilentEngine', 'Expected only the non-recording, silent TTS fixture');
+    $active = deviceShell(
+        'cmd',
+        'package',
+        'query-services',
+        '--brief',
+        '--components',
+        '--query-flags',
+        '65536',
+        '-a',
+        'android.intent.action.TTS_SERVICE',
+    );
+    ensure(
+        trim($active) === 'dev.surfacephp.fixture/.SilentEngine',
+        'Expected only the non-recording, silent TTS fixture',
+    );
     tapNode(appButton('Home'));
     action('Silent');
     action('Reject');
@@ -344,38 +459,57 @@ function testVoice(): void
 }
 
 deviceShell('cmd', 'connectivity', 'airplane-mode', 'enable');
-until(static function () {
-    deviceShell('svc', 'wifi', 'disable');
-    deviceShell('svc', 'data', 'disable');
-    return offline();
-}, 'Offline AVD', 35);
+until(
+    static function () {
+        deviceShell('svc', 'wifi', 'disable');
+        deviceShell('svc', 'data', 'disable');
+        return offline();
+    },
+    'Offline AVD',
+    35,
+);
 ensure(str_contains(adb('install', '-g', $argv[2]), 'Success'), 'Provider install');
 ensure(str_contains(adb('install', $argv[1]), 'Success'), 'Application install');
-$sections = $scan ? ['scan'] : ['basics', 'nfc', 'qr', 'location', 'notifications', 'jobs', 'share', 'links', 'shortcut', 'voice'];
+$sections = $scan
+    ? ['scan']
+    : ['basics', 'nfc', 'qr', 'location', 'notifications', 'jobs', 'share', 'links', 'shortcut', 'voice'];
 $only = getenv('SURFACE_ANDROID_ACTIONS');
 if ($only && !$scan) {
     $sections = array_intersect($sections, explode(',', $only));
     ensure(count($sections) === count(explode(',', $only)), 'Invalid section');
 }
-$results = [];
 foreach ($sections as $section) {
-    $results[$section] = ['steps' => []];
+    ActionReport::$section = $section;
+    ActionReport::$results[$section] = ['steps' => []];
     try {
         launch();
         ('test' . ucfirst($section))();
-        $results[$section]['status'] = 'PASS';
+        ActionReport::$results[$section]['status'] = 'PASS';
     } catch (Throwable $error) {
-        $results[$section]['status'] = 'FAIL';
-        $results[$section]['reason'] = $error->getMessage();
+        ActionReport::$results[$section]['status'] = 'FAIL';
+        ActionReport::$results[$section]['reason'] = $error->getMessage();
         echo "$section: {$error->getMessage()}\n";
         capture("failed-$section");
         writeJson(ARTIFACTS . "/failed-$section.json", nodes());
-        file_put_contents(ARTIFACTS . "/failed-$section.log", adb('logcat', '-d', '-v', 'brief', '-s',
-            'SurfaceFixture:I', 'AndroidRuntime:E', 'TextToSpeech:V', 'TextToSpeechService:V', 'SurfacePHP:D'));
+        file_put_contents(
+            ARTIFACTS . "/failed-$section.log",
+            adb(
+                'logcat',
+                '-d',
+                '-v',
+                'brief',
+                '-s',
+                'SurfaceFixture:I',
+                'AndroidRuntime:E',
+                'TextToSpeech:V',
+                'TextToSpeechService:V',
+                'SurfacePHP:D',
+            ),
+        );
         deviceShell('cmd', 'statusbar', 'collapse');
         pressKey('HOME');
     }
-    writeJson(ARTIFACTS . '/observations.json', $results);
+    writeJson(ARTIFACTS . '/observations.json', ActionReport::$results);
 }
 ensure(offline(), 'Expected offline AVD after test');
-ensure(array_all($results, static fn($item) => $item['status'] === 'PASS'), 'Android actions failed');
+ensure(array_all(ActionReport::$results, static fn($item) => $item['status'] === 'PASS'), 'Android actions failed');

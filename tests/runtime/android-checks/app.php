@@ -93,7 +93,7 @@ function checkAction(string $id, Signal $devices, Signal $page, Signal $photos):
             $fixture = __DIR__ . '/vendor/surface-test-build.txt';
             $build = is_file($fixture) ? (int) file_get_contents($fixture) : (yield ForceUpdate::check(1))['installed'];
             $v = yield ForceUpdate::check($build + 1);
-            if ($build < 1 || $v['installed'] !== $build || $v['minimum'] !== $build + 1 || $v['required'] !== true) {
+            if ($build < 1 || $v['installed'] !== $build || $v['minimum'] !== ($build + 1) || $v['required'] !== true) {
                 throw new RuntimeException('Неверное сравнение версий');
             }
             return 'Нужно обновление: ' . $build . ' < ' . $v['minimum'];

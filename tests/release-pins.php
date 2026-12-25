@@ -7,8 +7,19 @@ require __DIR__ . '/support.php';
 // Exercise the real packager with small, intentionally different component
 // versions. Keep the SDK marker understood by earlier updaters and installers.
 $dir = workspace('pins');
-foreach (['scripts', 'installer', 'sdk/templates', 'sdk/android', 'catalog', 'cache', 'studio/config', 'studio/public/build',
-    'studio/templates', 'studio/vendor', 'studio/src'] as $subdir) {
+foreach ([
+    'scripts',
+    'installer',
+    'sdk/templates',
+    'sdk/android',
+    'catalog',
+    'cache',
+    'studio/config',
+    'studio/public/build',
+    'studio/templates',
+    'studio/vendor',
+    'studio/src',
+] as $subdir) {
     directory("$dir/$subdir");
 }
 foreach (['package-sdk-release.php', 'build.php', 'cli.php', 'studio-revision'] as $file) {
@@ -40,8 +51,16 @@ $runtimePin = ['sha256' => hash_file('sha256', "$android/runtime.zip"), 'librari
 writeJson("$android/runtime.json", $runtimePin);
 touch("$android/surface-android-libraries");
 chmod("$android/surface-android-libraries", 0755);
-foreach (['vendor/autoload.php', 'public/build/app.js', 'public/build/app.css', 'public/index.php',
-    'start.php', 'mcp.php', 'composer.json', 'LICENSE'] as $name) {
+foreach ([
+    'vendor/autoload.php',
+    'public/build/app.js',
+    'public/build/app.css',
+    'public/index.php',
+    'start.php',
+    'mcp.php',
+    'composer.json',
+    'LICENSE',
+] as $name) {
     file_put_contents("$dir/studio/$name", 'fixture');
 }
 $url = 'https://github.com/SurfacePHP/surface/releases/download/v';
@@ -72,14 +91,23 @@ $pack = static function (string $name, array $index, ?string $failure = null) us
 $pack('release', $catalog);
 $zip = new ZipArchive();
 ensure($zip->open("$dir/release/surface-sdk-linux-x64.zip") === true, 'Missing fixture ZIP');
-foreach (['sdk-version' => 'sdk', 'studio/studio-version' => 'sdk', 'studio/component-version' => 'studio'] as $file => $key) {
+foreach ([
+    'sdk-version' => 'sdk',
+    'studio/studio-version' => 'sdk',
+    'studio/component-version' => 'studio',
+] as $file => $key) {
     ensure(trim((string) $zip->getFromName($file)) === $pins[$key], "Wrong pin: $file");
 }
 ensure($zip->getFromName('studio/templates/surface-build.yml') === $url . $pins['sdk'] . "\n", 'Wrong workflow pin');
-ensure(json_decode($zip->getFromName('templates/composer.json'))->provide->{'surfacephp/surface'} === $pins['sdk'],
-    'Wrong project pin');
-ensure($zip->statName('android/runtime.zip')['comp_method'] === ZipArchive::CM_STORE
-    && hash('sha256', $zip->getFromName('android/runtime.zip')) === $runtimePin['sha256'], 'Changed Android archive');
+ensure(
+    json_decode($zip->getFromName('templates/composer.json'))->provide->{'surfacephp/surface'} === $pins['sdk'],
+    'Wrong project pin',
+);
+ensure(
+    $zip->statName('android/runtime.zip')['comp_method'] === ZipArchive::CM_STORE
+    && hash('sha256', $zip->getFromName('android/runtime.zip')) === $runtimePin['sha256'],
+    'Changed Android archive',
+);
 $zip->close();
 $bad = $runtimePin;
 $bad['libraries']['lib/x86_64/libphp.so'] = str_repeat('0', 64);
@@ -92,12 +120,12 @@ $pack('missing-runtime', $catalog, 'Incomplete or mixed Android runtime template
 writeJson("$android/runtime.json", $runtimePin);
 $interrupted = "$dir/sdk/.android-template.unfinished";
 directory($interrupted);
-file_put_contents("$interrupted/runtime.zip", "stale");
+file_put_contents("$interrupted/runtime.zip", 'stale');
 $pack('interrupted-template', $catalog, 'Interrupted Android template');
 removeTree($interrupted);
 $interrupted = "$android/.web.unfinished";
 directory($interrupted);
-file_put_contents("$interrupted/classes.dex", "stale");
+file_put_contents("$interrupted/classes.dex", 'stale');
 $pack('interrupted-web', $catalog, 'Interrupted Android template');
 removeTree($interrupted);
 foreach (array_keys($packages) as $name) {

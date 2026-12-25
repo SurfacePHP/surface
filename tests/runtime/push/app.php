@@ -62,18 +62,30 @@ function pushSteps(string $mode): Generator
         return 'Untrusted';
     }
     [$token, $error] = yield Push::register(...);
-    verifyPush($token === $room && $error === null, 'Registration');
+    verifyPush(is_string($token) && hash_equals($room, $token) && $error === null, 'Registration');
     [$value, $error] = yield Push::token(...);
     verifyPush($value === $room && $error === null, 'Topic returned');
     [$event, $error] = yield Push::nextEvent(...);
-    verifyPush(($event['type'] ?? '') === 'token' && $event['token'] === $room && $error === null, 'Token event');
+    verifyPush(
+        ($event['type'] ?? '') === 'token'
+        && is_string($event['token'])
+        && hash_equals($room, $event['token'])
+        && $error === null,
+        'Token event',
+    );
     foreach (['one' => 'Test Ω', 'two' => 'After reconnect'] as $id => $message) {
         [$event, $error] = yield Push::nextEvent(...);
-        verifyPush($error === null && ($event['type'] ?? '') === 'notification' && $event['id'] === $id
-            && $event['threadId'] === $room && $event['payload']['message'] === $message, "Notification $id");
+        verifyPush(
+            $error === null
+            && ($event['type'] ?? '') === 'notification'
+            && $event['id'] === $id
+            && $event['threadId'] === $room
+            && $event['payload']['message'] === $message,
+            "Notification $id",
+        );
     }
     [$token, $error] = yield Push::register(...);
-    verifyPush($token === $room && $error === null, 'Repeat registration');
+    verifyPush(is_string($token) && hash_equals($room, $token) && $error === null, 'Repeat registration');
     [$event, $error] = yield Push::nextEvent(...);
     verifyPush(($event['type'] ?? '') === 'token' && $error === null, 'No duplicate notification');
     $overlap = static function ($then): void {
@@ -99,6 +111,7 @@ function advancePush(Generator $sequence, Signal $status, ?array $reply = null):
     }
     file_put_contents(getenv('SURFACE_DATA_DIR') . '/result', $status->value);
 }
+
 $status = new Signal('Testing', key: false);
 App::run(static fn() => new Text('status', $status->value, fontSize: 24), 'Subscription fixture', 500, 150);
 advancePush(pushSteps(getenv('PUSH_TEST_MODE')), $status);

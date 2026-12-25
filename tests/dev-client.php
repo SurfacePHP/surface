@@ -5,13 +5,15 @@ declare(strict_types=1);
 require __DIR__ . '/support.php';
 require_once ROOT . '/scripts/plugins.php';
 $installed = isset($argv[1]) ? realpath($argv[1]) : null;
-ensure($installed === null || ($installed && is_file("$installed/surface")), 'Expected a Linux SDK directory');
+ensure($installed === null || $installed && is_file("$installed/surface"), 'Expected a Linux SDK directory');
 if ($installed !== null) {
     // support.php already loaded cli.php from the test sources. Ensure staging
     // uses exactly the same code as the installed development tools.
     foreach (['cli.php', 'plugins.php'] as $tool) {
-        ensure(hash_file('sha256', ROOT . "/scripts/$tool") === hash_file('sha256', "$installed/$tool"),
-            "Check out the matching SDK sources: $tool");
+        ensure(
+            hash_file('sha256', ROOT . "/scripts/$tool") === hash_file('sha256', "$installed/$tool"),
+            "Check out the matching SDK sources: $tool",
+        );
     }
 }
 $runtime = $installed === null ? realpath(ROOT) : "$installed/sdk";
@@ -41,7 +43,9 @@ final class InterruptedDelivery implements Psr\Http\Client\ClientInterface
     {
         $this->http = new GuzzleHttp\Client([
             'handler' => new GuzzleHttp\Handler\StreamHandler(),
-            'proxy' => '', 'allow_redirects' => false, 'timeout' => 6,
+            'proxy' => '',
+            'allow_redirects' => false,
+            'timeout' => 6,
         ]);
     }
 
@@ -141,7 +145,7 @@ if (isset($argv[2])) {
     require "$dir/client/app/dev.php";
     $implementation = "$runtime/src/DevClient.php";
 }
-ensure((new ReflectionClass(DevClient::class))->getFileName() === realpath($implementation), 'Wrong launcher loaded');
+ensure(new ReflectionClass(DevClient::class)->getFileName() === realpath($implementation), 'Wrong launcher loaded');
 ensure(!str_contains(App::snapshot(), 'dev-scan'), 'QR control shown without a scanner');
 ensure(str_contains(App::dispatch('dev-manual', 'click'), 'dev-connect'), 'Manual pairing unavailable');
 App::dispatch('dev-back', 'click');
@@ -159,8 +163,14 @@ foreach ([new PreviewPlugins(), new PreviewPlugins([]), new PreviewPlugins(['fix
     });
     ensure($blocked['ok'] === false && !DevClientProbe::$calls, 'The default preview permissions were widened');
 }
-foreach (['https://example.com:80', 'http://8.8.8.8:8765', 'http://127.0.0.1:8765/path',
-          'http://127.0.0.1:0', "http://127.0.0.1:8765\0", 'http://localhost:8765xx'] as $bad) {
+foreach ([
+    'https://example.com:80',
+    'http://8.8.8.8:8765',
+    'http://127.0.0.1:8765/path',
+    'http://127.0.0.1:0',
+    "http://127.0.0.1:8765\0",
+    'http://localhost:8765xx',
+] as $bad) {
     try {
         DevClient::pairing(
             'surfacego://connect?' . http_build_query(['server' => $bad, 'token' => str_repeat('a', 43)]),

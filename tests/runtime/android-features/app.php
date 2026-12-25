@@ -99,41 +99,61 @@ $start = static function (string $language) use ($session) {
     }, $language);
 };
 $rows = [['x' => 1, 'y' => 2], ['x' => 2, 'y' => 8], ['x' => 3, 'y' => 4]];
-$nav = array_map(static fn($name) => new Button("nav-$name", $name, static fn() => $page->set($name)),
-    ['Edit', 'Plots', 'Events']);
-App::run(static fn() => new Column('root', [
-    new Row('nav', $nav, spacing: 8),
-    ...match ($page->value) {
-        'Edit' => [
-            new Row('commands', [
-                new Button('set', 'Write', editors(...)),
-                new Button('read', 'Inspect', inspectValues(...)),
-                new Button('focus', 'Focus', static fn() =>
-                    Nsh::componentRef('term')->call('focus', then: record('focused'))),
-            ], spacing: 8),
-            Editor::view('code', 'Original', 'php', onChange: record('code-change'), class: 'w-96 h-24'),
-            RichEditor::view('doc', onChange: record('rich-change'), class: 'w-96 h-24'),
-            Terminal::view('term', onData: record('term-input'), onResize: record('term-size'), class: 'w-96 h-24'),
-            Editor::diff('diff', 'Before', 'After', 'w-96 h-28'),
+$nav = array_map(static fn($name) => new Button("nav-$name", $name, static fn() => $page->set(
+    $name,
+)), ['Edit', 'Plots', 'Events']);
+App::run(
+    static fn() => new Column(
+        'root',
+        [
+            new Row('nav', $nav, spacing: 8),
+            ...match ($page->value) {
+                'Edit' => [
+                    new Row(
+                        'commands',
+                        [
+                            new Button('set', 'Write', editors(...)),
+                            new Button('read', 'Inspect', inspectValues(...)),
+                            new Button('focus', 'Focus', static fn() => Nsh::componentRef('term')->call(
+                                'focus',
+                                then: record('focused'),
+                            )),
+                        ],
+                        spacing: 8,
+                    ),
+                    Editor::view('code', 'Original', 'php', onChange: record('code-change'), class: 'w-96 h-24'),
+                    RichEditor::view('doc', onChange: record('rich-change'), class: 'w-96 h-24'),
+                    Terminal::view(
+                        'term',
+                        onData: record('term-input'),
+                        onResize: record('term-size'),
+                        class: 'w-96 h-24',
+                    ),
+                    Editor::diff('diff', 'Before', 'After', 'w-96 h-28'),
+                ],
+                'Plots' => [
+                    Charts::bar('bars', $rows, 'x', 'y', 'w-96 h-32 fill-blue-500'),
+                    Charts::line('line', $rows, 'x', 'y', 'w-96 h-32 stroke-blue-500'),
+                    Math::formula('formula', '\frac{1}{2} + x^2', 'w-96 h-16'),
+                    Math::markdown('caption', '**Summary**', 'w-96 h-12'),
+                    SyntaxHighlight::code('syntax', '<?php echo "Surface";', 'php', 'w-96 h-16'),
+                    EmojiPicker::view('emoji', record('emoji'), record('cancel'), class: 'w-96 h-72'),
+                ],
+                'Events' => [
+                    new Button('capabilities', 'Capabilities', capabilities(...)),
+                    new Button('push', 'Press', static fn() => Push::nextEvent(record('press'))),
+                    new Button('listen', 'Listen', static fn() => $start('en-US')),
+                    new Button('pending', 'Pending', static fn() => $start('en-CA')),
+                    new Button('stop', 'Stop', static fn() => Speech::stop($session->value, record('stop'))),
+                    new Button('abort', 'Abort', static fn() => Speech::abort($session->value, record('abort'))),
+                    new Button('again', 'Expired', static fn() => Speech::next($session->value, record('expired'))),
+                    new Text('session', $session->value === '' ? 'Idle' : "Session $session->value"),
+                    Photos::picker('strip', record('selection'), limit: 2),
+                ],
+            },
         ],
-        'Plots' => [
-            Charts::bar('bars', $rows, 'x', 'y', 'w-96 h-32 fill-blue-500'),
-            Charts::line('line', $rows, 'x', 'y', 'w-96 h-32 stroke-blue-500'),
-            Math::formula('formula', '\frac{1}{2} + x^2', 'w-96 h-16'),
-            Math::markdown('caption', '**Summary**', 'w-96 h-12'),
-            SyntaxHighlight::code('syntax', '<?php echo "Surface";', 'php', 'w-96 h-16'),
-            EmojiPicker::view('emoji', record('emoji'), record('cancel'), class: 'w-96 h-72'),
-        ],
-        'Events' => [
-            new Button('capabilities', 'Capabilities', capabilities(...)),
-            new Button('push', 'Press', static fn() => Push::nextEvent(record('press'))),
-            new Button('listen', 'Listen', static fn() => $start('en-US')),
-            new Button('pending', 'Pending', static fn() => $start('en-CA')),
-            new Button('stop', 'Stop', static fn() => Speech::stop($session->value, record('stop'))),
-            new Button('abort', 'Abort', static fn() => Speech::abort($session->value, record('abort'))),
-            new Button('again', 'Expired', static fn() => Speech::next($session->value, record('expired'))),
-            new Text('session', $session->value === '' ? 'Idle' : "Session $session->value"),
-            Photos::picker('strip', record('selection'), limit: 2),
-        ],
-    },
-], padding: 12, spacing: 8), 'NSH on Android');
+        padding: 12,
+        spacing: 8,
+    ),
+    'NSH on Android',
+);

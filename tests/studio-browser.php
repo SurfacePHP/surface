@@ -6,8 +6,24 @@ require __DIR__ . '/display.php';
 
 // Use a private display and an empty workspace, and refuse to talk to an
 // already running Studio. The browser driver uses its own temporary profile.
-$busy = @stream_socket_client('tcp://127.0.0.1:8731', $errno, $error, 0.2);
-ensure(!$busy, 'Stop the existing Studio before using its test port');
+function studioPortFree(): bool
+{
+    // A refused connection is the normal result. Other errors must stop the test.
+    set_error_handler(static fn() => true, E_WARNING);
+    try {
+        $socket = stream_socket_client('tcp://127.0.0.1:8731', $errno, $error, 0.2);
+    } finally {
+        restore_error_handler();
+    }
+    if ($socket !== false) {
+        fclose($socket);
+        return false;
+    }
+    ensure($errno === 111, "Unable to probe Studio on Linux: $error ($errno)");
+    return true;
+}
+
+ensure(studioPortFree(), 'Stop the existing Studio before using its test port');
 $ui = new TestDisplay($argv[1]);
 $home = $ui->dir;
 $output = $ui->artifacts;
@@ -15,6 +31,9 @@ directory("$home/blocked");
 foreach (['surface', 'composer', 'php', 'curl', 'git', 'cargo'] as $tool) {
     file_put_contents("$home/blocked/$tool", "#!/bin/sh\necho $tool >> \"\$HOME/external\"\nexit 78\n");
     chmod("$home/blocked/$tool", 0755);
+}
+if ($imageTool = getenv('SURFACE_TEST_MAGICK')) {
+    ensure(is_executable($imageTool) && symlink($imageTool, "$home/blocked/magick"), 'Invalid image tool');
 }
 $ui->env =
     [
@@ -47,7 +66,11 @@ if (isset($argv[2])) {
     $launcher = realpath($argv[2]);
     ensure($launcher && is_file($launcher), 'Expected local Studio launcher');
     $ui->env['SURFACE_V1_HOME'] = "$home/Local SDK Ω";
-    unset($ui->env['SURFACE_PLUGIN_CATALOG'], $ui->env['SURFACE_PLUGIN_CATALOG_SHA256'], $ui->env['SURFACE_LOCAL_RELEASE']);
+    unset(
+        $ui->env['SURFACE_PLUGIN_CATALOG'],
+        $ui->env['SURFACE_PLUGIN_CATALOG_SHA256'],
+        $ui->env['SURFACE_LOCAL_RELEASE'],
+    );
     foreach (['SURFACE_V1_PUBLIC', 'SURFACE_V1_PRIVATE'] as $key) {
         if ($path = getenv($key)) {
             $ui->env[$key] = realpath($path) ?: throw new RuntimeException("Invalid $key");
@@ -91,7 +114,7 @@ try {
     stopTest($server);
     fclose($log);
 }
-until(static fn() => !@stream_socket_client('tcp://127.0.0.1:8731', $errno, $error, 0.2), 'Stop Studio', 8);
+until(studioPortFree(...), 'Stop Studio', 8);
 ensure(!is_file("$home/external"), 'Studio used a global development tool');
 $project = "$home/Моё приложение";
 ensure(is_file("$project/app.php"), 'Studio removed project files');

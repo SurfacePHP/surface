@@ -65,11 +65,16 @@ function actions(string $name): Generator
                 }
                 $online = $m !== 'none';
                 $status = yield Network::status();
-                verifyResult($status == [
-                    'connected' => $online, 'internet' => $online && $m !== 'unknown', 'validated' => $m === 'full',
-                    'metered' => $online && $m !== 'unknown' ? $m === 'portal' : null,
-                    'transports' => $online ? ['wifi', 'vpn'] : [],
-                ], "Network $m");
+                verifyResult(
+                    $status == [
+                        'connected' => $online,
+                        'internet' => $online && $m !== 'unknown',
+                        'validated' => $m === 'full',
+                        'metered' => $online && $m !== 'unknown' ? $m === 'portal' : null,
+                        'transports' => $online ? ['wifi', 'vpn'] : [],
+                    ],
+                    "Network $m",
+                );
             }
             break;
         case 'native-maps':
@@ -89,8 +94,10 @@ function actions(string $name): Generator
             invalidInput(static fn() => ForceUpdate::check(0));
             foreach ([43, 42, 41] as $minimum) {
                 $answer = yield ForceUpdate::check($minimum);
-                verifyResult($answer == ['installed' => 42, 'minimum' => $minimum, 'required' => $minimum > 42],
-                    'Expected installed build 42');
+                verifyResult(
+                    $answer == ['installed' => 42, 'minimum' => $minimum, 'required' => $minimum > 42],
+                    'Expected installed build 42',
+                );
             }
             mode('failed');
             yield from expectNativeError(ForceUpdate::openStore(...));
@@ -120,7 +127,10 @@ function actions(string $name): Generator
                     verifyResult($card == ['name' => 'A, B; Ω', 'phone' => '+15550100'], 'Contact fields');
                 } else {
                     yield from expectNativeError(Contacts::pick(...), match ($type) {
-                        'malformed' => 'vCard', 'large' => 'too large', 'timeout' => 'timed out', default => 'unavailable',
+                        'malformed' => 'vCard',
+                        'large' => 'too large',
+                        'timeout' => 'timed out',
+                        default => 'unavailable',
                     });
                 }
             }
@@ -133,7 +143,10 @@ function actions(string $name): Generator
             foreach (['unavailable', 'timeout', 'malformed', 'large'] as $type) {
                 mode($type);
                 yield from expectNativeError(QrScanner::scan(...), match ($type) {
-                    'large' => 'too large', 'timeout' => 'timed out', 'unavailable' => 'unavailable', default => '',
+                    'large' => 'too large',
+                    'timeout' => 'timed out',
+                    'unavailable' => 'unavailable',
+                    default => '',
                 });
             }
             mode('ok');
@@ -189,7 +202,10 @@ function actions(string $name): Generator
             break;
         case 'remove':
             verifyResult((yield Shortcuts::ids()) === ['read'], 'Persistent shortcut');
-            verifyResult((yield Shortcuts::remove('read')) === true && (yield Shortcuts::remove('read')) === true, 'Remove');
+            verifyResult(
+                (yield Shortcuts::remove('read')) === true && (yield Shortcuts::remove('read')) === true,
+                'Remove',
+            );
             verifyResult((yield Shortcuts::ids()) === [], 'Shortcut retained');
             break;
         case 'text-to-speech':
@@ -231,10 +247,17 @@ function actions(string $name): Generator
             $uuid = '00001800-0000-1000-8000-00805f9b34fb';
             invalidInput(static fn() => Ble::write($uuid, $uuid, [256]));
             verifyResult((yield Ble::available()) === false, 'Unexpected Bluetooth service');
-            foreach ([Ble::authorize(...), Ble::requestEnable(...), static fn() => Ble::scan(1),
-                static fn() => Ble::connect('02:00:00:00:00:01'), Ble::connectedName(...),
-                static fn() => Ble::read($uuid, $uuid), static fn() => Ble::write($uuid, $uuid, [0, 255]),
-                Ble::state(...), Ble::disconnect(...)] as $action) {
+            foreach ([
+                Ble::authorize(...),
+                Ble::requestEnable(...),
+                static fn() => Ble::scan(1),
+                static fn() => Ble::connect('02:00:00:00:00:01'),
+                Ble::connectedName(...),
+                static fn() => Ble::read($uuid, $uuid),
+                static fn() => Ble::write($uuid, $uuid, [0, 255]),
+                Ble::state(...),
+                Ble::disconnect(...),
+            ] as $action) {
                 yield from expectNativeError($action, 'missing bluetooth adapter');
             }
             verifyResult((yield Ble::available()) === false, 'Failed availability retry');
@@ -265,11 +288,18 @@ function actions(string $name): Generator
             mode('ok');
             foreach ([false, true] as $full) {
                 $path = yield Camera::capture($full);
-                verifyResult(is_string($path) && is_file($path) && dirname($path) === "$home/data/dev.surfacephp.actions"
-                    && (fileperms($path) & 0777) === 0600, 'Invalid private JPEG path');
+                verifyResult(
+                    is_string($path)
+                    && is_file($path)
+                    && dirname($path) === "$home/data/dev.surfacephp.actions"
+                    && (fileperms($path) & 0777) === 0600,
+                    'Invalid private JPEG path',
+                );
                 $size = getimagesize($path);
-                verifyResult($size && $size[2] === IMAGETYPE_JPEG && $size[0] === ($full ? 800 : 640),
-                    'Invalid JPEG metadata');
+                verifyResult(
+                    $size && $size[2] === IMAGETYPE_JPEG && $size[0] === ($full ? 800 : 640),
+                    'Invalid JPEG metadata',
+                );
             }
             break;
         default:

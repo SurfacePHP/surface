@@ -39,9 +39,16 @@ $invalid = static function () use ($status): void {
         },
     );
 };
-App::run(static fn() => new Column('demo', [
-    new Text('title', 'External plugin'),
-    new Text('status', $status->get()),
-    new Button('ping', 'Send ping', $ping),
-    new Button('invalid', 'Unknown method', $invalid),
-], spacing: 12, padding: 24));
+App::run(
+    static fn() => new Column(
+        'demo',
+        [
+            new Text('title', 'External plugin'),
+            new Text('status', $status->get()),
+            new Button('ping', 'Send ping', $ping),
+            new Button('invalid', 'Unknown method', $invalid),
+        ],
+        spacing: 12,
+        padding: 24,
+    ),
+);

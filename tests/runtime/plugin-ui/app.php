@@ -3,9 +3,10 @@
 declare(strict_types=1);
 
 require getenv('SURFACE_AUTOLOAD');
-require is_file(__DIR__ . '/vendor/autoload.php')
-    ? __DIR__ . '/vendor/autoload.php'
-    : dirname(__DIR__, levels: 3) . '/apps/surface-go/vendor/autoload.php';
+require
+    is_file(__DIR__ . '/vendor/autoload.php')
+        ? __DIR__ . '/vendor/autoload.php'
+        : dirname(__DIR__, levels: 3) . '/apps/surface-go/vendor/autoload.php';
 
 use Surface\App;
 use Surface\Button;
@@ -64,11 +65,14 @@ App::run(
                 Math::formula('formula', '\frac{1}{2} + x^2', 'w-96 h-24'),
                 SyntaxHighlight::code('syntax', '<?php echo "Surface";', 'php', 'w-96 h-24'),
                 EmojiPicker::view('emoji', record('emoji'), class: 'w-96 h-96'),
-                ...($standalone ? [
-                    Math::markdown('caption', '**Summary**', 'w-96 h-12'),
-                    new Button('inspect', 'Inspect', $inspect),
-                    Photos::picker('strip', record('selection'), limit: 2),
-                ] : []),
+                ...(
+                    $standalone
+                        ? [
+                            Math::markdown('caption', '**Summary**', 'w-96 h-12'),
+                            new Button('inspect', 'Inspect', $inspect),
+                            Photos::picker('strip', record('selection'), limit: 2),
+                        ] : []
+                ),
             ]),
         ],
         spacing: 16,

@@ -12,7 +12,7 @@ $config = file_get_contents(__DIR__ . '/build-runtime.ps1');
 ensure(preg_match('/\$version = \'([0-9.]+)\'/', $config, $version) === 1, 'Missing Windows PHP version');
 ensure(preg_match('/\'([a-f0-9]{64})\' "\$work\/runtime"/', $config, $sha) === 1, 'Missing PHP archive hash');
 $archive = dirname($php) . "/php-{$version[1]}-nts-Win32-vs17-x64.zip";
-ensure(hash_file('sha256', $archive) === $sha[1], 'Invalid Windows PHP ZIP');
+ensure(is_file($archive) && hash_file('sha256', $archive) === $sha[1], 'Missing or invalid Windows PHP ZIP; run build-runtime.ps1');
 $runtime = new ZipArchive();
 ensure($runtime->open($archive, ZipArchive::RDONLY) === true, 'Cannot read Windows PHP ZIP');
 $files = ['php.exe' => 'php.exe', 'license.txt' => 'PHP-LICENSE'];

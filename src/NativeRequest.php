@@ -180,7 +180,7 @@ final class NativeRequest
                 } catch (Throwable $failure) {
                     // Surface the exception immediately. Resume with the next
                     // subscriber before any callbacks registered during delivery.
-                    if ($index + 1 < count($callbacks)) {
+                    if (($index + 1) < count($callbacks)) {
                         $request->callbacks = [
                             ...array_slice($callbacks, $index + 1),
                             ...$request->callbacks,

@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 require __DIR__ . '/android.php';
 ensure(
-    getenv('SURFACE_ANDROID_EPHEMERAL') === '1' && getenv('ANDROID_SERIAL') === 'emulator-5560'
-    && getenv('ADB_SERVER_PORT') === '5038' && getenv('SURFACE_PAIRING_WORK'),
+    getenv('SURFACE_ANDROID_EPHEMERAL') === '1'
+    && getenv('ANDROID_SERIAL') === 'emulator-5560'
+    && getenv('ADB_SERVER_PORT') === '5038'
+    && getenv('SURFACE_PAIRING_WORK'),
     'Use tests/android-pairing.py',
 );
 $work = getenv('SURFACE_PAIRING_WORK');
@@ -43,7 +45,7 @@ if ($method === 'protocol') {
     waitText('Incompatible preview protocol', 'mismatch');
     waitText('Update Surface Go', 'upgrade');
     echo "Incompatible server version diagnosed\n";
-    exit;
+    exit();
 }
 if (PACKAGE === 'dev.surfacephp.external') {
     waitText('External plugin', 'connected');
@@ -57,7 +59,7 @@ if (PACKAGE === 'dev.surfacephp.external') {
     appButton('Enter server manually');
     capture('returned');
     echo "Third-party preview route, allowlist rejection, retry and disconnect passed\n";
-    exit;
+    exit();
 }
 waitText('Paired counter', 'paired');
 waitText('Android verified', 'connected');
@@ -81,7 +83,8 @@ waitText('Count: 1', 'recovered-state');
 waitText('Worker ready', 'worker');
 $pid = (int) file_get_contents("$work/preview/worker.tmp");
 ensure(
-    $pid > 1 && posix_getppid() !== $pid
+    $pid > 1
+    && posix_getppid() !== $pid
     && str_contains(file_get_contents("/proc/$pid/cmdline"), $entry)
     && preg_match('/^PPid:\s*' . (int) getenv('SURFACE_PREVIEW_PID') . '$/m', file_get_contents("/proc/$pid/status")),
     'Unexpected worker process',

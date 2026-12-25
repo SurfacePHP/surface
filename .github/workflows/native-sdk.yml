@@ -205,6 +205,53 @@ jobs:
           retention-days: 1
           compression-level: 1
 
+  runtime:
+    if: inputs.candidate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      SURFACE_TEST_XVFB: /usr/bin/Xvfb
+      RUSTFLAGS: '-C link-arg=-fuse-ld=lld'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.5'
+          tools: composer:v2
+          coverage: none
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: stable
+      - name: Install Linux test and build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang libclang-dev lld build-essential pkg-config \
+            autoconf bison re2c libxml2-dev libsqlite3-dev libssl-dev libcurl4-openssl-dev \
+            libsodium-dev libzip-dev libonig-dev libicu-dev zlib1g-dev libsecret-1-dev libdbus-1-dev libudev-dev \
+            libgtk-4-dev libwebkitgtk-6.0-dev libasound2-dev libgstreamer1.0-dev \
+            libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            xvfb xauth at-spi2-core mesa-vulkan-drivers imagemagick tesseract-ocr
+          bash tests/ci-image-tools.sh
+          composer install --no-interaction --prefer-dist --no-progress
+      - uses: ./.github/actions/native-cache
+        with:
+          platform: linux
+          php-hash: ${{ hashFiles('scripts/build-linux-runtime.sh') }}
+          php-paths: |
+            .surface/runtime
+            .surface/php-8.5.12/source/LICENSE
+      - name: Test embedded PHP, native callbacks and the HTTP server
+        run: |
+          export PHP_CONFIG="$PWD/.surface/runtime/bin/php-config"
+          export PHP_LIB_DIR="$PWD/.surface/runtime/lib"
+          export LD_LIBRARY_PATH="$PHP_LIB_DIR" SURFACE_PHP_BIN="$PWD/.surface/runtime/bin/php"
+          export SURFACE_WEB_ROUTER="$PWD/runtime/web-router.php"
+          bash scripts/cargo-linux.sh test --locked --no-fail-fast -- --test-threads=1 --include-ignored
+      - name: Verify NSH GPU views on an Xvfb software renderer
+        run: dbus-run-session -- bash tests/run-gpu.sh "$RUNNER_TEMP/gpu-test"
+
   linux:
     needs: [linux-build, android-template, android-web]
     if: ${{ !cancelled() && needs.linux-build.result == 'success' && (!inputs.candidate || needs.android-web.result == 'success') && (!(inputs.private_plugins || inputs.candidate) || needs.android-template.result == 'success') }}
@@ -230,6 +277,12 @@ jobs:
           sudo apt-get install -y libsecret-1-0 libgtk-4-1 libwebkitgtk-6.0-4 libasound2t64 \
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good xvfb xauth at-spi2-core mesa-vulkan-drivers \
             libzip4t64 libonig5 libsodium23 libcurl4t64 libicu74
+      - name: Test the Linux binaries from the release build
+        if: inputs.candidate
+        run: |
+          python3 -B tests/desktop-probes.py --libraries .surface/plugins/linux --report artifacts/abi.json
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;25.2.9519653'
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/25.2.9519653" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: inputs.private_plugins || inputs.candidate
         with:
@@ -339,6 +392,62 @@ jobs:
           name: linux-sdk
           compression-level: 0
           path: artifacts/
+          retention-days: 7
+
+  installed:
+    if: inputs.candidate
+    needs: linux
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [desktop, android]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.5'
+          coverage: none
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: linux-sdk
+          path: candidate
+      - name: Prepare the disposable test machine
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsecret-1-0 libgtk-4-1 libwebkitgtk-6.0-4 libasound2t64 \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good xvfb xauth at-spi2-core mesa-vulkan-drivers \
+            libzip4t64 libonig5 libsodium23 libcurl4t64 libicu74 imagemagick tesseract-ocr tesseract-ocr-rus \
+            zbar-tools qrencode fonts-dejavu-core acl
+          bash tests/ci-image-tools.sh
+          if [[ "$SUITE" == desktop ]]; then
+            cargo build --locked --manifest-path tests/x11/Cargo.toml --target-dir tests/x11/target
+            npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund --ignore-scripts --no-save playwright@1.64.1
+            command -v google-chrome
+          else
+            sudo setfacl -m "u:$USER:rw" /dev/kvm
+            export SURFACE_ANDROID_EMULATOR_SDK="$ANDROID_HOME" SURFACE_ANDROID_PARTITION_MB=2048
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+            bash tests/setup-android-emulator.sh
+          fi
+      - name: Test the installed SDK and launchers with only loopback networking
+        run: bash tests/ci-installed.sh "${{ matrix.suite }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: rc-installed-${{ matrix.suite }}
+          path: |
+            observations/*.json
+            observations/*/results.json
+            observations/*/observations.json
+            observations/*/*/diagnostic.json
+          if-no-files-found: error
+          retention-days: 7
 
   windows:
     if: inputs.platform != 'linux' && inputs.platform != 'web-probes' && inputs.platform != 'backend'
@@ -364,10 +473,13 @@ jobs:
       - uses: ./.github/actions/native-cache
         with:
           platform: windows
-          php-hash: ${{ hashFiles('platform/windows/build-runtime.ps1') }}
+          php-hash: archives-${{ hashFiles('platform/windows/build-runtime.ps1') }}
           php-paths: |
-            .surface/windows/php-8.5.12/runtime
-            .surface/windows/php-8.5.12/devel
+            .surface/windows/php-8.5.12/php-8.5.12-nts-Win32-vs17-x64.zip
+            .surface/windows/php-8.5.12/php-devel-pack-8.5.12-nts-Win32-vs17-x64.zip
+      - name: Verify cached archives and recovery before compiling the SDK
+        if: inputs.candidate
+        run: ./tests/windows-runtime-cache.ps1 -Archives .surface/windows/php-8.5.12
       - name: Validate Core metadata before compiling the full SDK
         run: php scripts/prepare-nsh.php --features=
       - uses: ./.github/actions/rc-catalog
@@ -375,6 +487,9 @@ jobs:
       - name: Build plugins
         if: inputs.private_plugins || inputs.candidate
         run: ./platform/windows/build-plugins.ps1
+      - name: Test Windows release DLLs
+        if: inputs.candidate
+        run: python -B tests/desktop-probes.py --libraries .surface/plugins/windows/x64 --report artifacts/abi.json
       - name: Build SDK
         run: ./platform/windows/build-sdk.ps1
       - name: Preserve compiled SDK before packaging
@@ -396,10 +511,19 @@ jobs:
         run: ./tests/windows-release.ps1 dist/surface-sdk-windows-x64-release
       - name: Package SDK and verify ZIP update and rollback
         run: |
-          if ($env:SURFACE_LOCAL_CATALOG -and $env:SURFACE_PACKAGE_MODE -ne '--with-studio') { throw 'Missing Studio' }
+          if ($env:SURFACE_LOCAL_CATALOG) {
+            if ($env:SURFACE_PACKAGE_MODE -ne '--with-studio') { throw 'Missing Studio' }
+            New-Item -ItemType Directory -Force artifacts/release | Out-Null
+            Copy-Item -Recurse -LiteralPath candidate/catalog -Destination artifacts/release/catalog
+          }
           php scripts/package-sdk-release.php dist/surface-sdk-windows-x64-release windows-x64 artifacts/release $env:SURFACE_PACKAGE_MODE
           if ($LASTEXITCODE -ne 0) { throw 'Packaging failed' }
           php tests/sdk-release.php dist/surface-sdk-windows-x64-release artifacts/release $env:SURFACE_PACKAGE_MODE
+      - name: Verify offline installer, portable applications and DPAPI restart
+        if: inputs.candidate
+        run: |
+          ./tests/windows-kit.ps1 -Release artifacts/release -Work "$env:RUNNER_TEMP/windows-kit" -Runtime
+          Copy-Item -LiteralPath "$env:RUNNER_TEMP/windows-kit/runtime.json" -Destination artifacts/runtime.json
       - name: Test native classes and animation in a Windows window
         run: |
           $env:SURFACE_DATA_DIR = "$env:RUNNER_TEMP/surface-smoke"
@@ -427,3 +551,4 @@ jobs:
           name: windows-sdk
           compression-level: 0
           path: artifacts/
+          retention-days: 7

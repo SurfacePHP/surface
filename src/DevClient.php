@@ -85,7 +85,15 @@ final class DevClient
             try {
                 Native::request('qr_scanner', 'scan', [
                     'includeBarcodes' => false,
-                ])->then(static function (?string $code) use ($address, $token, $scanning, $fail, $page, $scanId, &$generation): void {
+                ])->then(static function (?string $code) use (
+                    $address,
+                    $token,
+                    $scanning,
+                    $fail,
+                    $page,
+                    $scanId,
+                    &$generation,
+                ): void {
                     if ($scanId !== $generation) {
                         return;
                     }
@@ -220,12 +228,17 @@ final class DevClient
                         'dev-form',
                         [
                             new Text('dev-server-label', 'Server address', class: 'text-sm font-medium'),
-                            new Input('dev-server', $address->get(), static function (string $url) use ($address, $token): void {
-                                if ($url !== $address->get()) {
-                                    $token->set('');
-                                    $address->set($url);
-                                }
-                            }, class: $field),
+                            new Input(
+                                'dev-server',
+                                $address->get(),
+                                static function (string $url) use ($address, $token): void {
+                                    if ($url !== $address->get()) {
+                                        $token->set('');
+                                        $address->set($url);
+                                    }
+                                },
+                                class: $field,
+                            ),
                             new Text('dev-token-label', 'Pairing token', class: 'text-sm font-medium'),
                             new Input(
                                 'dev-token',

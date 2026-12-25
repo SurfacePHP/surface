@@ -57,17 +57,23 @@ function treeBytes(string $path): int
 
 function counterText(TestDisplay $ui, string $name, string $pattern): void
 {
-    until(static function () use ($ui, $name, $pattern) {
-        $image = $ui->shot($name);
-        $crop = "$ui->dir/crop.png";
-        run(['magick', $image, '-crop', '300x75+8+4', '+repage', '-resize', '300%', '-negate', $crop]);
-        return preg_match($pattern, output(['tesseract', $crop, 'stdout', '--psm', '6'])) === 1;
-    }, $name, 15);
+    until(
+        static function () use ($ui, $name, $pattern) {
+            $image = $ui->shot($name);
+            $crop = "$ui->dir/crop.png";
+            run(['magick', $image, '-crop', '300x75+8+4', '+repage', '-resize', '300%', '-negate', $crop]);
+            return preg_match($pattern, output(['tesseract', $crop, 'stdout', '--psm', '6'])) === 1;
+        },
+        $name,
+        15,
+    );
 }
 
 $count = (int) ($argv[2] ?? 3);
-ensure(PHP_OS_FAMILY === 'Linux' && SDK && $count >= 1 && $count <= 10 && isset($argv[1])
-    && !file_exists($argv[1]), 'Expected a new directory and 1–10 launches');
+ensure(
+    PHP_OS_FAMILY === 'Linux' && SDK && $count >= 1 && $count <= 10 && isset($argv[1]) && !file_exists($argv[1]),
+    'Expected a new directory and 1–10 launches',
+);
 $ui = new TestDisplay($argv[1]);
 $ui->env['HOME'] = $ui->dir;
 $ui->env['COMPOSER_DISABLE_NETWORK'] = '1';
@@ -83,18 +89,36 @@ $report = [
     'display' => getenv('SURFACE_TEST_XVFB') ? 'Xvfb' : 'Xwayland',
     'limits' => json_decode(getenv('V1_RESOURCES') ?: 'null', true),
     'env' => array_intersect_key($ui->env, array_flip([
-        'GDK_BACKEND', 'GDK_DISABLE', 'GSK_RENDERER', 'LIBGL_ALWAYS_SOFTWARE', 'SURFACE_DISABLE_GPU',
-        'SURFACE_WATCH_POLL', 'SURFACE_FULL_RUNTIME', 'VK_DRIVER_FILES', 'VK_ICD_FILENAMES', 'DRI_PRIME',
-        'VK_LOADER_DRIVERS_SELECT', 'VK_LOADER_DRIVERS_DISABLE', '__NV_PRIME_RENDER_OFFLOAD',
+        'GDK_BACKEND',
+        'GDK_DISABLE',
+        'GSK_RENDERER',
+        'LIBGL_ALWAYS_SOFTWARE',
+        'SURFACE_DISABLE_GPU',
+        'SURFACE_WATCH_POLL',
+        'SURFACE_FULL_RUNTIME',
+        'VK_DRIVER_FILES',
+        'VK_ICD_FILENAMES',
+        'DRI_PRIME',
+        'VK_LOADER_DRIVERS_SELECT',
+        'VK_LOADER_DRIVERS_DISABLE',
+        '__NV_PRIME_RENDER_OFFLOAD',
     ])),
     'script' => hash_file('sha256', __FILE__),
     'displayScript' => hash_file('sha256', __DIR__ . '/display.php'),
     'sdk' => hash_file('sha256', "$sdkRoot/surface.bin"),
     'watcher' => hash_file('sha256', "$sdkRoot/watch-project.php"),
     'watchHelper' => is_executable("$sdkRoot/surface-watch") ? hash_file('sha256', "$sdkRoot/surface-watch") : null,
-    'clockHz' => $hz, 'idleSeconds' => 5,
+    'clockHz' => $hz,
+    'idleSeconds' => 5,
 ];
-foreach (['surface.bin', 'surface-native.bin', 'surface-core.bin', 'surface-web.bin', 'php.bin', 'lib/libphp.so'] as $name) {
+foreach ([
+    'surface.bin',
+    'surface-native.bin',
+    'surface-core.bin',
+    'surface-web.bin',
+    'php.bin',
+    'lib/libphp.so',
+] as $name) {
     $report['runtimeBytes'][$name] = filesize("$sdkRoot/$name");
 }
 $report['sdkRuntimeBytes'] = array_sum($report['runtimeBytes']);
@@ -118,7 +142,7 @@ for ($i = 0; $i < $count; ++$i) {
     $edit = str_replace('Hello, SurfacePHP!', "Reloaded $word", $template);
     $edit = str_replace('$count = new', 'touch(dirname(__DIR__)."/' . $marker . '");' . "\n" . '$count = new', $edit);
     $start = hrtime(true);
-    if ($i % 2 === 0) {
+    if (($i % 2) === 0) {
         file_put_contents($file, $edit);
     } else {
         file_put_contents("$file.tmp", $edit);
@@ -145,11 +169,20 @@ for ($i = 0; $i < $count; ++$i) {
     $ticks = cpuTicks($pid);
     $start = hrtime(true);
     sleep($report['idleSeconds']);
-    $cpu = (cpuTicks($pid) - $ticks) * 1e11 / ($hz * (hrtime(true) - $start));
+    $cpu = ((cpuTicks($pid) - $ticks) * 1e11) / ($hz * (hrtime(true) - $start));
     $report['samples'][] = ['windowMappedMs' => $ms, 'idleCpuPct' => $cpu] + footprint($pid);
     $ui->close();
 }
-foreach (['windowMappedMs', 'idleCpuPct', 'rssKiB', 'pssKiB', 'privateKiB', 'anonymousKiB', 'threads', 'editToPhpMs'] as $field) {
+foreach ([
+    'windowMappedMs',
+    'idleCpuPct',
+    'rssKiB',
+    'pssKiB',
+    'privateKiB',
+    'anonymousKiB',
+    'threads',
+    'editToPhpMs',
+] as $field) {
     $values = $report[$field] ?? array_column($report['samples'], $field);
     sort($values);
     $report['median'][$field] = ($values[intdiv($count, 2)] + $values[intdiv($count - 1, 2)]) / 2;

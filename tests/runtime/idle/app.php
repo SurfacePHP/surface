@@ -23,8 +23,9 @@ App::run(
         new Text('count', "Count: {$count->value}", data: ['callback' => $callback['$nshCallback']]),
         new Button('increment', 'Increment', fn() => $count->value++),
         new Button('release', 'Release', fn() => Nsh::releaseCallback($callback)),
-        new Button('schedule', 'Schedule', fn() => NativeRequest::completed('idle', 'test', 1)
-            ->then(fn(int $delta) => $count->value += $delta)),
+        new Button('schedule', 'Schedule', fn() => NativeRequest::completed('idle', 'test', 1)->then(
+            fn(int $delta) => $count->value += $delta,
+        )),
         ...$rows,
     ]),
 );

@@ -109,12 +109,11 @@ final class NativeRequestTest extends TestCase
         $handled = [];
         $request = Native::request('example', 'start', ['id' => 'failed']);
         $request->then(static fn() => self::fail('Unexpected first success'));
-        $request->then(
-            static fn() => self::fail('Unexpected second success'),
-            static function (Throwable $error) use (&$handled): void {
-                $handled[] = $error;
-            },
-        );
+        $request->then(static fn() => self::fail('Unexpected second success'), static function (Throwable $error) use (
+            &$handled,
+        ): void {
+            $handled[] = $error;
+        });
         try {
             NativeRequest::tick();
             self::fail('Expected unhandled plugin failure');

@@ -29,11 +29,18 @@ Native::request('fixture', 'read')->then(
         }
     },
 );
-App::run(static fn() => new Column('test', [
-    new Text('title', 'Paired counter'),
-    new Text('count', 'Count: ' . $count->get()),
-    new Button('add', 'Increment', static fn() => $count->value++),
-    new Text('platform', $device->get()),
-    new Text('missing', $missing->get()),
-    new Text('worker', $restarted ? 'Worker restarted' : 'Worker ready'),
-], padding: 24, spacing: 12));
+App::run(
+    static fn() => new Column(
+        'test',
+        [
+            new Text('title', 'Paired counter'),
+            new Text('count', 'Count: ' . $count->get()),
+            new Button('add', 'Increment', static fn() => $count->value++),
+            new Text('platform', $device->get()),
+            new Text('missing', $missing->get()),
+            new Text('worker', $restarted ? 'Worker restarted' : 'Worker ready'),
+        ],
+        padding: 24,
+        spacing: 12,
+    ),
+);

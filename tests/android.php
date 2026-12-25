@@ -37,8 +37,12 @@ function androidArgs(string $package, string $folder, string $port = '5038'): ar
 
 function adb(string ...$args): string
 {
-    if (($args[0] ?? '') === 'install' && getenv('SURFACE_ANDROID_TEST_WORK')
-        && getenv('SURFACE_ANDROID_EPHEMERAL') === '1' && !in_array('--no-incremental', $args, true)) {
+    if (
+        ($args[0] ?? '') === 'install'
+        && getenv('SURFACE_ANDROID_TEST_WORK')
+        && getenv('SURFACE_ANDROID_EPHEMERAL') === '1'
+        && !in_array('--no-incremental', $args, true)
+    ) {
         // Do not leave an incremental APK stream running while the test changes radios.
         array_splice($args, 1, 0, ['--no-incremental', '--no-streaming']);
     }
@@ -53,10 +57,13 @@ function deviceShell(string ...$args): string
 /** Verify the receipt and PackageManager without saving the full device dump. */
 function installedAndroidBuild(string $apk): object
 {
-    return json_decode(
-        output(['python3', '-B', __DIR__ . '/android-installed.py', $apk, PACKAGE]),
-        flags: JSON_THROW_ON_ERROR,
-    );
+    return json_decode(output([
+        'python3',
+        '-B',
+        __DIR__ . '/android-installed.py',
+        $apk,
+        PACKAGE,
+    ]), flags: JSON_THROW_ON_ERROR);
 }
 
 function launch(): void
@@ -183,8 +190,10 @@ function appButton(string $label): array
         static function () use ($label) {
             foreach (nodes() as $node) {
                 if (
-                    $node['package'] === PACKAGE && $node['class'] === 'android.widget.Button'
-                    && $node['enabled'] === 'true' && $node['clickable'] === 'true'
+                    $node['package'] === PACKAGE
+                    && $node['class'] === 'android.widget.Button'
+                    && $node['enabled'] === 'true'
+                    && $node['clickable'] === 'true'
                     && in_array($label, [$node['text'], $node['content-desc']], true)
                 ) {
                     return $node;

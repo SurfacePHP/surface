@@ -60,7 +60,7 @@ runs:
         case "$PLATFORM" in
           linux) bash scripts/build-linux-runtime.sh ;;
           macos) bash platform/macos/build-php.sh ;;
-          windows) pwsh -NoProfile -File platform/windows/build-runtime.ps1 ;;
+          windows) pwsh -NoProfile -File platform/windows/build-runtime.ps1 -ArchivesOnly ;;
           ios) bash platform/apple/build-php.sh "$APPLE_TARGET" ;;
           android)
             bash platform/android/build-php.sh arm64-v8a

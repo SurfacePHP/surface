@@ -5,8 +5,10 @@ declare(strict_types=1);
 require __DIR__ . '/android.php';
 
 ensure(
-    getenv('SURFACE_ANDROID_EPHEMERAL') === '1' && getenv('ANDROID_SERIAL') === 'emulator-5560'
-    && getenv('ADB_SERVER_PORT') === '5038' && getenv('SURFACE_ANDROID_TEST_WORK'),
+    getenv('SURFACE_ANDROID_EPHEMERAL') === '1'
+    && getenv('ANDROID_SERIAL') === 'emulator-5560'
+    && getenv('ADB_SERVER_PORT') === '5038'
+    && getenv('SURFACE_ANDROID_TEST_WORK'),
     'Use suite mode with disposable storage',
 );
 android('dev.surfacephp.extensions', dirname($argv[1]) . '/extension-test');
@@ -17,18 +19,26 @@ adb('install', '-r', $argv[2]);
 
 function control(string $label, string $package, float $timeout = 12): array
 {
-    return until(static function () use ($label, $package) {
-        foreach (nodes() as $item) {
-            if (
-                str_ends_with($item['package'], $package) && $item['enabled'] === 'true'
-                && (strcasecmp($item['text'], $label) === 0 || strcasecmp($item['content-desc'], $label) === 0
-                    || basename($item['resource-id']) === $label)
-            ) {
-                return $item;
+    return until(
+        static function () use ($label, $package) {
+            foreach (nodes() as $item) {
+                if (
+                    str_ends_with($item['package'], $package)
+                    && $item['enabled'] === 'true'
+                    && (
+                        strcasecmp($item['text'], $label) === 0
+                        || strcasecmp($item['content-desc'], $label) === 0
+                        || basename($item['resource-id']) === $label
+                    )
+                ) {
+                    return $item;
+                }
             }
-        }
-        return null;
-    }, "$package: $label", $timeout);
+            return null;
+        },
+        "$package: $label",
+        $timeout,
+    );
 }
 
 function expectStatus(string $text, string $name): void
@@ -45,11 +55,15 @@ function pressApp(string $label): void
 
 function fixtureLog(string $expected): void
 {
-    until(static function () use ($expected) {
-        $log = deviceShell('logcat', '-d', '-s', 'SurfaceFixture:I', 'AndroidRuntime:E');
-        file_put_contents(ARTIFACTS . '/fixture.log', $log);
-        return str_contains($log, $expected);
-    }, $expected, 8);
+    until(
+        static function () use ($expected) {
+            $log = deviceShell('logcat', '-d', '-s', 'SurfaceFixture:I', 'AndroidRuntime:E');
+            file_put_contents(ARTIFACTS . '/fixture.log', $log);
+            return str_contains($log, $expected);
+        },
+        $expected,
+        8,
+    );
 }
 
 function projection(bool $start): void
@@ -63,12 +77,16 @@ function projection(bool $start): void
     } else {
         // The projection adds a second display with mCurrentFocus=null. Inspect
         // every display rather than taking the first window manager record.
-        until(static function () {
-            $displays = deviceShell('dumpsys', 'window', 'displays');
-            preg_match_all('/^.*mCurrentFocus=.*$/m', $displays, $lines);
-            file_put_contents(ARTIFACTS . '/recording-focus.txt', implode("\n", $lines[0]));
-            return array_any($lines[0], static fn($line) => str_contains($line, PACKAGE));
-        }, 'Observed window in front', 6);
+        until(
+            static function () {
+                $displays = deviceShell('dumpsys', 'window', 'displays');
+                preg_match_all('/^.*mCurrentFocus=.*$/m', $displays, $lines);
+                file_put_contents(ARTIFACTS . '/recording-focus.txt', implode("\n", $lines[0]));
+                return array_any($lines[0], static fn($line) => str_contains($line, PACKAGE));
+            },
+            'Observed window in front',
+            6,
+        );
         deviceShell('am', 'broadcast', '-n', 'dev.surfacephp.fixture/.TestProjection\$Stop');
     }
     fixtureLog($start ? 'Projection ready' : 'Projection stopped');
@@ -82,19 +100,30 @@ function projection(bool $start): void
 
 function recordingTransition(string $expected, string $name): void
 {
-    until(static function () use ($expected) {
-        pressApp('Transition');
-        $state = until(static function () {
-            foreach (nodes() as $item) {
-                if ($item['package'] === PACKAGE && ($item['text'] === 'Empty queue' || str_starts_with($item['text'], 'Recording '))) {
-                    return $item['text'];
-                }
-            }
-            return null;
-        }, 'Recording transition', 5);
-        ensure($state === 'Empty queue' || $state === $expected, "Unexpected recording event: $state");
-        return $state === $expected;
-    }, $expected, 12);
+    until(
+        static function () use ($expected) {
+            pressApp('Transition');
+            $state = until(
+                static function () {
+                    foreach (nodes() as $item) {
+                        if (
+                            $item['package'] === PACKAGE
+                            && ($item['text'] === 'Empty queue' || str_starts_with($item['text'], 'Recording '))
+                        ) {
+                            return $item['text'];
+                        }
+                    }
+                    return null;
+                },
+                'Recording transition',
+                5,
+            );
+            ensure($state === 'Empty queue' || $state === $expected, "Unexpected recording event: $state");
+            return $state === $expected;
+        },
+        $expected,
+        12,
+    );
     capture($name);
     echo "$name: $expected\n";
 }
@@ -137,8 +166,15 @@ function chooseTarget(string $label, string $kind): void
     until(static fn() => str_contains(focus(), 'ChooserActivity'), 'System chooser', 8);
     control('chooser_header', 'intentresolver');
     [$w, $h] = getimagesize(capture("chooser-$label"));
-    deviceShell('input', 'swipe', (string) intdiv($w, 2), (string) round($h * .7), (string) intdiv($w, 2),
-        (string) round($h * .12), '450');
+    deviceShell(
+        'input',
+        'swipe',
+        (string) intdiv($w, 2),
+        (string) round($h * .7),
+        (string) intdiv($w, 2),
+        (string) round($h * .12),
+        '450',
+    );
     tapNode(control('TextProbe', ''));
     fixtureLog($kind . ' verified');
     $prefix = $label === 'Message' ? 'Text' : 'File';
@@ -152,12 +188,21 @@ $scenarios = [
     },
     'pattern' => static function (): void {
         pressApp('Pattern');
-        until(static fn() => array_any(nodes(), static fn($n) => str_starts_with($n['text'], 'Pattern requested')), 'Waveform', 8);
+        until(
+            static fn() => array_any(nodes(), static fn($n) => str_starts_with($n['text'], 'Pattern requested')),
+            'Waveform',
+            8,
+        );
         capture('haptics');
         $history = deviceShell('dumpsys', 'vibrator_manager');
         file_put_contents(ARTIFACTS . '/vibrations.txt', $history);
-        ensure(str_contains($history, PACKAGE) && str_contains($history, '47') && str_contains($history, '123')
-            && str_contains($history, '71'), 'Missing waveform in the vibrator service history');
+        ensure(
+            str_contains($history, PACKAGE)
+            && str_contains($history, '47')
+            && str_contains($history, '123')
+            && str_contains($history, '71'),
+            'Missing waveform in the vibrator service history',
+        );
     },
     'observer' => static function (): void {
         pressApp('Observe');
@@ -196,8 +241,14 @@ $scenarios = [
             $local = ARTIFACTS . "/$file";
             file_put_contents($local, $bytes);
             adb('push', $local, "/sdcard/Download/$file");
-            deviceShell('am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE',
-                '-d', "file:///sdcard/Download/$file");
+            deviceShell(
+                'am',
+                'broadcast',
+                '-a',
+                'android.intent.action.MEDIA_SCANNER_SCAN_FILE',
+                '-d',
+                "file:///sdcard/Download/$file",
+            );
             unlink($local);
         }
         chooseDocuments('Multiple');

@@ -18,9 +18,9 @@ if (Test-Path -LiteralPath $destination) {
 }
 $buildProfile = if ($Profile -eq 'dev') { 'debug' } else { $Profile }
 
-if (-not (Test-Path "$php/php8embed.lib")) {
-    & "$PSScriptRoot/build-runtime.ps1"
-}
+# stage-sdk.php authenticates each packaged DLL against the original ZIP.
+# A previously expanded import library alone cannot establish that provenance.
+& "$PSScriptRoot/build-runtime.ps1"
 if (-not (Test-Path "$includes/main/php.h")) {
     throw 'PHP headers missing; run build-runtime.ps1.'
 }

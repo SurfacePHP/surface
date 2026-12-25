@@ -12,7 +12,9 @@ require __DIR__ . '/operations.php';
 
 // Use only demo units in an isolated emulator. The app never initializes on
 // startup and does not click, credit or transmit any ad results.
-probePanel('AdMob demo', ['Before', 'Initialize', 'Invalid', 'Banner', 'Hide', 'Interstitial', 'Rewarded'],
+probePanel(
+    'AdMob demo',
+    ['Before', 'Initialize', 'Invalid', 'Banner', 'Hide', 'Interstitial', 'Rewarded'],
     static function (string $name): Generator {
         switch ($name) {
             case 'Before':
@@ -30,7 +32,9 @@ probePanel('AdMob demo', ['Before', 'Initialize', 'Invalid', 'Banner', 'Hide', '
                         throw new LogicException('Invalid unit accepted');
                     } catch (InvalidArgumentException) {
                     }
-                    yield from expectNativeError(static fn() => Native::request('admob', $method, ['unit' => 42]), 'Invalid');
+                    yield from expectNativeError(static fn() => Native::request('admob', $method, [
+                        'unit' => 42,
+                    ]), 'Invalid');
                 }
                 return 'Invalid units rejected';
             case 'Hide':
@@ -45,8 +49,12 @@ probePanel('AdMob demo', ['Before', 'Initialize', 'Invalid', 'Banner', 'Hide', '
                 'Rewarded' => AdMob::rewarded(),
             };
         } catch (NativePluginException $e) {
-            verifyResult($e->plugin === 'admob' && $e->operation === strtolower($name)
-                && preg_match('/load failed: [0-9]+$|timed out$/D', $e->reason) === 1, "$name failure");
+            verifyResult(
+                $e->plugin === 'admob'
+                && $e->operation === strtolower($name)
+                && preg_match('/load failed: [0-9]+$|timed out$/D', $e->reason) === 1,
+                "$name failure",
+            );
             return "$name unavailable";
         }
         if ($name === 'Rewarded') {
@@ -60,4 +68,5 @@ probePanel('AdMob demo', ['Before', 'Initialize', 'Invalid', 'Banner', 'Hide', '
         }
         verifyResult($answer === true, "$name result");
         return $name === 'Banner' ? 'Demo banner loaded' : 'Interstitial dismissed';
-    });
+    },
+);

@@ -229,7 +229,8 @@ if (is_file("$source/android/runtime.json")) {
         && is_file("$sdk/android/host-api.jar")
         && hash_file('sha256', "$sdk/android/host-api.jar") === hash_file('sha256', "$source/android/host-api.jar")
         && hash_file('sha256', "$sdk/android/runtime.zip") === $index->sha256
-        && count((array) $index->libraries) === 4 && !is_dir("$sdk/android/lib"),
+        && count((array) $index->libraries) === 4
+        && !is_dir("$sdk/android/lib"),
         'Incorrect installed Android runtime',
     );
     $runtime = new ZipArchive();
@@ -244,7 +245,8 @@ if (is_file("$source/android/runtime.json")) {
             $entry = $runtime->getStream($name);
             $hash = hash_init('sha256');
             ensure(
-                is_resource($entry) && hash_update_stream($hash, $entry) > 0
+                is_resource($entry)
+                && hash_update_stream($hash, $entry) > 0
                 && hash_final($hash) === $index->libraries->$name,
                 "Incorrect Android runtime library: $name",
             );

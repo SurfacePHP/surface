@@ -9,7 +9,17 @@ $stage = workspace('watch-tools');
 copy(ROOT . '/scripts/watch-project.php', "$stage/watch-project.php");
 file_put_contents("$stage/cli.php", "<?php require_once ROOT . '/scripts/cli.php';\n");
 if (PHP_OS_FAMILY === 'Linux') {
-    run(['cc', '-std=c11', '-Wall', '-Wextra', '-Werror', '-Os', ROOT . '/platform/linux/watch.c', '-o', "$stage/surface-watch"]);
+    run([
+        'cc',
+        '-std=c11',
+        '-Wall',
+        '-Wextra',
+        '-Werror',
+        '-Os',
+        ROOT . '/platform/linux/watch.c',
+        '-o',
+        "$stage/surface-watch",
+    ]);
 }
 require "$stage/watch-project.php";
 
@@ -86,8 +96,11 @@ function testWatch(string $root, bool $native): void
     } finally {
         $watch->close();
     }
-    echo ($native ? 'inotify' : 'polling'), " PASS: replace, same-size edit, subtrees, exclusions, external source, deletion\n";
+    echo
+        $native ? 'inotify' : 'polling',
+        " PASS: replace, same-size edit, subtrees, exclusions, external source, deletion\n";
 }
+
 testWatch("$project/portable", false);
 if (PHP_OS_FAMILY === 'Linux') {
     testWatch("$project/linux", true);
@@ -107,7 +120,7 @@ if (PHP_OS_FAMILY === 'Linux') {
     try {
         $started = hrtime(true);
         $watch->close();
-        ensure(hrtime(true) - $started < 1_000_000_000 && !file_exists("/proc/$pid"), 'Helper leaked on close');
+        ensure((hrtime(true) - $started) < 1_000_000_000 && !file_exists("/proc/$pid"), 'Helper leaked on close');
     } finally {
         stopTest($child);
     }
@@ -118,7 +131,7 @@ if (PHP_OS_FAMILY === 'Linux') {
         $watch = new ProjectWatch($app);
         $started = hrtime(true);
         $old = $watch->snapshot();
-        ensure(hrtime(true) - $started < 4_000_000_000 && !$proc->getValue($watch), 'Failure fallback blocked');
+        ensure((hrtime(true) - $started) < 4_000_000_000 && !$proc->getValue($watch), 'Failure fallback blocked');
         file_put_contents("$app/app.php", $command);
         ensure(rescan($watch) != $old && !$proc->getValue($watch), 'Failed helper should fall back to polling');
         $watch->close();

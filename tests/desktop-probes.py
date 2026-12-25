@@ -1,8 +1,11 @@
-"""Build pinned public plugins and exercise the actual ABI on each host."""
+"""Exercise release binaries or rebuild the historical pinned desktop probes."""
+import argparse
 import ctypes as c
+import hashlib
 import json
 import os
 from pathlib import Path
+import platform
 import subprocess
 import sys
 import tempfile
@@ -42,6 +45,12 @@ def probe(path, name):
         raise TimeoutError(name)
     if name == "force_update":
         assert call("check",minimum=18) == {"installed":17,"minimum":18,"required":True}
+        assert call("check",minimum=17) == {"installed":17,"minimum":17,"required":False}
+    elif name == "device":
+        info = call("info")
+        assert info["platform"] == system and info["architecture"] == {
+            "amd64": "x86_64", "arm64": "aarch64",
+        }.get(platform.machine().lower(), platform.machine().lower()), info
     elif name == "background_tasks":
         assert call("schedule",id=7,delaySeconds=0)
         assert call("schedule",id=8,delaySeconds=120)
@@ -73,9 +82,85 @@ def build(folder, slug, target):
     if system == "macos" and name in {"camera","location","share","biometrics"}:
         run(target/"worker",path,name)
 
-if len(sys.argv)==3:
-    probe(Path(sys.argv[1]),sys.argv[2])
-else:
+def sha(path):
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
+
+
+def installed(libraries, report):
+    if not __debug__ or not libraries.is_dir() or libraries.is_symlink() or report.exists() or report.is_symlink():
+        raise ValueError("Use an existing library directory, a fresh report and Python without -O")
+    libraries = libraries.resolve()
+    pins = json.loads((root / "scripts/component-versions.json").read_bytes())
+    prefix, suffix = {"windows": ("", ".dll"), "linux": ("lib", ".so"), "macos": ("lib", ".dylib")}[system]
+    cases = {}
+    for slug in pins["plugins"]:
+        path = root / "plugins" / slug / "composer.json"
+        manifest = json.loads(path.read_bytes())
+        plugin = manifest["extra"]["surfacephp"]
+        if "plugin" not in plugin or system not in plugin.get("desktopPlatforms", [system]):
+            continue
+        name = plugin["plugin"]
+        if name != slug.replace("-", "_") or manifest["name"] != "surfacephp/" + slug:
+            raise ValueError("Invalid plugin name: " + slug)
+        file = libraries / f"{prefix}surface_plugin_{name}{suffix}"
+        if file.is_symlink() or not file.is_file():
+            raise ValueError("Missing release library: " + slug)
+        cases[slug] = dict(file=file.name, sha256=sha(file), manifest=sha(path), status="NOT_RUN")
+    if len(cases) != 22 or {p.name for p in libraries.iterdir()} != {row["file"] for row in cases.values()}:
+        raise ValueError("Expected exactly 22 declared public desktop libraries")
+    report.parent.mkdir(exist_ok=True, parents=True)
+    tests = root / "tests"
+    result = dict(host=platform.platform(), machine=platform.machine(), system=system, sdk=pins["sdk"],
+                  test=sha(Path(__file__)), abi=sha(tests / "package-abi.py"), command=sys.argv,
+                  level="runtime/ABI", status="FAIL", cases=cases)
+    try:
+        with tempfile.TemporaryDirectory() as temp:
+            # No rebuilds, network, real devices or application-specific defaults.
+            scratch = Path(temp).resolve()
+            (scratch / "force-update.json").write_text('{"build":"17"}\n')
+            env = dict(os.environ, SURFACE_DATA_DIR=str(scratch), SURFACE_PLUGIN_DIR=str(scratch),
+                       SURFACE_APP_ID="dev.surfacephp.probe", PYTHONDONTWRITEBYTECODE="1")
+            objc = {}
+            if system == "macos":
+                # These libraries dispatch to AppKit. They need an active main run loop.
+                details = report.with_suffix(".objc.json")
+                cmd = [sys.executable, tests / "macos-probes.py", "--plugins", root / "plugins",
+                       "--libraries", libraries, "--report", details]
+                subprocess.run(cmd, env=env, check=True, timeout=600)
+                objc = json.loads(details.read_bytes())["cases"]
+                if len(objc) != 11 or not objc.keys() <= cases.keys():
+                    raise RuntimeError("Missing Objective-C release probes")
+                result["objc"] = sha(details)
+            for slug, record in cases.items():
+                name, file = slug.replace("-", "_"), libraries / record["file"]
+                try:
+                    if slug in objc:
+                        if objc[slug]["status"] != "PASS" or objc[slug]["librarySha256"] != record["sha256"]:
+                            raise RuntimeError("Different Objective-C library tested")
+                        record["observations"] = objc[slug]["observations"]
+                    else:
+                        for script in ("package-abi.py", "desktop-probes.py"):
+                            cmd = [sys.executable, tests / script, file, name]
+                            subprocess.run(cmd, check=True, env=env, timeout=30)
+                    if sha(file) != record["sha256"]:
+                        raise ValueError("Library changed: " + slug)
+                    record["status"] = "PASS"
+                except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+                    record.update(status="FAIL", reason=str(error))
+                    print(slug, error, file=sys.stderr)
+        failed = [slug for slug, row in cases.items() if row["status"] != "PASS"]
+        if failed:
+            raise RuntimeError("Failed: " + ", ".join(failed))
+        result["status"] = "PASS"
+    finally:
+        with report.open("x") as out:
+            json.dump(result, out, indent=2)
+            out.write("\n")
+    print(system, len(cases), "release libraries passed; report SHA-256:", sha(report))
+
+
+def historical():
     failed=[]
     with tempfile.TemporaryDirectory() as temp:
         target=Path(temp)/"target"
@@ -98,3 +183,18 @@ else:
                 failed.append(slug)
             print("::endgroup::",flush=True)
     if failed: sys.exit("Failed: "+", ".join(failed))
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        sys.exit("Run desktop probes without -O")
+    if len(sys.argv) == 1:
+        historical()
+    elif len(sys.argv) == 3 and not sys.argv[1].startswith("-"):
+        probe(Path(sys.argv[1]), sys.argv[2])
+    else:
+        parser = argparse.ArgumentParser(description=__doc__)
+        parser.add_argument("--libraries", type=Path, required=True)
+        parser.add_argument("--report", type=Path, required=True)
+        args = parser.parse_args()
+        installed(args.libraries, args.report)

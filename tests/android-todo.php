@@ -42,8 +42,13 @@ try {
     todo('deleted', $empty);
     $restart();
     ensure(!position(todo('empty', $empty), 'delete'), 'Deleted task restored');
-    ensure(!array_filter(nodes(), fn($n) => $n['package'] === PACKAGE
-        && in_array('Delete', [$n['text'], $n['content-desc']], true)), 'Delete button still visible');
+    ensure(
+        !array_filter(
+            nodes(),
+            fn($n) => $n['package'] === PACKAGE && in_array('Delete', [$n['text'], $n['content-desc']], true),
+        ),
+        'Delete button still visible',
+    );
     echo "Android Todo UI and persistence tests passed\n";
 } finally {
     file_put_contents(ARTIFACTS . '/logcat.txt', implode("\n", array_map(fn($pid) => adb(
