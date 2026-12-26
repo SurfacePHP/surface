@@ -89,12 +89,17 @@ fn the_start_menu_shortcut_opens_the_application() {
         .output()
         .unwrap();
     let text = String::from_utf8(output.stdout).unwrap();
-    let lines: Vec<_> = text.lines().collect();
+    // Compared as files: Windows spells a path in two ways when a folder also has a short name,
+    // as the temporary folder of a user with a long name does.
+    let opened: Vec<_> = text
+        .lines()
+        .map(|line| PathBuf::from(line).canonicalize().expect(line))
+        .collect();
     assert_eq!(
-        lines,
+        opened,
         [
-            test.dir.join("app.exe").to_str().unwrap(),
-            test.dir.to_str().unwrap()
+            test.dir.join("app.exe").canonicalize().unwrap(),
+            test.dir.canonicalize().unwrap()
         ]
     );
 }
