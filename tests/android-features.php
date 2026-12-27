@@ -303,6 +303,21 @@ function inspectSpeech(string &$stage): void
     $stage = 'abort';
     press('Abort');
     ensure(observed('abort') === null, 'Abort');
+    ensure(observed('event', 8) == ['type' => 'end', 'error' => null], 'Abort must end the pending stream');
+    // Check the two pending requests in order before opening any new session.
+    $stage = 'callbacks';
+    until(
+        static function () use (&$stage) {
+            $log = adb('logcat', '-d', '-v', 'raw', '-s', 'SurfaceFixture:I');
+            preg_match_all('/^Recognition (pending|stopped|cancelled|callback timeout)$/m', $log, $matches);
+            $expected = ['pending', 'stopped', 'pending', 'cancelled'];
+            $stage = 'callback-' . (['first', 'stop', 'second', 'cancel'][count($matches[1])] ?? 'order');
+            ensure($matches[1] === array_slice($expected, 0, count($matches[1])), 'Unexpected speech callback');
+            return $matches[1] === $expected;
+        },
+        'Speech provider callbacks',
+        8,
+    );
     $stage = 'expired';
     press('Expired');
     observed('expired', expectedError: 'Unknown speech session');
@@ -323,21 +338,6 @@ function inspectSpeech(string &$stage): void
         },
         'Retry end of stream',
         6,
-    );
-    $stage = 'callbacks';
-    // The section log is saved after this function returns. Read the provider
-    // directly, allowing its cancellation callback to finish asynchronously.
-    until(
-        static function () {
-            $log = adb('logcat', '-d', '-v', 'raw', '-s', 'SurfaceFixture:I');
-            return (
-                str_contains($log, 'Recognition pending')
-                && str_contains($log, 'Recognition stopped')
-                && str_contains($log, 'Recognition cancelled')
-            );
-        },
-        'Speech provider callbacks',
-        8,
     );
     $stage = 'capture';
     capture('transcript');

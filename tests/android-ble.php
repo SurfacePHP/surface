@@ -19,27 +19,40 @@ foreach (['BLUETOOTH_SCAN', 'BLUETOOTH_CONNECT'] as $permission) {
 }
 deviceShell('cmd', 'bluetooth_manager', 'enable');
 deviceShell('am', 'start', '-W', '-n', ACTIVITY);
-function tapBlue(int $index): void
+function peripheralButton(): array
 {
-    $path = ARTIFACTS . '/ble.png';
-    $width = getimagesize($path)[0];
-    $bands = bands($path, intdiv($width, 13), 22, fn($r, $g, $b) => $b > 200 && $r < 90 && $g < 160);
-    ensure(isset($bands[$index]), "Missing button $index");
-    [$y, $height] = $bands[$index];
-    tap($width / 2, $y + (($height - 1) / 2));
+    return until(
+        static function () {
+            $buttons = [];
+            foreach (nodes() as $node) {
+                foreach ([$node['text'], $node['content-desc']] as $label) {
+                    if (preg_match('/ · -?\d+ dBm$/u', $label) && findAppButton([$node], $label)) {
+                        $buttons[] = $node;
+                        break;
+                    }
+                }
+            }
+            ensure(count($buttons) <= 1, 'Unexpected additional BLE peripheral');
+            return $buttons[0] ?? null;
+        },
+        'Missing connectable BLE peripheral',
+        20,
+    );
 }
 
 $result = workspace() . '/value';
 $fixture = proc_open([PHP_BINARY, __DIR__ . '/ble-fixture.php', $result], [STDIN, ['pipe', 'w'], STDERR], $pipes);
 try {
     ensure(fgets($pipes[1]) === "Ready\n", 'BLE peripheral startup failed');
-    foreach (['BLE: Ready' => 2, 'BLE: Found 1' => 5, 'Connected: SurfaceProbe' => 6] as $label => $index) {
-        waitText($label, 'ble');
-        tapBlue($index);
-    }
+    waitText('BLE: Ready', 'ble');
+    tapNode(appButton('Scan BLE'));
+    waitText('BLE: Found 1', 'ble');
+    tapNode(peripheralButton());
+    waitText('Connected: SurfaceProbe', 'ble');
+    tapNode(appButton('Test fixture only'));
     waitText('BLE: Verified', 'ble');
     ensure(file_get_contents($result) === "\x00\x7f\x80\xff", 'Wrong characteristic value');
-    tapBlue(4);
+    tapNode(appButton('Disconnect'));
     waitText('BLE: disconnected', 'ble');
     $crashes = adb('logcat', '-b', 'crash', '-d');
     ensure(!str_contains($crashes, PACKAGE), 'BLE test application crashed');

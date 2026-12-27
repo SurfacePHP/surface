@@ -14,9 +14,15 @@ android('dev.surfacephp.actions', dirname($argv[1]) . '/actions-test');
 ensure(deviceShell('getprop', 'ro.kernel.qemu') === '1', 'Expected an emulator');
 $scan = ($argv[3] ?? '') === 'scan';
 
+function wifiDisabled(): bool
+{
+    return preg_match('/^Wifi is disabled\r?$/m', deviceShell('cmd', 'wifi', 'status')) === 1;
+}
+
 function offline(): bool
 {
     $wifi = deviceShell('settings', 'get', 'global', 'wifi_on');
+    $disabled = wifiDisabled();
     $airplane = deviceShell('settings', 'get', 'global', 'airplane_mode_on');
     $active = (bool) preg_match('/Active default network:\s*[0-9]+/', deviceShell('dumpsys', 'connectivity'));
     $routes = [];
@@ -26,13 +32,58 @@ function offline(): bool
     }
     file_put_contents(
         ARTIFACTS . '/network.jsonl',
-        json_encode(compact('wifi', 'airplane', 'active', 'routes')) . "\n",
+        json_encode(compact('wifi', 'disabled', 'airplane', 'active', 'routes')) . "\n",
         FILE_APPEND,
     );
-    return $airplane === '1'
-    && $wifi === '0'
-    && !$active
-    && array_all($routes, static fn($line) => str_starts_with($line, 'default dev dummy0 '));
+    $isolated =
+        $airplane === '1'
+        && $wifi === '0'
+        && $disabled
+        && !$active
+        && array_all($routes, static fn($line) => str_starts_with($line, 'default dev dummy0 '));
+    if (!$isolated && isset(ActionReport::$section)) {
+        $reason = match (true) {
+            $airplane !== '1' => 'airplane',
+            !$disabled => 'radio',
+            $active => 'active',
+            $wifi === '3' => 'wifi-airplane',
+            $wifi !== '0' => 'wifi',
+            default => 'route',
+        };
+        writeJson(ARTIFACTS . "/network-$reason.json", ['status' => 'FAIL']);
+    }
+    return $isolated;
+}
+
+function isolateRadios(): void
+{
+    // svc is asynchronous. If airplane mode wins the race with Wi-Fi at
+    // boot, Android may restore the emulator network or persist wifi_on=3.
+    deviceShell('svc', 'data', 'disable');
+    until(
+        static function () {
+            static $stable = 0;
+            deviceShell('svc', 'wifi', 'disable');
+            if (!wifiDisabled() || deviceShell('settings', 'get', 'global', 'wifi_on') !== '0') {
+                $stable = 0;
+                return false;
+            }
+            return ++$stable >= 3;
+        },
+        'Disable Wi-Fi before airplane mode',
+        35,
+        500000,
+    );
+    deviceShell('cmd', 'connectivity', 'airplane-mode', 'enable');
+    until(
+        static function () {
+            deviceShell('svc', 'wifi', 'disable');
+            deviceShell('svc', 'data', 'disable');
+            return offline();
+        },
+        'Offline AVD',
+        35,
+    );
 }
 
 final class ActionReport
@@ -503,18 +554,11 @@ function testVoice(): void
     action('Silent');
 }
 
-deviceShell('cmd', 'connectivity', 'airplane-mode', 'enable');
-until(
-    static function () {
-        deviceShell('svc', 'wifi', 'disable');
-        deviceShell('svc', 'data', 'disable');
-        return offline();
-    },
-    'Offline AVD',
-    35,
-);
+isolateRadios();
 ensure(str_contains(adb('install', '-g', $argv[2]), 'Success'), 'Provider install');
 ensure(str_contains(adb('install', $argv[1]), 'Success'), 'Application install');
+ActionReport::$section = 'installed';
+ensure(offline(), 'Expected offline AVD after installation');
 $sections = $scan
     ? ['scan']
     : ['basics', 'nfc', 'qr', 'location', 'notifications', 'jobs', 'share', 'links', 'shortcut', 'voice'];
