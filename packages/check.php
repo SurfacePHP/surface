@@ -6,12 +6,48 @@ require __DIR__ . '/../tests/support.php';
 require __DIR__ . '/../scripts/package-catalog.php';
 
 $root = workspace('candidate-catalog');
+$versions = __DIR__ . '/versions.json';
+$expected = ['surfacephp/battery' => 'Surface\\Battery\\Battery', 'surfacephp/preferences' => 'Surface\\Preferences\\Preferences'];
 foreach (['first', 'second'] as $pass) {
-    directory("$root/$pass/packages");
-    foreach (['battery', 'preferences'] as $slug) {
-        $result = catalogPackage("$root/$pass", $slug, __DIR__ . "/$slug", '1.0.0-rc.1', null);
-        ensure($pass === 'first' || $hashes[$slug] === $result['sha256'], "Unstable archive: $slug");
-        $hashes[$slug] = $result['sha256'];
-    }
+    buildCatalog(["$root/$pass", 'additional' => $versions]);
 }
-echo json_encode($hashes, JSON_THROW_ON_ERROR), "\n";
+ensure(file_get_contents("$root/first/catalog.json") === file_get_contents("$root/second/catalog.json"), 'Unstable catalog');
+$catalog = readJson("$root/first/catalog.json");
+ensure(array_keys((array) $catalog->packages) === array_keys($expected), 'Unexpected candidate set');
+if (PHP_OS_FAMILY !== 'Linux') {
+    exit(0);
+}
+
+// Install from local archives only. The fixture provides the SDK version for dependency
+// resolution; PHP API tests use the actual SDK checkout in separate processes.
+$repos = [['packagist.org' => false]];
+foreach ($catalog->packages as $name => $pin) {
+    $path = "$root/first/packages/" . basename($name) . "-$pin->version.zip";
+    ensure(hash_file('sha256', $path) === $pin->sha256, 'Archive changed');
+    $zip = new ZipArchive();
+    ensure($zip->open($path) === true, 'Cannot open archive');
+    $manifest = json_decode($zip->getFromName('composer.json'), true, flags: JSON_THROW_ON_ERROR);
+    $zip->close();
+    $manifest['dist'] = ['type' => 'zip', 'url' => "file://$path", 'shasum' => sha1_file($path)];
+    $repos[] = ['type' => 'package', 'package' => $manifest];
+}
+foreach ([['surfacephp/battery'], ['surfacephp/preferences'], array_keys($expected)] as $i => $group) {
+    $project = "$root/project-$i";
+    directory($project);
+    $require = [];
+    foreach ($group as $name) {
+        $require[$name] = $catalog->packages->$name->version;
+    }
+    writeJson("$project/composer.json", [
+        'name' => 'fixture/application',
+        'provide' => ['surfacephp/surface' => $catalog->sdk],
+        'repositories' => $repos,
+        'require' => $require,
+    ]);
+    output(['composer', 'install', '--no-plugins', '--no-scripts', '--no-interaction', '--no-cache'], $project,
+        ['COMPOSER_DISABLE_NETWORK' => '1', 'COMPOSER_HOME' => "$root/composer"] + getenv());
+    $probe = 'require "vendor/autoload.php"; foreach (json_decode($argv[1], true) as $name => $class) {'
+        . 'if (class_exists($class) !== in_array($name, array_slice($argv, 2), true)) exit(1); }';
+    output([PHP_BINARY, '-r', $probe, json_encode($expected, JSON_THROW_ON_ERROR), ...$group], $project);
+    echo "Offline install and autoload passed: ", implode(', ', $group), "\n";
+}
