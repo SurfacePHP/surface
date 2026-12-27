@@ -1,0 +1,50 @@
+name: SurfacePHP v1 plugin candidates
+on:
+  push:
+    branches: [ci/v1-plugins]
+permissions:
+  contents: read
+jobs:
+  battery:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, target: linux, lib: libsurface_plugin_battery.so}
+          - {os: windows-2022, target: windows, lib: surface_plugin_battery.dll}
+          - {os: macos-15, target: macos, lib: libsurface_plugin_battery.dylib}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.5'
+          extensions: ffi
+          tools: composer:v2
+      - run: |
+          composer validate --strict packages/battery/composer.json
+          php packages/battery/tests/api.php
+      - if: runner.os == 'Linux'
+        run: |
+          javac -cp "$ANDROID_HOME/platforms/android-35/android.jar" -d "$RUNNER_TEMP/classes" \
+            platform/android/SurfacePlugin.java packages/battery/android/dev/surfacephp/plugins/battery/Battery.java
+      - if: runner.os == 'macOS'
+        run: |
+          xcrun --sdk iphonesimulator clang -target arm64-apple-ios17.0-simulator -fobjc-arc -fblocks \
+            -Iplatform/apple/plugins -c packages/battery/native/apple-mobile/Plugin.m -o "$RUNNER_TEMP/battery.o"
+          bash packages/battery/native/macos/build.sh "${{ matrix.lib }}"
+      - if: runner.os != 'macOS'
+        working-directory: packages/battery/native/${{ matrix.target }}
+        run: |
+          cargo test --locked
+          cargo build --locked
+          cp "target/debug/${{ matrix.lib }}" ../../../..
+      - run: |
+          php -d ffi.enable=1 tests/package-abi.php "${{ matrix.lib }}" battery
+          php -d ffi.enable=1 packages/battery/tests/api.php "${{ matrix.lib }}"

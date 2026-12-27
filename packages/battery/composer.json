@@ -1,0 +1,24 @@
+{
+    "name": "surfacephp/battery",
+    "description": "Read system battery level and charging state in SurfacePHP",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4",
+        "surfacephp/surface": ">=1.0.0-rc.2 <2.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Surface\\Battery\\": "src/"
+        }
+    },
+    "extra": {
+        "surfacephp": {
+            "plugin": "battery",
+            "android": {
+                "class": "dev.surfacephp.plugins.battery.Battery",
+                "sources": "android"
+            }
+        }
+    }
+}

@@ -1,0 +1,13 @@
+[package]
+name = "surface-plugin-battery-windows"
+version = "1.0.0-rc.1"
+edition = "2021"
+license = "MIT"
+
+[lib]
+name = "surface_plugin_battery"
+crate-type = ["cdylib"]
+path = "lib.rs"
+
+[dependencies]
+serde_json = "1"
