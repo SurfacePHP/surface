@@ -52,10 +52,8 @@ writeJson("$ui->artifacts/inputs.json", [
     'appSha256' => hash_file('sha256', "$bundle/app/app.php"),
     'filesSha256' => hash_file('sha256', "$bundle/lib/plugins/libsurface_plugin_files.so"),
 ]);
-$files = "$ui->dir/docs";
-mkdir($files);
-file_put_contents("$files/Alpha.txt", "Surface Alpha\n");
-file_put_contents("$files/Bravo | Ω.txt", "Surface Bravo\n");
+$single = "$ui->dir/Alpha.txt";
+file_put_contents($single, "Surface Alpha\n");
 $title = 'Extension checks';
 $ui->start([$program], $title, 'app');
 $ui->visible('ready', 'Ready');
@@ -92,12 +90,27 @@ $select = static function (string $label, string $path, string $name, string $ex
         usleep(600000);
         $ui->command('key', 'enter');
         if (is_dir($path)) {
-            // GTK highlights the first row, which can hide it from OCR.
-            // Focus either row before Ctrl+A. The app checks both files' bytes.
+            // Recent can still show earlier picks while GTK changes folders.
+            // Require a case-specific filename next to a size or type column,
+            // so the location entry's autocomplete popup cannot count as a row.
             $point = until(
                 static function () use ($ui, $name): ?array {
                     $items = words($ui->shot("$name-folder"));
-                    return position($items, 'Bravo') ?? position($items, 'Alpha.txt');
+                    foreach ($items as $item) {
+                        if (strtolower($item['text']) !== $name) {
+                            continue;
+                        }
+                        foreach ($items as $column) {
+                            if (
+                                abs($column['y'] - $item['y']) < $item['height']
+                                && $column['x'] > $item['x']
+                                && in_array(strtolower($column['text']), ['text', 'bytes', 'mb'], true)
+                            ) {
+                                return [$item['x'], $item['y']];
+                            }
+                        }
+                    }
+                    return null;
                 },
                 'Document list in GTK dialog',
                 8,
@@ -126,13 +139,18 @@ $select('Stream', $stream, 'wrong-type', 'does not match');
 file_put_contents($stream, str_repeat("Surface sample\n", 8000));
 $select('Stream', $stream, 'stream-retry', 'Stream and close verified');
 $select('Multiple', '', 'cancel', 'Cancelled');
-$select('Single', "$files/Alpha.txt", 'single', 'Alpha verified');
-$select('Multiple', $files, 'multi', 'Both documents verified');
-$select('Limit', $files, 'limit', 'Too many documents');
-file_put_contents("$files/Bravo | Ω.txt", str_repeat('b', 1048572));
-$select('Multiple', $files, 'total', 'at most 1 MiB');
-file_put_contents("$files/Bravo | Ω.txt", "Surface Bravo\n");
-$select('Multiple', $files, 'retry', 'Both documents verified');
+$select('Single', $single, 'single', 'Alpha verified');
+foreach ([
+    'multi' => 'Both documents verified',
+    'limit' => 'Too many documents',
+    'total' => 'at most 1 MiB',
+    'retry' => 'Both documents verified',
+] as $name => $expected) {
+    $files = temporary($ui->dir, 'docs-');
+    file_put_contents("$files/Alpha $name sample.txt", "Surface Alpha\n");
+    file_put_contents("$files/Bravo $name | Ω.txt", $name === 'total' ? str_repeat('b', 1048572) : "Surface Bravo\n");
+    $select($name === 'limit' ? 'Limit' : 'Multiple', $files, $name, $expected);
+}
 $press('Message');
 $ui->visible('target', 'does not report');
 $press('Observe');

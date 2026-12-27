@@ -213,9 +213,16 @@ final class TestDisplay
                 string $extra,
             ) => array_any($readings, static fn(string $actual) => str_contains($actual, $extra)))
         );
+        $first = true;
         return until(
-            function () use ($name, $matches) {
+            function () use ($name, $matches, &$first) {
                 $readings = [textOf($this->rows($name))];
+                // A click can return before WebKit paints the new page. Get
+                // a fresh frame before spending the timeout filtering the old one.
+                if ($first && !$matches($readings)) {
+                    $first = false;
+                    return null;
+                }
                 if (!$matches($readings)) {
                     // A hard threshold clips the stems on small antialiased labels.
                     $target = "$this->dir/ocr-gray.png";

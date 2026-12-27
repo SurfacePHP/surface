@@ -35,7 +35,9 @@ foreach (['laravel', 'symfony'] as $framework) {
     }
     $ui->press('Passcode');
     $ui->type('1234');
-    $ui->press('Login');
+    // Submit the focused password field through WebKit. The adjacent
+    // masked characters can merge with the Login label in OCR.
+    $ui->command('key', 'enter');
     $ui->visible("$framework-login", 'Alice');
     $ui->close();
     $ui->start(["$bundle/surface"], $config->title, $framework);

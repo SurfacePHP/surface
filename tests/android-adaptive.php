@@ -29,6 +29,28 @@ function button(int $index, string $label): array
     );
 }
 
+function windowProtection(string $windows): ?bool
+{
+    foreach (preg_split('/^\s*Window #\d+ /m', $windows) as $window) {
+        if (!str_contains(explode("\n", $window, 2)[0], ACTIVITY . '}')) {
+            continue;
+        }
+        if (preg_match('/^\s*fl=(.*)$/m', $window, $flags)) {
+            return (bool) preg_match('/\bSECURE\b/', $flags[1]);
+        }
+    }
+    return null;
+}
+
+function waitForProtection(bool $enabled): void
+{
+    until(
+        static fn() => windowProtection(deviceShell('dumpsys', 'window', 'windows')) === $enabled,
+        $enabled ? 'Set FLAG_SECURE' : 'Clear FLAG_SECURE',
+        10,
+    );
+}
+
 function windowTest(): void
 {
     locate('Ready', 'initial');
@@ -42,11 +64,24 @@ function windowTest(): void
     button(0, 'Dim');
     $protect = button(1, 'Protect');
     tap(...$protect);
-    until(fn() => preg_match('/\bSECURE\b/', deviceShell('dumpsys', 'window', 'windows')), 'FLAG_SECURE', 5);
+    waitForProtection(true);
     tap(...$protect);
+    waitForProtection(false);
     button(1, 'Protect');
-    deviceShell('settings', 'put', 'global', 'display_features', 'hinge-[530,0,550,2400]-flat');
-    ensure(locate('Display', 'panes')[0] > 550, 'Detail crossed hinge');
+    $hinge = 'hinge-[530,0,550,2400]-flat';
+    deviceShell('settings', 'put', 'global', 'display_features', $hinge);
+    ensure(deviceShell('settings', 'get', 'global', 'display_features') === $hinge, 'Hinge setting missing');
+    try {
+        $display = locate('Display', 'panes');
+    } catch (RuntimeException $error) {
+        if ($error->getMessage() !== 'Timed out: Missing Display') {
+            throw $error;
+        }
+        $same = hash_file('sha256', ARTIFACTS . '/Protect.png') === hash_file('sha256', ARTIFACTS . '/panes.png');
+        writeJson(ARTIFACTS . ($same ? '/hinge-unchanged.json' : '/hinge-unreadable.json'), ['status' => 'FAIL']);
+        throw $error;
+    }
+    ensure($display[0] > 550, 'Detail crossed hinge');
     deviceShell('settings', 'delete', 'global', 'display_features');
     tap(...button(2, 'Mini'));
     until(
