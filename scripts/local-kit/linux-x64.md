@@ -5,6 +5,8 @@ the files here for offline packages, native libraries and local updates.
 `versions.json` lists the exact SDK, Studio, plugin and source revisions.
 This is a development build. Use a separate workspace from a stable SDK.
 
+[Release notes](docs/release-1.0.0.md) · [Migration](docs/migration-1.0.md) · [Compatibility](docs/compatibility.md)
+
 ## Start Studio
 
 From this directory, on Linux x64 with a graphical session, GTK 4 and `unzip`:
@@ -18,6 +20,20 @@ Open <http://127.0.0.1:8731/>. The launcher installs the SDK once under
 `$HOME/SurfacePHP-<version>/sdk` and keeps its own Composer and Studio data.
 If the location is occupied, set `SURFACE_V1_HOME` to a fresh absolute path.
 Stop the server with Ctrl+C before switching kits.
+
+To try the NSH 0.11.1 shortcut recorder after installing the SDK, run
+these commands from the extracted kit. Focus the input, press Ctrl+K,
+then press Backspace to clear it.
+
+```sh
+read -r version digest < install-linux-x64.txt
+cli="${SURFACE_V1_HOME:-$HOME/SurfacePHP-$version}/sdk/surface"
+"$cli" run examples/nsh-shortcut.php
+```
+
+## Create and export an app in Studio
+
+Start Studio again with `sh start-studio.sh` if you stopped it.
 
 1. Select **New project**, enter a new absolute path and click **Create project**.
 2. Under **Plugins**, install `surfacephp/device`.

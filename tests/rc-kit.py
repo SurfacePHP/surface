@@ -100,6 +100,21 @@ class CandidateKit(unittest.TestCase):
             self.assertEqual("checks/windows-kit.ps1" in docs, name == "windows-x64")
             self.assertEqual("checks/ios-probes.py" in docs, name == "macos-arm64")
 
+    def test_offline_migration_and_shortcut_example(self):
+        for name in kit.TARGETS:
+            docs = kit.documents(name)
+            start = (ROOT / docs["START-HERE.md"]).read_text()
+            for key in ("docs/release-1.0.0.md", "docs/migration-1.0.md", "docs/compatibility.md"):
+                self.assertIn(f"({key})", start)
+                self.assertEqual(docs[key], key)
+                self.assertIn("wiki/Native-API.md#moving-from-nsh-0101-to-0111", (ROOT / key).read_text())
+            native = (ROOT / docs["docs/wiki/Native-API.md"]).read_text()
+            self.assertIn("### Moving from NSH 0.10.1 to 0.11.1", native)
+            example = "examples/nsh-shortcut.php"
+            self.assertIn(example, native)
+            self.assertIn(example, start)
+            self.assertIn("ShortcutInput", (ROOT / docs[example]).read_text())
+
     def test_receipt_scope(self):
         source = dict(sha="1" * 40, tree="2" * 40, version=self.version, branch="ci/rc/" + self.version)
         entry = dict(source, job={}, artifact={})

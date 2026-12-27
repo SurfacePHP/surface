@@ -52,10 +52,9 @@ jobs:
       candidate: true
 
   apple:
-    # Leave simulator capacity for the smaller probe jobs first. Still
-    # exercise both SDK builds if a probe fails.
-    needs: [source, apple-plugins]
-    if: ${{ !cancelled() && needs.source.result == 'success' }}
+    # These builds consume the source, not the plugin reports. Keep retries
+    # independent so a missing probe runner cannot restart both SDK builds.
+    needs: source
     uses: ./.github/workflows/apple-native.yml
     with:
       candidate: true

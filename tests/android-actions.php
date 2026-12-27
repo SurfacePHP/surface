@@ -39,6 +39,7 @@ final class ActionReport
 {
     public static array $results = [];
     public static string $section;
+    public static string $stage = 'launch';
 }
 
 function action(string $label, bool $tap = true): void
@@ -330,27 +331,71 @@ function testShare(): void
 
 function testLinks(): void
 {
+    ActionReport::$stage = 'offline';
     ensure(offline(), 'External service checks are offline only');
-    tapNode(appButton('System'));
     // The first-run welcome page in a browser can discard the second URL.
     // Accept only exact URI matches in the disposable receiver.
-    deviceShell('am', 'broadcast', '-n', 'dev.surfacephp.fixture/.MapSetup', '--include-stopped-packages');
+    ActionReport::$stage = 'receiver';
+    deviceShell(
+        'am',
+        'broadcast',
+        '--user',
+        '0',
+        '-n',
+        'dev.surfacephp.fixture/.MapSetup',
+        '--include-stopped-packages',
+    );
     fixture('Test links enabled');
     foreach (['com.google.android.apps.maps', 'com.android.chrome', 'com.android.vending'] as $app) {
         if (str_contains(deviceShell('pm', 'list', 'packages'), 'package:' . $app)) {
             deviceShell('pm', 'disable-user', '--user', '0', $app);
         }
     }
+    // Package changes can invalidate the foreground hierarchy. Wait for
+    // Android to resolve both schemes before opening the controls.
+    foreach ([
+        'geo' => 'geo:0,0',
+        'maps' => 'https://www.google.com/maps/',
+        'store' => 'https://play.google.com/store/',
+    ] as $scheme => $uri) {
+        ActionReport::$stage = "resolve-$scheme";
+        until(
+            static fn() => (
+                deviceShell(
+                    'cmd',
+                    'package',
+                    'resolve-activity',
+                    '--brief',
+                    '--components',
+                    '--user',
+                    '0',
+                    '-a',
+                    'android.intent.action.VIEW',
+                    '-d',
+                    $uri,
+                ) === 'dev.surfacephp.fixture/.TestMap'
+            ),
+            "Fixture handler for $uri",
+            10,
+        );
+    }
+    ActionReport::$stage = 'controls';
+    launch();
+    tapNode(appButton('System'));
     foreach ([
         'Show' => 'Pin verified',
         'Search' => 'Query verified',
         'Directions' => 'Route verified',
         'Store' => 'Store link verified',
     ] as $action => $expected) {
+        ActionReport::$stage = "tap-$action";
         tapNode(appButton($action));
+        ActionReport::$stage = "intent-$action";
         fixture($expected);
+        ActionReport::$stage = "result-$action";
         action($action, false);
     }
+    ActionReport::$stage = 'network';
     ensure(offline(), 'Network state changed during intent tests');
 }
 
@@ -480,6 +525,7 @@ if ($only && !$scan) {
 }
 foreach ($sections as $section) {
     ActionReport::$section = $section;
+    ActionReport::$stage = 'launch';
     ActionReport::$results[$section] = ['steps' => []];
     try {
         launch();
@@ -488,6 +534,11 @@ foreach ($sections as $section) {
     } catch (Throwable $error) {
         ActionReport::$results[$section]['status'] = 'FAIL';
         ActionReport::$results[$section]['reason'] = $error->getMessage();
+        writeJson(ARTIFACTS . '/observations.json', ActionReport::$results);
+        if ($section === 'links') {
+            // The hosted report retains file names and hashes, never the device log.
+            writeJson(ARTIFACTS . '/links-' . ActionReport::$stage . '.json', ['status' => 'FAIL']);
+        }
         echo "$section: {$error->getMessage()}\n";
         capture("failed-$section");
         writeJson(ARTIFACTS . "/failed-$section.json", nodes());

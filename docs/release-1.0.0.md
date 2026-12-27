@@ -7,7 +7,7 @@ kit. Use a new SDK prefix and keep the kit at its original path.
 
 - Install an offline SDK with Studio, create or import a project, add a
   plugin by Composer name, check the app, reload edits and export a
-  standalone desktop ZIP. A working example is in `examples/device-linux-x64.zip`.
+  standalone desktop ZIP. The Linux kit includes `examples/device-linux-x64.zip`.
 - Use `surface plugin list`, `add`, `remove` and `sync` with the local
   Composer catalog. The installer checks selected archives and protects
   previously managed project files. Native libraries are selected per app.
@@ -28,7 +28,8 @@ kit. Use a new SDK prefix and keep the kit at its original path.
 - NSH 0.11.1 adds `ShortcutInput`, system media controls, unified file
   dialogs and new table and editor methods compared with 0.10.1. Desktop
   navigation now changes pages immediately unless `animation` is set to
-  `slide`. See [Native API](wiki/Native-API.md#moving-from-nsh-0101-to-0111).
+  `slide`. Run `surface run examples/nsh-shortcut.php` from the extracted
+  kit with the new SDK. See [Native API](wiki/Native-API.md#moving-from-nsh-0101-to-0111).
 - Use `surface plugin update --dry-run` in a managed project to check the
   new catalog and review the exact versions. Back up the project before
   `surface plugin update`. Unchanged packages keep their previous pins.
@@ -51,11 +52,13 @@ x86_64 emulator and test signing. Some providers are simulated or exercised
 only through offline error paths. The standalone demo requires no development
 server. A preview client requires a trusted worker.
 
-Windows has a cross-built SDK with PowerShell and Wine checks. Native
-Windows testing is still required. Apple build tools, cross-checks and
-simulated callbacks do not certify a macOS or iOS release. This kit omits
-Apple binaries. Physical devices, provider accounts, store delivery and
-production signing remain separate acceptance steps.
+The Windows SDK and companion DLLs are built with MSVC on Windows.
+The Windows checks cover PowerShell installation and DPAPI across
+process restarts. Wine checks cover compatibility only. The separate
+Apple Silicon kit contains the macOS SDK. Tests on the iOS Simulator
+cover selected plugins and preview flows. Physical devices, provider
+accounts, store delivery, production signing and notarization remain
+separate acceptance steps.
 
 Read [migration](migration-1.0.md) and [compatibility](compatibility.md)
 before upgrading existing applications.

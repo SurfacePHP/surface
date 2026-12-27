@@ -6,7 +6,9 @@ the previous app build until you have verified your data and rollback.
 
 ## Try the new SDK alongside 0.6.1
 
-Start in the folder containing the new `START-HERE.md` on Linux x64.
+On Windows and macOS, follow `START-HERE.md` in the matching kit for
+installation. The shell examples below use the Linux x64 kit. Start in
+the folder containing its `START-HERE.md`.
 Choose a permanent location for this folder. Verify `SHA256SUMS` against
 the digest supplied with the kit before trusting the files.
 

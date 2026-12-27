@@ -92,12 +92,14 @@ $select = static function (string $label, string $path, string $name, string $ex
         usleep(600000);
         $ui->command('key', 'enter');
         if (is_dir($path)) {
+            // GTK highlights the first row, which can hide it from OCR.
+            // Focus either row before Ctrl+A. The app checks both files' bytes.
             $point = until(
                 static function () use ($ui, $name): ?array {
                     $items = words($ui->shot("$name-folder"));
-                    return position($items, 'Bravo') ? position($items, 'Alpha.txt') : null;
+                    return position($items, 'Bravo') ?? position($items, 'Alpha.txt');
                 },
-                'Both picker entries',
+                'Document list in GTK dialog',
                 8,
             );
             $ui->command('click', ...$point);

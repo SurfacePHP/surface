@@ -6,6 +6,8 @@ PHP runtime, Studio, 34 plugin packages, Dev Client and 22 companion DLLs are
 included. `versions.json` records the source revision and version pins.
 This development build has no production Authenticode signature.
 
+[Release notes](docs/release-1.0.0.md) · [Migration](docs/migration-1.0.md) · [Compatibility](docs/compatibility.md)
+
 From the extracted directory in PowerShell, first check every file:
 
 ```powershell
@@ -35,6 +37,10 @@ $env:SURFACE_STUDIO_DATA = Join-Path $base 'studio'
 Open <http://127.0.0.1:8731/>. Use **New project** and **Run locally**.
 Stop Studio with Ctrl+C. Use local builds; the remote build template
 requires a separately signed release channel.
+
+To test the [shortcut recorder](examples/nsh-shortcut.php) after stopping
+Studio, run `& $cli run .\examples\nsh-shortcut.php` from the extracted
+kit. Focus the input, press Ctrl+K and use Backspace to clear it.
 
 ## Test portable applications
 

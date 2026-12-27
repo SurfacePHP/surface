@@ -7,6 +7,8 @@ The binaries have development signatures. They have not been notarized.
 If macOS policy blocks a downloaded executable, use a local build from the
 matching sources in a development environment.
 
+[Release notes](docs/release-1.0.0.md) · [Migration](docs/migration-1.0.md) · [Compatibility](docs/compatibility.md)
+
 ## Install and launch
 
 From the extracted directory, use a fresh workspace:
@@ -25,6 +27,10 @@ SURFACE_STUDIO_DATA="$base/studio" "$cli" studio --no-open
 Open <http://127.0.0.1:8731/>. Use **New project** and **Run locally**.
 Stop Studio with Ctrl+C. Use local builds; the remote build template
 requires a separately signed release channel.
+
+To test the [shortcut recorder](examples/nsh-shortcut.php) after stopping
+Studio, run `"$cli" run examples/nsh-shortcut.php` from the extracted kit.
+Focus the input, press a shortcut and use Backspace to clear it.
 
 With the same shell variables:
 

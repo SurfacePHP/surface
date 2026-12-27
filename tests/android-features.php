@@ -257,8 +257,9 @@ function inspectServices(): void
     observed('press', 3, 'unavailable');
 }
 
-function inspectSpeech(): void
+function inspectSpeech(string &$stage): void
 {
+    $stage = 'permission';
     press('Events');
     press('Listen');
     $deny = until(
@@ -275,17 +276,20 @@ function inspectSpeech(): void
     capture('deny');
     tapNode($deny);
     ensure(observed('event') == ['type' => 'end', 'error' => 'not-allowed'], 'Refused permission');
+    $stage = 'provider';
     deviceShell('pm', 'grant', PACKAGE, 'android.permission.RECORD_AUDIO');
     ensure(
         deviceShell('settings', 'get', 'secure', 'voice_recognition_service') === 'dev.surfacephp.fixture/.TestSpeech',
         'Use the silent test service',
     );
+    $stage = 'partial';
     press('Pending');
     ensure(
         observed('event', 2)['type'] === 'start'
         && observed('event', 3) == ['type' => 'result', 'isFinal' => false, 'text' => 'Partial'],
         'Expected interim result',
     );
+    $stage = 'stop';
     press('Stop');
     ensure(
         observed('stop') === null
@@ -293,12 +297,16 @@ function inspectSpeech(): void
         && observed('event', 5) == ['type' => 'end', 'error' => null],
         'Stop should flush final transcript',
     );
+    $stage = 'restart';
     press('Pending');
     ensure(observed('event', 7)['text'] === 'Partial', 'Pending session not ready');
+    $stage = 'abort';
     press('Abort');
     ensure(observed('abort') === null, 'Abort');
+    $stage = 'expired';
     press('Expired');
     observed('expired', expectedError: 'Unknown speech session');
+    $stage = 'retry';
     press('Listen');
     until(
         static fn() => array_any(
@@ -316,24 +324,45 @@ function inspectSpeech(): void
         'Retry end of stream',
         6,
     );
-    $log = file_get_contents(ARTIFACTS . '/speech.log');
-    foreach (['Recognition pending', 'Recognition stopped', 'Recognition cancelled'] as $entry) {
-        ensure(str_contains($log, $entry), "Missing provider event: $entry");
-    }
+    $stage = 'callbacks';
+    // The section log is saved after this function returns. Read the provider
+    // directly, allowing its cancellation callback to finish asynchronously.
+    until(
+        static function () {
+            $log = adb('logcat', '-d', '-v', 'raw', '-s', 'SurfaceFixture:I');
+            return (
+                str_contains($log, 'Recognition pending')
+                && str_contains($log, 'Recognition stopped')
+                && str_contains($log, 'Recognition cancelled')
+            );
+        },
+        'Speech provider callbacks',
+        8,
+    );
+    $stage = 'capture';
     capture('transcript');
 }
 
 $results = [];
 foreach (['editors', 'plots', 'services', 'speech'] as $section) {
+    $stage = 'launch';
     try {
         adb('logcat', '-c');
         launch();
-        ('inspect' . ucfirst($section))();
+        if ($section === 'speech') {
+            inspectSpeech($stage);
+        } else {
+            ('inspect' . ucfirst($section))();
+        }
         $results[$section] = ['status' => 'PASS'];
     } catch (Throwable $e) {
         $results[$section] = ['status' => 'FAIL', 'reason' => $e->getMessage()];
         // Preserve the first failure even if the device goes away during capture.
         writeJson(ARTIFACTS . '/observations.json', $results);
+        if ($section === 'speech') {
+            // Only this fixed stage name and its file digest reach the hosted report.
+            writeJson(ARTIFACTS . "/speech-$stage.json", ['status' => 'FAIL']);
+        }
         capture("failed-$section");
     }
     $results[$section]['events'] = observations($section);

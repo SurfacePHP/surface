@@ -100,6 +100,32 @@ jobs:
           fi
           bash tests/ci-image-tools.sh
           cargo build --locked --manifest-path tests/x11/Cargo.toml --target-dir tests/x11/target
+      - name: Check WebKit sandbox support on the disposable runner
+        if: matrix.suite == 'web' || matrix.suite == 'frameworks'
+        run: |
+          # Noble can restrict user namespaces until Bubblewrap's AppArmor
+          # profile is loaded. Keep capabilities denied for sandbox children.
+          probe() {
+            sudo -n /usr/bin/setpriv --reuid="$(id -u)" --regid="$(id -g)" --init-groups \
+              --bounding-set=-all --inh-caps=-all --ambient-caps=-all --no-new-privs -- \
+              /usr/bin/bwrap --ro-bind / / --die-with-parent /usr/bin/true
+          }
+          if ! probe; then
+            test "$RUNNER_ENVIRONMENT" = github-hosted
+            test "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns)" = 1
+            profile=bwrap-userns-restrict
+            if [[ -f /etc/apparmor.d/$profile ]]; then
+              sudo -n apparmor_parser --add --skip-cache "/etc/apparmor.d/$profile"
+            else
+              # Older Noble images lack the distribution profile. Use the
+              # upstream AppArmor 4.0 profile with the same child restrictions.
+              url="https://gitlab.com/apparmor/apparmor/-/raw/v4.0.3/profiles/apparmor/profiles/extras/$profile"
+              curl -fsSL --retry 2 --max-time 30 "$url" -o "$RUNNER_TEMP/$profile"
+              echo "a964037f6cf0df1099f14226b037eaedde6237c86e715188e93eb460b30be859  $RUNNER_TEMP/$profile" | sha256sum -c -
+              sudo -n apparmor_parser --add --skip-cache "$RUNNER_TEMP/$profile"
+            fi
+            probe
+          fi
       - name: Prepare locked framework fixtures
         if: endsWith(matrix.suite, 'frameworks')
         run: |

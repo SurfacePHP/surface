@@ -40,6 +40,9 @@ def documents(target):
     mapping["LICENSE"] = "LICENSE"
     mapping["NSH-LICENSE"] = "NSH-LICENSE"
     mapping["START-HERE.md"] = "scripts/local-kit/" + target + ".md"
+    for path in ("docs/release-1.0.0.md", "docs/migration-1.0.md", "docs/compatibility.md",
+                 "docs/wiki/Native-API.md", "examples/nsh-shortcut.php"):
+        mapping[path] = path
     if target == "linux-x64":
         mapping["verify.sh"] = "scripts/local-kit/verify.sh"
     if target == "macos-arm64":
