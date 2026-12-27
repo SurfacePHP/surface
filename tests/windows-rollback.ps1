@@ -25,10 +25,18 @@ try {
     Layout $sdk '1.0.0-rc.3'
     Layout $backup '1.0.0-rc.2'
     foreach ($release in $false, $true) {
-        # Hold the directory itself with FILE_SHARE_READ | FILE_SHARE_WRITE but no FILE_SHARE_DELETE.
-        $held = [SdkFolder]::CreateFileW($sdk, 0, 3, [IntPtr]::Zero, 3, 0x02000000, [IntPtr]::Zero)
+        # A metadata-only handle (access 0) does not participate in share checks.
+        # Request FILE_LIST_DIRECTORY and share read/write but not delete.
+        $held = [SdkFolder]::CreateFileW($sdk, 1, 3, [IntPtr]::Zero, 3, 0x02000000, [IntPtr]::Zero)
         if ($held.IsInvalid) { throw 'Cannot open the SDK directory' }
         try {
+            # Confirm DELETE access is blocked before asking PHP to swap the SDKs.
+            $probe = [SdkFolder]::CreateFileW($sdk, 0x10000, 7, [IntPtr]::Zero, 3, 0x02000000, [IntPtr]::Zero)
+            if (!$probe.IsInvalid) {
+                $probe.Dispose()
+                throw 'The fixture allowed DELETE access while the SDK directory was held.'
+            }
+            $probe.Dispose()
             $start = [Diagnostics.ProcessStartInfo]::new($php, "`"$entry`" --sdk `"$sdk`" --rollback")
             $start.UseShellExecute = $false
             $start.RedirectStandardError = $true
@@ -38,8 +46,10 @@ try {
             if ($release) { $held.Dispose() }
             if (!$proc.WaitForExit(20000)) { $proc.Kill(); throw 'Rollback did not finish.' }
             $message = $first.Result + $proc.StandardError.ReadToEnd()
-            if ($message -notlike '*Waiting for Windows*' -or ($proc.ExitCode -eq 0) -ne $release) {
-                throw "Unexpected rollback result: $($proc.ExitCode) $message"
+            if ($message -notlike "*Waiting for Windows to release the SDK directory: $sdk*" -or
+                ($proc.ExitCode -eq 0) -ne $release -or
+                (!$release -and $message -notmatch '\(code: (5|32|33)\)')) {
+                throw "Unexpected rollback result (release=$release): $($proc.ExitCode) $message"
             }
         } finally { $held.Dispose() }
         $expected = if ($release) { '1.0.0-rc.2' } else { '1.0.0-rc.3' }

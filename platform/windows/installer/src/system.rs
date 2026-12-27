@@ -66,10 +66,17 @@ impl Shortcuts {
         Ok(())
     }
 
-    fn save(&mut self, path: PathBuf) -> Result<()> {
+    fn save(&mut self, path: PathBuf, expected: &str) -> Result<()> {
         let backup = tempfile::tempdir_in(path.parent().context("Missing shortcut folder")?)?;
-        move_link(&path, &backup.path().join("previous"))?;
+        let saved = backup.path().join("previous");
+        move_link(&path, &saved)?;
         self.saved.push((path, backup));
+        // A shell or another installer may have replaced the link since the
+        // ownership check. Roll back before discarding anything in that case.
+        ensure!(
+            link_hash(&saved)? == expected,
+            "Shortcut changed during setup"
+        );
         Ok(())
     }
 
@@ -174,13 +181,16 @@ impl Places {
     }
 
     fn owns_link(&self, app: &App, folder: &Path, value: &str) -> bool {
-        let Ok(hash) = link_hash(&shortcut(folder, app)) else {
-            return false;
-        };
+        self.owned_hash(app, folder, value).is_some()
+    }
+
+    fn owned_hash(&self, app: &App, folder: &Path, value: &str) -> Option<String> {
+        let hash = link_hash(&shortcut(folder, app)).ok()?;
         CURRENT_USER
             .open(self.key(app))
             .and_then(|key| key.get_string(value))
-            .is_ok_and(|saved| saved == hash)
+            .ok()
+            .filter(|saved| *saved == hash)
     }
 
     fn check_location(&self, app: &App, dir: &Path) -> Result<bool> {
@@ -218,13 +228,23 @@ impl Places {
             (&self.start_menu, "StartLink"),
             (&self.desktop, "DesktopLink"),
         ] {
-            if !self.owns_link(app, folder, value) {
-                continue;
+            if let Some(hash) = self.owned_hash(app, folder, value) {
+                links.save(shortcut(folder, app), &hash)?;
             }
-            links.save(shortcut(folder, app))?;
         }
         Ok(())
     }
+}
+
+#[test]
+fn restores_a_link_replaced_between_inspection_and_backup() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("Example.lnk");
+    fs::write(&path, b"original").unwrap();
+    let hash = link_hash(&path).unwrap();
+    fs::write(&path, b"user replacement").unwrap();
+    assert!(Shortcuts::change(|links| links.save(path.clone(), &hash)).is_err());
+    assert_eq!(fs::read(path).unwrap(), b"user replacement");
 }
 
 /// The installed x64 Visual C++ runtime.
