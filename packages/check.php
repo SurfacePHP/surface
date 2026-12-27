@@ -7,7 +7,11 @@ require __DIR__ . '/../scripts/package-catalog.php';
 
 $root = workspace('candidate-catalog');
 $versions = __DIR__ . '/versions.json';
-$expected = ['surfacephp/battery' => 'Surface\\Battery\\Battery', 'surfacephp/preferences' => 'Surface\\Preferences\\Preferences'];
+$expected = [
+    'surfacephp/battery' => 'Surface\\Battery\\Battery',
+    'surfacephp/preferences' => 'Surface\\Preferences\\Preferences',
+    'surfacephp/url-launcher' => 'Surface\\UrlLauncher\\UrlLauncher',
+];
 foreach (['first', 'second'] as $pass) {
     buildCatalog(["$root/$pass", 'additional' => $versions]);
 }
@@ -31,7 +35,9 @@ foreach ($catalog->packages as $name => $pin) {
     $manifest['dist'] = ['type' => 'zip', 'url' => "file://$path", 'shasum' => sha1_file($path)];
     $repos[] = ['type' => 'package', 'package' => $manifest];
 }
-foreach ([['surfacephp/battery'], ['surfacephp/preferences'], array_keys($expected)] as $i => $group) {
+$groups = array_map(static fn($name) => [$name], array_keys($expected));
+$groups[] = array_keys($expected);
+foreach ($groups as $i => $group) {
     $project = "$root/project-$i";
     directory($project);
     $require = [];

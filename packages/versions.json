@@ -1,4 +1,5 @@
 {
     "packages/battery": "1.0.0-rc.1",
-    "packages/preferences": "1.0.0-rc.1"
+    "packages/preferences": "1.0.0-rc.1",
+    "packages/url-launcher": "1.0.0-rc.1"
 }
