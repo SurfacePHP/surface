@@ -92,7 +92,7 @@ if [[ "$suite" == desktop ]]; then
     SURFACE_TEST_MAGICK="$(command -v magick)"
     export SURFACE_CHROMIUM SURFACE_TEST_MAGICK
     php tests/linux-idle.php "$PWD/observations/idle" || status=1
-    php tests/studio-browser.php "$PWD/observations/studio" "$kit/start-studio.sh" || status=1
+    SURFACE_TEST_STUDIO_DEB=1 php tests/studio-browser.php "$PWD/observations/studio" "$kit/start-studio.sh" || status=1
     php tests/dev-client.php "$SURFACE_INSTALL_DIR" || status=1
     php tests/local-plugins.php "$SURFACE_SDK" || status=1
     php tests/local-version-guard.php "$SURFACE_SDK" || status=1

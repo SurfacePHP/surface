@@ -20,7 +20,8 @@ RUNNERS.update({"sdk / backend": "ubuntu-24.04", "sdk / runtime": "ubuntu-24.04"
 OPTIONAL = {"sdk / web-probes", "sdk / android-template / emulator", "apple / preview"}
 CHECKS = {
     "source": ("Verify candidate pins and public sources",),
-    "sdk / backend": ("Test backend", "Check NSH bindings against pinned sources"),
+    "sdk / backend": ("Test backend", "Test installer archives, rollback and Unix link refusal",
+                      "Check NSH bindings against pinned sources"),
     "sdk / runtime": ("Test embedded PHP, native callbacks and the HTTP server",
                       "Verify NSH GPU views on an Xvfb software renderer"),
     "sdk / linux-build": ("Build and validate plugins", "Build embedded SDK", "Inspect Linux runtime and watcher"),
@@ -33,8 +34,10 @@ CHECKS = {
                     "Stage public offline packages", "Package and test installation",
                     "Verify public plugins and build Android launchers", "Verify all public project commands and artifacts"),
     "sdk / windows": ("Verify cached archives and recovery before compiling the SDK",
+                      "Test per-user setup, recovery, shortcuts and uninstall",
                       "Test Windows release DLLs", "Build SDK", "Preserve compiled SDK before packaging",
-                      "Test embedded PHP CLI", "Verify Authenticode with an ephemeral certificate",
+                      "Test embedded PHP CLI", "Package, install and remove a Windows application",
+                      "Verify Authenticode with an ephemeral certificate",
                       "Package SDK and verify ZIP update and rollback",
                       "Verify offline installer, portable applications and DPAPI restart",
                       "Test native classes and animation in a Windows window"),

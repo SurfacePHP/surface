@@ -201,7 +201,7 @@ jobs:
           export APPLE_APP_OUTPUT="$PWD/dist/apple/$APPLE_TARGET"
           export SURFACE_APPLE_APP_ID=dev.surfacephp.smoke SURFACE_IOS_TARGET="$APPLE_TARGET"
           export CARGO_TARGET_DIR="$PWD/target/apple"
-          bash "$sdk/surface" build tests/runtime/apple --platform ios
+          bash "$sdk/surface" build tests/runtime/apple --platform ios --format app
       - name: Restore simulator smoke app and refresh Surface Go PHP
         if: steps.go.outputs.hit == 'true'
         run: |
@@ -213,6 +213,7 @@ jobs:
           bundle="$(find "dist/apple/$APPLE_TARGET" -name SurfacePHP.app -type d -print -quit)"
           if bash platform/apple/verify-device.sh "$bundle"; then exit 1; fi
           bash platform/apple/archive-ipa.sh "$bundle" "$RUNNER_TEMP/layout.ipa"
+          if bash platform/apple/archive-ipa.sh "$bundle" "$RUNNER_TEMP/layout.ipa"; then exit 1; fi
           ditto -x -k "$RUNNER_TEMP/layout.ipa" "$RUNNER_TEMP/layout"
           app="$RUNNER_TEMP/layout/Payload/SurfacePHP.app"
           test -x "$app/surface"

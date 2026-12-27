@@ -58,6 +58,7 @@ $ui->env =
         'SURFACE_PLUGIN_CATALOG_SHA256',
         'SURFACE_LOCAL_RELEASE',
         'SURFACE_STUDIO_TEST_PLUGIN',
+        'SURFACE_TEST_STUDIO_DEB',
     ]));
 $node = trim(output(['which', 'node']));
 $log = fopen("$output/studio.log", 'w');
@@ -130,6 +131,27 @@ ensure(!is_file("$bundle/app/.env.local") && !file_exists("$bundle/app/.surface"
 ensure(is_file("$bundle/lib/plugins/libsurface_plugin_device.so"), 'Missing Device plugin');
 $snapshot = output([$cli, '--check'], $home, $ui->env);
 ensure(str_contains(strtolower($snapshot), 'updated linux') && str_contains($snapshot, 'Count: 2'), 'Bad export');
+if (getenv('SURFACE_TEST_STUDIO_DEB') === '1') {
+    $deb = "$output/application.deb";
+    $id = trim(output(['dpkg-deb', '-f', $deb, 'Package']));
+    ensure($id === 'dev.surfacephp.app' && trim(output(['dpkg-deb', '-f', $deb, 'Version'])) === '1.0.0', 'Wrong DEB profile');
+    run(['dpkg-deb', '-x', $deb, "$home/deb"]);
+    $installed = "$home/deb/opt/$id";
+    ensure(!file_exists("$installed/app/.env.local") && !file_exists("$installed/app/.surface"), 'Local files in DEB');
+    $files = [];
+    foreach (['surface', 'surface.bin', 'app/app.php', 'lib/plugins/libsurface_plugin_device.so'] as $file) {
+        $files[$file] = hash_file('sha256', "$installed/$file");
+        ensure($files[$file] === hash_file('sha256', "$bundle/$file"), "DEB differs from ZIP: $file");
+    }
+    $check = output(["$installed/surface", '--check'], $home, $ui->env);
+    ensure(str_contains(strtolower($check), 'updated linux') && str_contains($check, 'Count: 2'), 'Bad DEB export');
+    file_put_contents("$output/observations.json", json_encode([
+        'package' => $id, 'version' => '1.0.0', 'deb' => hash_file('sha256', $deb),
+        'files' => $files, 'driver' => hash_file('sha256', __DIR__ . '/studio-browser.mjs'),
+        'test' => hash_file('sha256', __FILE__),
+    ], JSON_THROW_ON_ERROR));
+    echo "Studio DEB: verified metadata, files and extracted application\n";
+}
 $ui->start([$cli], 'My Surface App', 'standalone');
 $ui->visible('exported', 'Updated linux');
 $ui->command('click', ...readJson("$output/increment.json"));

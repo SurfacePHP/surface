@@ -33,6 +33,11 @@ case "$mode" in
         "$sdk/surface" build templates "$work/Install.pkg" --platform=macos --format=pkg
         pkgutil --payload-files "$work/Install.pkg" >"$work/files"
         grep -F 'Test App.app/Contents/MacOS/surface.bin' "$work/files"
+        pkgutil --expand-full "$work/Install.pkg" "$work/expanded"
+        payload="$work/expanded/Payload/Test App.app"
+        codesign --verify --deep --strict "$payload"
+        check_version "$payload/Contents/Info.plist"
+        cmp "$app/Contents/MacOS/surface.bin" "$payload/Contents/MacOS/surface.bin"
         if "$sdk/surface" build templates "$work/Install.pkg" --format pkg; then exit 1; fi
         if "$sdk/surface" build templates --platform ios --format ipa; then exit 1; fi
         if "$sdk/surface" build templates --platform macos --format ipa; then exit 1; fi
@@ -76,7 +81,7 @@ JSON
         ;;
     ios)
         export APPLE_APP_OUTPUT="$work/output"
-        "$sdk/surface" build templates --platform ios --release
+        "$sdk/surface" build templates --platform ios --release --format ipa
         ditto -x -k "$APPLE_APP_OUTPUT/SurfacePHP.ipa" "$work/unpacked"
         device="$work/unpacked/Payload/SurfacePHP.app"
         check_version "$device/Info.plist"

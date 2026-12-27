@@ -19,8 +19,12 @@ keytool -genkeypair -alias upload -keyalg RSA -keysize 2048 -validity 30 -dname 
 cp upload.jks app/leak.jks
 if SURFACE_ANDROID_KEYSTORE="$tmp/app/leak.jks" build 2>/dev/null; then exit 1; fi
 if SURFACE_ANDROID_KEY_ALIAS=androiddebugkey build 2>/dev/null; then exit 1; fi
-build
+build --format aab
 build --format apk
+sha256sum app.aab app.apk > sums
+if build --format apk; then exit 1; fi
+if build; then exit 1; fi
+sha256sum --check sums
 tools="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Android/Sdk}}/build-tools/36.0.0"
 "$tools/apksigner" verify --print-certs app.apk | grep -F 'CN=Release test'
 keytool -printcert -jarfile app.aab | grep -F 'CN=Release test'

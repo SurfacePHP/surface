@@ -23,7 +23,7 @@ runs:
         mkdir -p apps
         mkdir apps/studio
         tar -xzf "$archive" --strip-components=1 -C apps/studio
-        git apply --directory=apps/studio scripts/studio-formats.patch
+        git -c core.autocrlf=false apply --directory=apps/studio scripts/studio-formats.patch
         python=python3
         if [[ "$RUNNER_OS" == Windows ]]; then python=python; fi
         "$python" -B tests/studio-checkout.py apps/studio

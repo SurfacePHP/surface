@@ -357,6 +357,21 @@ class Installed(unittest.TestCase):
         self.case = dict(status="PASS", versionName=self.version, versionCode=2000102, versionPinned=True,
                          apkSha256="a" * 64, logSha256="b" * 64, exit=0, seconds=5.1, crash=False)
 
+    def test_studio_deb_binds_download_to_zip_and_driver(self):
+        files = ["surface", "surface.bin", "app/app.php", "lib/plugins/libsurface_plugin_device.so"]
+        with zipfile.ZipFile(self.root / "application.zip", "w") as z:
+            for file in files:
+                z.writestr("Application/" + file, file)
+        report = dict(package="dev.surfacephp.app", version="1.0.0", deb="a"*64,
+                      files={name: rc.sha(name.encode()) for name in files},
+                      driver=rc.digest(rc.TESTS / "studio-browser.mjs"), test=rc.digest(rc.TESTS / "studio-browser.php"))
+        path = self.root / "observations.json"
+        path.write_text(json.dumps(report))
+        self.assertEqual(installed.studio_deb(self.root), report)
+        for change in [dict(files={}), dict(driver="b"*64), dict(deb=""), dict(version="2.0.0")]:
+            path.write_text(json.dumps(report | change))
+            self.assertRaises(ValueError, installed.studio_deb, self.root)
+
     def test_mirror_counts(self):
         meta, count = rc.package_inventory(self.catalog, self.packages, self.packages)
         self.assertEqual(count, 6)

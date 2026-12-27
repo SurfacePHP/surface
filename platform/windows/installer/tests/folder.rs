@@ -150,6 +150,39 @@ fn a_failed_update_leaves_the_old_version_in_place() {
 }
 
 #[test]
+fn failed_registration_restores_the_original_folder() {
+    let test = Test::new();
+    test.install("1.0", ONE).unwrap();
+    write(&test.dir(), &[("notes", "personal")]);
+    let setup = test.work.path().join("update.exe");
+    let built = test.work.path().join("update");
+    write(&built, TWO);
+    package::write(&test.work.path().join("stub.exe"), &built, &app(), &setup).unwrap();
+    let mut package = package::open(&setup).unwrap().unwrap();
+    let result = folder::install_with(
+        &setup,
+        &mut package,
+        &test.dir(),
+        &mut |_, _| {},
+        |previous| {
+            assert_eq!(previous.unwrap().version, "1.0");
+            assert_eq!(fs::read_to_string(test.dir().join("app.exe"))?, "two");
+            anyhow::bail!("Registration denied")
+        },
+    );
+    assert_eq!(result.unwrap_err().to_string(), "Registration denied");
+    assert_eq!(
+        fs::read_to_string(test.dir().join("app.exe")).unwrap(),
+        "one"
+    );
+    assert_eq!(
+        fs::read_to_string(test.dir().join("notes")).unwrap(),
+        "personal"
+    );
+    assert_eq!(test.siblings(), ["dev.example.hello"]);
+}
+
+#[test]
 fn an_update_continues_after_an_interrupted_one() {
     let test = Test::new();
     test.install("1.0", ONE).unwrap();
@@ -244,6 +277,33 @@ fn refuse_links_inside_the_installed_tree() {
     assert!(test.install("2.0", TWO).is_err());
     assert!(test.uninstall().is_err());
     assert!(test.dir().join("app.exe").is_file());
+}
+
+#[test]
+fn failed_unregistration_restores_the_uninstaller_and_user_data() {
+    let test = Test::new();
+    test.install("1.0", ONE).unwrap();
+    write(&test.dir(), &[("notes", "personal")]);
+    let error = folder::uninstall_with(&test.dir(), &test.work.path().join("trash"), |_| {
+        anyhow::bail!("Registry denied")
+    })
+    .unwrap_err();
+    assert_eq!(error.to_string(), "Registry denied");
+    assert!(test.dir().join("uninstall.exe").is_file());
+    assert_eq!(
+        fs::read_to_string(test.dir().join("app.exe")).unwrap(),
+        "one"
+    );
+    assert_eq!(
+        fs::read_to_string(test.dir().join("notes")).unwrap(),
+        "personal"
+    );
+    assert_eq!(test.siblings(), ["dev.example.hello"]);
+    test.uninstall().unwrap();
+    assert_eq!(
+        fs::read_to_string(test.dir().join("notes")).unwrap(),
+        "personal"
+    );
 }
 
 #[test]

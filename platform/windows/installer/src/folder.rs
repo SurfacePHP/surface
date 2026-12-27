@@ -92,6 +92,21 @@ pub fn install(
     dir: &Path,
     progress: &mut dyn FnMut(u64, u64),
 ) -> Result<()> {
+    install_with(program, package, dir, progress, |_| Ok(()))
+}
+
+/// Keep the original application until Windows has registered the replacement.
+pub fn install_with(
+    program: &Path,
+    package: &mut Package,
+    dir: &Path,
+    progress: &mut dyn FnMut(u64, u64),
+    register: impl FnOnce(Option<&App>) -> Result<()>,
+) -> Result<()> {
+    ensure!(
+        dir.file_name() == Some(package.app.id.as_ref()),
+        "Unexpected installation folder"
+    );
     let old = beside(dir, ".surface-old");
     let parent = dir.parent().context("Missing installation folder")?;
     fs::create_dir_all(parent)?;
@@ -140,6 +155,15 @@ pub fn install(
             );
         }
         rename(&new, dir)?;
+        let previous = installed
+            .as_ref()
+            .filter(|record| !record.files.is_empty())
+            .map(|record| &record.app);
+        if let Err(error) = register(previous) {
+            rename(dir, &new)
+                .context("Registration failed; could not move the new application aside")?;
+            return Err(error);
+        }
         Ok(())
     })();
     if displaced {
@@ -155,6 +179,14 @@ pub fn install(
 /// Removes what was installed in `dir`. The uninstaller itself may be running, and
 /// Windows can move but not delete a running program, so it goes to `trash`.
 pub fn uninstall(dir: &Path, trash: &Path) -> Result<Record> {
+    uninstall_with(dir, trash, |_| Ok(()))
+}
+
+pub fn uninstall_with(
+    dir: &Path,
+    trash: &Path,
+    unregister: impl FnOnce(&App) -> Result<()>,
+) -> Result<Record> {
     let mut record = record(dir)?
         .with_context(|| format!("The application is not installed in {}", dir.display()))?;
     ensure!(
@@ -164,11 +196,11 @@ pub fn uninstall(dir: &Path, trash: &Path) -> Result<Record> {
     check_tree(dir)?;
     let removing = beside(dir, ".surface-old");
     ensure!(!present(&removing)?, "Existing backup directory");
-    let files = record
-        .files
-        .iter()
-        .map(|file| package::relative(file))
-        .collect::<Result<Vec<_>>>()?;
+    let staging = tempfile::Builder::new()
+        .prefix(".surface-keep-")
+        .tempdir_in(dir.parent().context("Missing installation folder")?)?;
+    let kept = staging.path().join("files");
+    fs::create_dir(&kept)?;
     let uninstaller = dir.join(UNINSTALLER);
     let temporary = tempfile::Builder::new()
         .prefix("surface-uninstall-")
@@ -178,23 +210,37 @@ pub fn uninstall(dir: &Path, trash: &Path) -> Result<Record> {
         fs::rename(&uninstaller, &moved)?;
     }
     let result = move_folder(dir, &removing, &record.app.name).and_then(|()| {
-        let result = remove_files(&removing, &files);
-        if result.is_ok() && is_empty_but_record(&removing)? {
-            return Ok(fs::remove_dir_all(&removing)?);
-        }
-        if result.is_ok() {
-            // Remember that the folder is ours, so the application can be installed again.
+        // Keep the original intact until copying user data and unregistering succeed.
+        let result = (|| -> Result<()> {
+            copy_other_files(&removing, &kept, &record)?;
+            remove_empty_folders(&kept)?;
+            let has_data = fs::read_dir(&kept)?.next().transpose()?.is_some();
             record.files.clear();
-            record.save(&removing)?;
+            if has_data {
+                record.save(&kept)?;
+                rename(&kept, dir)?;
+            }
+            if let Err(error) = unregister(&record.app) {
+                if has_data {
+                    rename(dir, &kept)?;
+                }
+                return Err(error);
+            }
+            Ok(())
+        })();
+        if result.is_err() {
+            rename(&removing, dir).context("Could not restore the application from backup")?;
+        } else {
+            fs::remove_dir_all(&removing)?;
         }
-        rename(&removing, dir)?;
         result
     });
-    if result.is_err() && moved.exists() && dir.exists() {
-        fs::rename(&moved, &uninstaller)?;
-    } else {
-        // Fails while it runs; Windows cleans its temporary folder later.
-        let _ = fs::remove_file(&moved);
+    if result.is_err() && moved.exists() {
+        let saved = temporary.keep();
+        let restore = if removing.exists() { &removing } else { dir };
+        rename(&moved, &restore.join(UNINSTALLER))
+            .with_context(|| format!("Uninstaller preserved in {}", saved.display()))?;
+        let _ = fs::remove_dir(saved);
     }
     result.map(|()| record)
 }
@@ -248,16 +294,6 @@ fn copy_other_files(from: &Path, to: &Path, installed: &Record) -> Result<()> {
     Ok(())
 }
 
-fn remove_files(dir: &Path, files: &[PathBuf]) -> Result<()> {
-    for file in files {
-        let path = dir.join(file);
-        if path.exists() {
-            fs::remove_file(&path).with_context(|| format!("Cannot remove {}", path.display()))?;
-        }
-    }
-    remove_empty_folders(dir)
-}
-
 fn remove_empty_folders(dir: &Path) -> Result<()> {
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
@@ -268,15 +304,6 @@ fn remove_empty_folders(dir: &Path) -> Result<()> {
         }
     }
     Ok(())
-}
-
-fn is_empty_but_record(dir: &Path) -> Result<bool> {
-    for entry in fs::read_dir(dir)? {
-        if entry?.file_name() != RECORD {
-            return Ok(false);
-        }
-    }
-    Ok(true)
 }
 
 /// Moves an installed folder, which Windows refuses while a program in it runs or a file in it is open.

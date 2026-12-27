@@ -33,7 +33,7 @@ if [[ "${1:-}" == run || "${1:-}" == build || "${1:-}" == check ]]; then
                 shift
                 ;;
             --release)
-                [[ "$command_name" == build && "$release" == 0 ]] || fail "--release requires an Android build"
+                [[ "$command_name" == build && "$release" == 0 ]] || fail "Use --release once with build"
                 release=1
                 shift
                 ;;
@@ -504,6 +504,10 @@ case "${1:-help}" in
         format="$2"
         project="$(project_path "$3")"
         app_id="${SURFACE_APP_ID:-$(basename "$project" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9._-]/-/g')}"
+        if [[ -z "${SURFACE_APP_ID:-}" && ( "$format" == appimage || "$format" == flatpak ) &&
+            ! "$app_id" =~ ^[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*){2,}$ ]]; then
+            app_id="$(project_app_id "$project")"
+        fi
         version="${SURFACE_APP_VERSION:-0.1.0}"
         label="${SURFACE_APP_LABEL:-$(basename "$project")}"
         package_root="$root/linux"
@@ -517,6 +521,8 @@ case "${1:-help}" in
             deb|rpm) suffix="$format"; packager=deb-rpm ;;
         esac
         output="${4:-$(dirname "$project")/$app_id-$version.$suffix}"
+        resolved="$(realpath -m -- "$output")"
+        [[ "$resolved" != "$project" && "$resolved" != "$project/"* ]] || fail "Output must be outside the project directory"
         [[ ! -e "$output" && ! -L "$output" ]] || fail "Destination already exists: $output"
         [[ -f "$package_root/$packager/package.sh" ]] || fail "Packager unavailable for $format"
         staging="$(mktemp -d)"

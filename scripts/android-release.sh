@@ -12,6 +12,7 @@ alias_name="$SURFACE_ANDROID_KEY_ALIAS"
 [[ "$alias_name" != -* && "${alias_name,,}" != androiddebugkey ]] || fail "Supply a non-debug key alias"
 keystore="$(realpath -e -- "$SURFACE_ANDROID_KEYSTORE")"
 [[ -f "$keystore" && "$keystore" != "$project/"* ]] || fail "Keep the signing keystore outside the project"
+[[ ! -L "$output" && ! -e "$output" ]] || fail "Destination already exists: $output"
 output="$(realpath -m -- "$output")"
 [[ "$output" == *."$format" && "$output" != "$project/"* && "$output" != "$keystore" && ! -d "$output" ]] ||
     fail "Expected .$format output outside the project, separate from the keystore"
@@ -66,5 +67,6 @@ else
     java -jar "$work/tool.jar" validate --bundle="$work/app.aab" > "$work/validation.log" ||
         { tail -20 "$work/validation.log" >&2; fail "Invalid Android App Bundle"; }
 fi
-mv -T -- "$work/app.$format" "$output"
+mv -nT -- "$work/app.$format" "$output"
+[[ ! -e "$work/app.$format" ]] || fail "Destination already exists: $output"
 echo "Signed ${format^^}: $output"

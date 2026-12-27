@@ -35,12 +35,14 @@ impl App {
     /// The ID names the installation folder and the name its shortcuts, so both must be plain file names.
     pub fn validate(&self) -> Result<()> {
         ensure!(
-            is_file_name(&self.id) && !self.id.to_ascii_lowercase().ends_with(".surface-old"),
+            self.id.len() <= 100
+                && is_file_name(&self.id)
+                && !self.id.to_ascii_lowercase().ends_with(".surface-old"),
             "Invalid application ID: {:?}",
             self.id
         );
         ensure!(
-            is_file_name(&self.name),
+            self.name.encode_utf16().count() <= 100 && is_file_name(&self.name),
             "Invalid application name: {:?}",
             self.name
         );
@@ -65,6 +67,10 @@ fn is_file_name(text: &str) -> bool {
         .trim_end()
         .to_ascii_uppercase();
     if matches!(
+        base.strip_prefix("COM")
+            .or_else(|| base.strip_prefix("LPT")),
+        Some("¹" | "²" | "³")
+    ) || matches!(
         base.as_str(),
         "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
     ) || matches!(
@@ -74,7 +80,7 @@ fn is_file_name(text: &str) -> bool {
         return false;
     }
     !text.is_empty()
-        && text.len() <= 100
+        && text.encode_utf16().count() <= 255
         && !text.starts_with(' ')
         && !text.ends_with(['.', ' '])
         && !text.contains(|c: char| c.is_control() || r#"<>:"/\|?*"#.contains(c))

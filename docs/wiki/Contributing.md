@@ -112,7 +112,15 @@ Use a maintained index for subsequent beta updates. Stable installations
 skip prereleases by default.
 
 Studio ships inside each desktop SDK ZIP. Clone the separate `SurfacePHP/studio`
-repository at the commit in `scripts/studio-revision` into `apps/studio`.
+repository at the commit in `scripts/studio-revision` into a fresh `apps/studio`.
+From that directory apply the RC.3 SDK integration before building:
+
+```sh
+git -c core.autocrlf=false apply ../../scripts/studio-formats.patch
+python3 -B ../../tests/studio-checkout.py .
+```
+
+Use LF line endings for the checkout. Leave existing Studio installations alone.
 Run `composer install --no-dev`, `bun install --frozen-lockfile` and
 `bun run verify` there (Bun 1.5+). Public CI uses anonymous downloads only. `--sdk-only` is for
 smoke tests; release assembly rejects ZIPs missing Studio.

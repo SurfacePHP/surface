@@ -87,7 +87,16 @@ function DirectoryContent([string]$folder) {
         $key = $guid.Replace('-', '')
         $name = XmlText $entry.Name
         if ($entry.PSIsContainer) {
-            "<Directory Id=`"D$key`" Name=`"$name`">$(DirectoryContent $entry.FullName)</Directory>"
+            $children = DirectoryContent $entry.FullName
+            if (!$children) {
+                $children = @"
+<Component Id="C$key" Guid="$guid" Win64="yes">
+ <CreateFolder/>
+ <RegistryValue Root="HKCU" Key="Software\SurfacePHP\Installed\$id" Name="$key" Type="integer" Value="1" KeyPath="yes"/>
+</Component>
+"@
+            }
+            "<Directory Id=`"D$key`" Name=`"$name`">$children</Directory>"
         } else {
             $shortcut = ''
             if ($relative -eq 'app.exe') {

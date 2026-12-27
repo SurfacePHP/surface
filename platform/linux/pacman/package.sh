@@ -41,7 +41,8 @@ fi
 options=('!strip' '!debug' '!lto')
 package() {
     install -d "$pkgdir/opt/$pkgname" "$pkgdir/usr/bin" "$pkgdir/usr/share/applications"
-    cp -a "$SURFACE_PACKAGE_BUNDLE/." "$pkgdir/opt/$pkgname/"
+    # Let fakeroot assign package ownership, including inside a user namespace.
+    cp -a --no-preserve=ownership "$SURFACE_PACKAGE_BUNDLE/." "$pkgdir/opt/$pkgname/"
     chmod -R a+rX,go-w "$pkgdir/opt/$pkgname"
     printf '#!/bin/sh\nexec /opt/%s/surface "$@"\n' "$pkgname" > "$pkgdir/usr/bin/$pkgname"
     chmod 755 "$pkgdir/usr/bin/$pkgname"
@@ -54,5 +55,6 @@ shopt -s nullglob
 packages=("$PKGDEST"/*.pkg.tar.zst)
 [[ "${#packages[@]}" == 1 ]] || { echo "Expected one package from makepkg" >&2; exit 1; }
 mkdir -p "$(dirname "$output")"
-mv -T "${packages[0]}" "$output"
+mv -nT -- "${packages[0]}" "$output"
+[[ ! -e "${packages[0]}" ]] || { echo "Output already exists: $output" >&2; exit 1; }
 echo "Package: $output"

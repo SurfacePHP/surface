@@ -52,9 +52,9 @@ impl Places {
         dir: &Path,
         desktop: bool,
     ) -> Result<()> {
-        self.check_registration(app, dir, desktop)?;
         let had_desktop =
             previous.is_some_and(|previous| self.owns_link(previous, &self.desktop, "DesktopLink"));
+        self.check_registration(app, dir, desktop || had_desktop)?;
         if let Some(previous) = previous.filter(|previous| previous.name != app.name) {
             self.remove_shortcuts(previous)?;
         }
@@ -86,12 +86,7 @@ impl Places {
     }
 
     pub fn check_registration(&self, app: &App, dir: &Path, desktop: bool) -> Result<()> {
-        if let Ok(key) = CURRENT_USER.open(self.key(app)) {
-            ensure!(
-                Path::new(&key.get_string("InstallLocation")?) == dir,
-                "Application ID already registered elsewhere"
-            );
-        }
+        self.check_location(app, dir)?;
         for (folder, value) in [
             (&self.start_menu, "StartLink"),
             (&self.desktop, "DesktopLink"),
@@ -118,7 +113,18 @@ impl Places {
             .is_ok_and(|saved| saved == hash)
     }
 
-    pub fn unregister(&self, app: &App) -> Result<()> {
+    fn check_location(&self, app: &App, dir: &Path) -> Result<()> {
+        if let Ok(key) = CURRENT_USER.open(self.key(app)) {
+            ensure!(
+                Path::new(&key.get_string("InstallLocation")?) == dir,
+                "Application ID already registered elsewhere"
+            );
+        }
+        Ok(())
+    }
+
+    pub fn unregister_from(&self, app: &App, dir: &Path) -> Result<()> {
+        self.check_location(app, dir)?;
         self.remove_shortcuts(app)?;
         if CURRENT_USER.open(self.key(app)).is_ok() {
             CURRENT_USER.remove_tree(self.key(app))?;
@@ -171,7 +177,10 @@ fn link_hash(path: &Path) -> Result<String> {
         meta.is_file() && meta.file_attributes() & 0x400 == 0 && meta.len() <= 1024 * 1024,
         "Unexpected link"
     );
-    Ok(format!("{:x}", Sha256::digest(fs::read(path)?)))
+    Ok(Sha256::digest(fs::read(path)?)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect())
 }
 
 fn icon(dir: &Path) -> PathBuf {

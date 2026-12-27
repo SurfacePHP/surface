@@ -139,10 +139,36 @@ fn an_update_with_a_new_name_renames_the_shortcuts() {
 }
 
 #[test]
+fn a_rename_cannot_replace_a_foreign_desktop_shortcut() {
+    let test = Test::new("conflict");
+    test.places.register(&app(), None, &test.dir, true).unwrap();
+    let mut renamed = app();
+    renamed.name = "Goodbye".into();
+    let link = test.places.desktop.join("Goodbye.lnk");
+    std::fs::write(&link, b"mine").unwrap();
+    assert!(
+        test.places
+            .register(&renamed, Some(&app()), &test.dir, false)
+            .is_err()
+    );
+    assert_eq!(test.value("DisplayName"), "Hello");
+    assert_eq!(std::fs::read(&link).unwrap(), b"mine");
+    for folder in [&test.places.start_menu, &test.places.desktop] {
+        assert!(folder.join("Hello.lnk").exists());
+    }
+}
+
+#[test]
 fn unregistering_removes_the_entry_and_shortcuts() {
     let test = Test::new("remove");
     test.places.register(&app(), None, &test.dir, true).unwrap();
-    test.places.unregister(&app()).unwrap();
+    assert!(
+        test.places
+            .unregister_from(&app(), &test.dir.join("other"))
+            .is_err()
+    );
+    assert_eq!(test.value("DisplayName"), "Hello");
+    test.places.unregister_from(&app(), &test.dir).unwrap();
     assert!(!test.places.start_menu.join("Hello.lnk").exists());
     assert!(!test.places.desktop.join("Hello.lnk").exists());
     assert!(
@@ -151,7 +177,7 @@ fn unregistering_removes_the_entry_and_shortcuts() {
             .is_err()
     );
     // Already gone is fine, so an interrupted uninstall can be repeated.
-    test.places.unregister(&app()).unwrap();
+    test.places.unregister_from(&app(), &test.dir).unwrap();
 }
 
 #[test]
@@ -168,7 +194,7 @@ fn unrelated_shortcuts_survive_registration_and_uninstall() {
     std::fs::remove_file(&link).unwrap();
     test.places.register(&app(), None, &test.dir, true).unwrap();
     std::fs::write(&link, b"replaced").unwrap();
-    test.places.unregister(&app()).unwrap();
+    test.places.unregister_from(&app(), &test.dir).unwrap();
     assert_eq!(std::fs::read(&link).unwrap(), b"replaced");
 }
 

@@ -208,6 +208,18 @@ def studio(app, sdk, assets, packages):
     return digest(app)
 
 
+def studio_deb(folder):
+    result = load(folder / "observations.json")
+    with zipfile.ZipFile(folder / "application.zip") as z:
+        files = {name: member(z, "Application/" + name) for name in (
+            "surface", "surface.bin", "app/app.php", "lib/plugins/libsurface_plugin_device.so")}
+    require(re.fullmatch("[0-9a-f]{64}", result["deb"]) and result == dict(
+        package="dev.surfacephp.app", version="1.0.0", deb=result["deb"], files=files,
+        driver=digest(TESTS / "studio-browser.mjs"), test=digest(TESTS / "studio-browser.php")),
+        "Different Studio DEB or browser test")
+    return result
+
+
 def runtime(z):
     info = json.loads(z.read("android/runtime.json"))
     data = z.read("android/runtime.zip")
@@ -341,7 +353,10 @@ def check(suite, commit, candidate, folder, *, live=False):
             "preview-standalone", "go-launcher"))])
         result.update(cli=cli(report, logs=logs), pairing=pairing(report, kit / "catalog", sdk, logs=logs),
                       idle=idle(load(folder / "idle/observations.json"), sdk),
-                      demo=studio(folder / "studio/application.zip", sdk, assets, packages))
+                      demo=studio(folder / "studio/application.zip", sdk, assets, packages),
+                      deb=studio_deb(folder / "studio"))
+        if live:
+            require(digest(folder / "studio/application.deb") == result["deb"]["deb"], "Changed Studio DEB")
     else:
         require(suite == "android" and report["profiles"] == ["jvm"] and report["targets"] == ["android"],
                 "Wrong mobile profiles")

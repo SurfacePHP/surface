@@ -160,6 +160,8 @@ fn rejects_details_that_are_unsafe_in_paths() {
 
 #[test]
 fn only_plain_relative_paths_are_safe() {
+    assert!(package::relative(&"я".repeat(255)).is_ok());
+    assert!(package::relative(&"😀".repeat(128)).is_err());
     assert_eq!(
         package::relative("app/app.php").unwrap(),
         PathBuf::from("app").join("app.php")
@@ -174,6 +176,8 @@ fn only_plain_relative_paths_are_safe() {
         "\\\\server\\x",
         "a\\..\\x",
         "a:stream",
+        "app/COM¹.txt",
+        "app/lpt²",
         "./x",
     ] {
         assert!(package::relative(path).is_err(), "accepted {path}");

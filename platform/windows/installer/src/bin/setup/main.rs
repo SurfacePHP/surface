@@ -138,10 +138,15 @@ mod windows {
         let percent = AtomicU32::new(0);
         let mut work = || -> Result<()> {
             places.check_registration(&app, &dir, desktop)?;
-            folder::install(program, &mut package, &dir, &mut |done, total| {
-                percent.store((done * 100 / total.max(1)) as u32, Ordering::Relaxed);
-            })?;
-            places.register(&app, previous.as_ref(), &dir, desktop)
+            folder::install_with(
+                program,
+                &mut package,
+                &dir,
+                &mut |done, total| {
+                    percent.store((done * 100 / total.max(1)) as u32, Ordering::Relaxed);
+                },
+                |previous| places.register(&app, previous, &dir, desktop),
+            )
         };
         if silent {
             work()?;
@@ -198,8 +203,10 @@ mod windows {
             &places.installations
         };
         let work = || -> Result<()> {
-            folder::uninstall(dir, trash)?;
-            places.unregister(&app)
+            folder::uninstall_with(dir, trash, |installed| {
+                places.unregister_from(installed, dir)
+            })?;
+            Ok(())
         };
         if silent {
             work()?;

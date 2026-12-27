@@ -40,6 +40,15 @@ class RequiredJobs(unittest.TestCase):
         self.assertIn("apple / ios", result["jobs"])
         self.assertEqual(result["jobs"]["sdk / windows"]["runner"], "windows-2022")
 
+    def test_installer_steps_are_mandatory(self):
+        for name in ("Test per-user setup, recovery, shortcuts and uninstall",
+                     "Package, install and remove a Windows application",
+                     "Verify Authenticode with an ephemeral certificate"):
+            windows = next(job for job in self.jobs if job["name"] == "sdk / windows")
+            remaining = [s for s in windows["steps"] if s["name"] != name]
+            with self.subTest(name=name), patch.dict(windows, steps=remaining), self.assertRaises(ValueError):
+                checks.verify_run(self.source, 42, self.run, self.jobs)
+
     def test_run_identity(self):
         for change in [dict(conclusion="failure"), dict(status="in_progress"), dict(event="workflow_dispatch"),
                        dict(head_branch="main"), dict(workflow_id=checks.PHP_ID), dict(head_sha="e"*40),
