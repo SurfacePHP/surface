@@ -134,7 +134,10 @@ ensure(str_contains(strtolower($snapshot), 'updated linux') && str_contains($sna
 if (getenv('SURFACE_TEST_STUDIO_DEB') === '1') {
     $deb = "$output/application.deb";
     $id = trim(output(['dpkg-deb', '-f', $deb, 'Package']));
-    ensure($id === 'dev.surfacephp.app' && trim(output(['dpkg-deb', '-f', $deb, 'Version'])) === '1.0.0', 'Wrong DEB profile');
+    ensure(
+        $id === 'dev.surfacephp.app' && trim(output(['dpkg-deb', '-f', $deb, 'Version'])) === '1.0.0',
+        'Wrong DEB profile',
+    );
     run(['dpkg-deb', '-x', $deb, "$home/deb"]);
     $installed = "$home/deb/opt/$id";
     ensure(!file_exists("$installed/app/.env.local") && !file_exists("$installed/app/.surface"), 'Local files in DEB');
@@ -146,8 +149,11 @@ if (getenv('SURFACE_TEST_STUDIO_DEB') === '1') {
     $check = output(["$installed/surface", '--check'], $home, $ui->env);
     ensure(str_contains(strtolower($check), 'updated linux') && str_contains($check, 'Count: 2'), 'Bad DEB export');
     file_put_contents("$output/observations.json", json_encode([
-        'package' => $id, 'version' => '1.0.0', 'deb' => hash_file('sha256', $deb),
-        'files' => $files, 'driver' => hash_file('sha256', __DIR__ . '/studio-browser.mjs'),
+        'package' => $id,
+        'version' => '1.0.0',
+        'deb' => hash_file('sha256', $deb),
+        'files' => $files,
+        'driver' => hash_file('sha256', __DIR__ . '/studio-browser.mjs'),
         'test' => hash_file('sha256', __FILE__),
     ], JSON_THROW_ON_ERROR));
     echo "Studio DEB: verified metadata, files and extracted application\n";

@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import re
+import runpy
 import stat
 import tempfile
 import time
@@ -168,6 +169,15 @@ def prepare(snapshot, source, target, run, roots):
     }
     if target == "windows-x64":
         sources.add("installer/install.ps1")
+        sources.update(path.relative_to(ROOT).as_posix() for path in (ROOT / "platform/windows/installer").rglob("*.rs")
+                       if "target" not in path.parts)
+        sources.update("platform/windows/installer/" + path for path in ("Cargo.toml", "Cargo.lock", ".cargo/config.toml"))
+    elif target == "macos-arm64":
+        sources.add("platform/macos/stage-ios.py")
+        sources.update(path.relative_to(ROOT).as_posix()
+                       for path in runpy.run_path(str(ROOT / "platform/macos/stage-ios.py"))["sources"]())
+    else:
+        sources.update(("tests/studio-browser.php", "tests/studio-browser.mjs", "tests/linux-app-formats.sh"))
     pins = load(ROOT / "scripts/component-versions.json")
     sources.update("plugins/" + key + "/composer.json" for key in pins["plugins"])
     verified = verify_checkout(snapshot, source["sha"], sources)

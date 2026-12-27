@@ -4,7 +4,9 @@ import hashlib
 import json
 from pathlib import Path, PurePosixPath
 import re
+import runpy
 import stat
+import tarfile
 import zipfile
 
 from rc_artifacts import LIMIT, ROOT, check_path, digest, require, validate_catalog
@@ -82,11 +84,16 @@ def source_map(target):
         for name in ("app-launcher.sh", "project.php", "android-release.php", "android-release.sh"):
             result[name] = "scripts/" + name
         result["sdk/web-router.php"] = "runtime/web-router.php"
+        for name in ("appimage-flatpak/package.sh", "appimage-flatpak/apprun.sh",
+                     "appimage-flatpak/flatpak-launcher.sh", "appimage-flatpak/surface.svg",
+                     "deb-rpm/package.sh", "pacman/package.sh"):
+            result["linux/" + name] = "platform/linux/" + name
     elif target == "windows-x64":
         for name in ("surface.cmd", "surface.ps1", "windows-php.ps1", "php.ini", "windows-build.php", "sign.ps1", "package.ps1"):
             result[name] = "platform/windows/" + name
     elif target == "macos-arm64":
-        result.update({"surface": "platform/macos/surface.sh", "package.php": "platform/macos/package.php"})
+        result.update({"surface": "platform/macos/surface.sh", "package.php": "platform/macos/package.php",
+                       "build-ios.sh": "platform/macos/build-ios.sh"})
     else:
         raise ValueError("Unknown candidate target")
     prefix = "Surface.app/Contents/Resources/sdk/" if target == "macos-arm64" else "sdk/"
@@ -97,6 +104,21 @@ def source_map(target):
             name = path.relative_to(ROOT).as_posix()
             result[prefix + name] = name
     return result
+
+
+def ios_builder(stream):
+    expected = {p.relative_to(ROOT).as_posix(): p for p in
+                runpy.run_path(str(ROOT / "platform/macos/stage-ios.py"))["sources"]()}
+    require("platform/apple/archive-ipa.sh" in expected, "Missing IPA archiver")
+    with tarfile.open(fileobj=stream, mode="r|gz") as archive:
+        for item in archive:
+            require(item.isreg() and item.name in expected and item.mode ==
+                    (0o755 if item.name.endswith(".sh") else 0o644), "Unexpected iOS builder entry")
+            path = expected.pop(item.name)
+            require(item.size == path.stat().st_size and
+                    hashlib.file_digest(archive.extractfile(item), "sha256").hexdigest() == digest(path),
+                    "Changed iOS builder source: " + item.name)
+    require(not expected, "Incomplete iOS builder")
 
 
 def sdk_contents(sdk, target, pins, catalog):
@@ -136,7 +158,8 @@ def sdk_contents(sdk, target, pins, catalog):
                     and {"android/host-api.jar", "android/res/xml/surface_network_security.xml"} <= entries.keys(),
                     "Incomplete Linux or Android runtime")
         if target == "macos-arm64":
-            require(z.getinfo("ios-builder.tar.gz").file_size > 0, "Missing iOS builder")
+            with z.open("ios-builder.tar.gz") as builder:
+                ios_builder(builder)
         assets = json.loads(z.read("plugin-assets.json"))
     return assets, dict(files=len(entries), bytes=total, sources=len(sources),
                         contents=sha(json.dumps(entries, sort_keys=True).encode()))

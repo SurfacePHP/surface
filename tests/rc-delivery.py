@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import stat
 import sys
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -35,6 +36,22 @@ class Delivery(unittest.TestCase):
         self.assertEqual(hashes, dict.fromkeys(["surface", "studio/start.php"], delivery.sha(b"test data")))
         (self.tmp / "surface").write_bytes(b"test data")
         self.assertEqual(delivery.files(self.tmp), {"surface": hashes["surface"]})
+
+    def test_ios_builder_requires_exact_ipa_archiver(self):
+        source = ROOT / "platform/apple/archive-ipa.sh"
+        for entries in ([], [source.read_bytes()], [b"changed"], [source.read_bytes()] * 2):
+            stream = io.BytesIO()
+            with tarfile.open(fileobj=stream, mode="w:gz") as out:
+                for data in entries:
+                    info = tarfile.TarInfo("platform/apple/archive-ipa.sh")
+                    info.size, info.mode = len(data), 0o755
+                    out.addfile(info, io.BytesIO(data))
+            stream.seek(0)
+            with patch.object(delivery.runpy, "run_path", return_value={"sources": lambda: [source]}):
+                if entries == [source.read_bytes()]:
+                    delivery.ios_builder(stream)
+                else:
+                    self.assertRaises(ValueError, delivery.ios_builder, stream)
 
     def test_unsafe_paths(self):
         for name in ("/absolute", "../escape", "surface/app.php", "SURFace", ".env", ".env.local",
