@@ -1,3 +1,4 @@
 # The nowdocs here must match LF-normalized Studio sources on every host.
 scripts/studio-catalog.php text eol=lf
+scripts/studio-build.php text eol=lf
 scripts/studio-formats.patch text eol=lf whitespace=-blank-at-eol

@@ -21,12 +21,23 @@ try {
         copy(ROOT . '/.gitattributes', "$work/.gitattributes");
     }
     $file = 'scripts/studio-catalog.php';
+    $build = 'scripts/studio-build.php';
+    copy(ROOT . "/$build", "$work/$build");
     copy(ROOT . "/$file", "$work/$file");
     file_put_contents("$work/sample.txt", "first\nsecond\n");
     $git('add', '--', '.');
     unlink("$work/$file");
+    unlink("$work/$build");
     unlink("$work/sample.txt");
-    $git('checkout-index', '--', $file, 'sample.txt');
+    $git('checkout-index', '--', $file, $build, 'sample.txt');
+    ensure(!str_contains(file_get_contents("$work/$build"), "\r"), 'Studio Android overlay requires LF');
+    if ($argv[1] !== '-') {
+        require "$work/$build";
+        $entry = 'templates/surface-build.yml';
+        $template = file_get_contents("$argv[1]/$entry");
+        $lf = str_replace("\r\n", "\n", $template);
+        ensure(studioBuildSource($entry, str_replace("\n", "\r\n", $lf)) === $lf, 'Repeated Studio overlay');
+    }
     ensure(file_get_contents("$work/sample.txt") === "first\r\nsecond\r\n", 'Missing Windows line endings');
     require "$work/$file";
     ensure(hash('sha256', $source) === STUDIO_BASE_WORKER, 'Unexpected Studio revision');

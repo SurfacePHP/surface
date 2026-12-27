@@ -50,6 +50,14 @@ checkSourceText('screen.rs', 'let (features, multi, pip) = (Vec::new(), false, f
 checkSourceText('window.php', "new Button('pip', 'Mini player');");
 checkSourceText('guide.md', 'Request activity PiP on supported devices');
 checkSourceText('policy', file_get_contents(ROOT . '/scripts/source-policy.php'));
+$comment = ' * Based on https://github.com/jquast/wcwidth, a ' . ucfirst($command) . ' implementation of wcwidth';
+$finder = ' *     $finder->name([\'test' . $ext . '\', \'test.php\'])';
+foreach (['string/AbstractUnicodeString.php' => $comment, 'finder/Finder.php' => $finder] as $name => $doc) {
+    $path = "studio/vendor/symfony/$name";
+    checkSourceText($path, $doc);
+    rejectSource(fn() => checkSourceText($path, "$doc; $command -V"));
+    rejectSource(fn() => checkSourceText('workflow.yml', $doc));
+}
 checkSourceText('image', "\0$command");
 checkSourceName('app/copy.php');
 $archive = static function (string $name, string $bytes) use ($dir): string {

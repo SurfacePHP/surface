@@ -18,6 +18,14 @@ function checkSourceText(string $path, string $bytes): void
     }
     // A configure switch disabling a binding is intentional.
     $text = str_replace('--without-python', '', $bytes);
+    // Symfony documents a reference implementation and an example Finder pattern.
+    // Only remove these specific PHPDoc fragments, preserving the rest of each line.
+    if (str_ends_with($path, '/symfony/string/AbstractUnicodeString.php')) {
+        $text = preg_replace('~^([ \t]*\* Based on https://github\.com/jquast/wcwidth, a )P[y]thon implementation of ~m', '$1', $text);
+    }
+    if (str_ends_with($path, '/symfony/finder/Finder.php')) {
+        $text = preg_replace('~^[ \t]*\*[ \t]+\$finder->name\(\[\'test\.p[y]\', \'test\.php\'\]\)~m', '', $text);
+    }
     // Distinguish package commands from the picture-in-picture state used by the native runtime.
     $binary = '(?:p[y]thon|p[y]py)(?:\d+(?:\.\d+)*)?(?:\.exe)?';
     $manager = 'p[i]p(?:\d+(?:\.\d+)*)?(?:\.exe)?';
