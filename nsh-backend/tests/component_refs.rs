@@ -60,3 +60,68 @@ fn component_api_decodes_arguments_and_preserves_native_editor_state() {
     .unwrap();
     app.wait_for("API verified").unwrap();
 }
+
+#[test]
+fn table_diff_and_editor_expose_the_new_navigation_methods() {
+    let calls = [
+        json!(["table", "scrollToOffset", {"x":0,"y":0}, false]),
+        json!(["table", "scrollOffset"]),
+        json!(["diff", "revealLine", "new", 0]),
+        json!(["diff", "visibleRange"]),
+        json!(["editor", "revealLineAtTop", 0]),
+        json!(["editor", "offsetAt", {"x":0,"y":0}]),
+        json!(["editor", "offsetAt", "invalid"]),
+    ];
+    let frame = move |step: usize| {
+        let (pending, status) = match calls.get(step) {
+            Some(args) => (
+                json!([{"id":step.to_string(), "method":"Component.call", "arguments":args}]),
+                "Waiting",
+            ),
+            None => (json!([]), "Navigation verified"),
+        };
+        let component = |id: &str, name: &str, attrs: serde_json::Value| {
+            json!({"id":id, "type":"nsh", "props":{
+                "component":name, "componentRef":true, "class":"h-32", "attributes":attrs, "events":[]
+            }})
+        };
+        Node::from_json(&json!({
+            "id":"root", "type":"column", "props":{"_surfaceCalls":pending},
+            "children":[
+                {"id":"status","type":"text","props":{"text":status}},
+                component("table", "DataTable", json!({})),
+                component("diff", "DiffView", json!({"oldValue":"old","newValue":"new"})),
+                component("editor", "Editor", json!({"defaultValue":"Original"}))
+            ]
+        }))
+        .unwrap()
+    };
+    let initial = frame(0);
+    let dispatcher = Dispatcher(Arc::new(move |event| {
+        let result = event.value.unwrap();
+        let step = result["id"].as_str().unwrap().parse::<usize>().unwrap();
+        assert_eq!(result["ok"], step != 6, "{result}");
+        let value = &result["value"];
+        match step {
+            1 => {
+                assert_eq!(value["x"].as_f64(), Some(0.0));
+                assert_eq!(value["y"].as_f64(), Some(0.0));
+            }
+            3 => assert!(
+                value["old"].is_array() && value["new"].is_array(),
+                "{result}"
+            ),
+            // NSH reports null before the view has layout information.
+            5 => assert!(value.is_null() || value.as_f64() == Some(0.0), "{result}"),
+            6 => assert!(result["error"].is_string(), "{result}"),
+            _ => assert!(value.is_null(), "{result}"),
+        }
+        Ok(frame(step + 1))
+    }));
+    let mut app = nsh_testing::Headless::start(EngineConfig::new(root_with_dispatcher(
+        initial,
+        Some(dispatcher),
+    )))
+    .unwrap();
+    app.wait_for("Navigation verified").unwrap();
+}

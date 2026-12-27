@@ -114,6 +114,9 @@ class Profiles:
         return self.case(name, level, expected, lambda: self.command(name, *cmd, **options), packages)
 
     def linux(self, profile):
+        # Xvfb has no hardware buffer sharing. Keep WebKit's sandbox enabled
+        # and use software compositing for the two browser fixtures only.
+        browser = {"WEBKIT_DISABLE_DMABUF_RENDERER": "1", "GSK_RENDERER": "cairo"} if self.env.get("SURFACE_TEST_XVFB") else {}
         if profile == "cli":
             self.test("cli", "CLI, NSH protocols, errors and standalone variants",
                       "bash", HERE / "cli.sh", self.cli, SURFACE_TEST_CORE="1")
@@ -138,7 +141,8 @@ class Profiles:
         elif profile == "web":
             for name in ("web", "hybrid"):
                 self.test(name, "App lifecycle and visible content: " + name, "php", HERE / "web-gui.php",
-                          *(["--hybrid"] if name == "hybrid" else []), SURFACE_WEB_EVIDENCE=str(self.out / name))
+                          *(["--hybrid"] if name == "hybrid" else []), SURFACE_WEB_EVIDENCE=str(self.out / name),
+                          **browser)
             self.test("web-plugins", "Allowed and denied plugin routes, child process cleanup",
                       PYTHON, HERE / "web-plugins.py", self.cli, self.out / "web-plugins")
         elif profile == "frameworks":
@@ -147,7 +151,7 @@ class Profiles:
                 env = dict(SURFACE_WEB_FIXTURES=str(fixtures), SURFACE_WEB_EVIDENCE=str(self.out / "frameworks"))
                 self.command("frameworks-http", "php", HERE / "web-frameworks/verify.php",
                              PHP_BIN=str(self.session.sdk / "php.bin"), LD_LIBRARY_PATH=str(self.session.sdk / "lib"), **env)
-                self.command("frameworks-ui", "php", HERE / "web-frameworks/gui.php", **env)
+                self.command("frameworks-ui", "php", HERE / "web-frameworks/gui.php", **env, **browser)
             self.case(profile, "runtime", "Laravel and Symfony HTTP, CSRF, UI, files and persisted sessions", frameworks)
         elif profile == "plugins":
             self.linux_plugins()

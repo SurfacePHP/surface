@@ -37,6 +37,25 @@ class Runner(unittest.TestCase):
     def report(self):
         return json.loads((self.out / "results.json").read_bytes())
 
+    def test_xvfb_web_compositing_is_scoped_to_windows(self):
+        profiles = Profiles(self.session, Blocked, NotApplicable)
+        profiles.env["SURFACE_TEST_XVFB"] = "/usr/bin/Xvfb"
+        with patch.object(profiles, "fixtures", return_value=self.root), patch.object(profiles, "command") as command:
+            profiles.linux("web")
+            profiles.linux("frameworks")
+            calls = {call.args[0]: call.kwargs for call in command.call_args_list}
+        self.assertEqual(set(calls), {"web", "hybrid", "web-plugins", "frameworks-http", "frameworks-ui"})
+        for name, env in calls.items():
+            window = name in {"web", "hybrid", "frameworks-ui"}
+            self.assertEqual(env.get("WEBKIT_DISABLE_DMABUF_RENDERER"), "1" if window else None)
+            self.assertEqual(env.get("GSK_RENDERER"), "cairo" if window else None)
+        del profiles.env["SURFACE_TEST_XVFB"]
+        with patch.object(profiles, "test") as test:
+            profiles.linux("web")
+            for call in test.call_args_list:
+                self.assertNotIn("WEBKIT_DISABLE_DMABUF_RENDERER", call.kwargs)
+                self.assertNotIn("GSK_RENDERER", call.kwargs)
+
     def test_wine_release_assets(self):
         assets = runpy.run_path(str(Path(__file__).with_name("windows-wine.py")))["release_assets"]
         sdk = self.root / "Installed SDK"

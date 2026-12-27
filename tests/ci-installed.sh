@@ -47,6 +47,15 @@ pathlib.Path("observations/input.json").write_text(json.dumps(receipt, indent=2)
 PY
 if [[ "$suite" != desktop && "$suite" != android ]]; then
     export SURFACE_TEST_XVFB=/usr/bin/Xvfb
+    if [[ "$suite" == web || "$suite" == frameworks ]]; then
+        # Check the actual sandbox from the same unprivileged namespace as
+        # the apps. An unavailable browser must not look like an OCR timeout.
+        bwrap --ro-bind / / --die-with-parent true
+        for library in libwebkit2gtk-4.1.so.0 libwebkitgtk-6.0.so.4; do
+            # The GTK 3 and GTK 4 libraries cannot share a process.
+            /usr/bin/python3 -c 'import ctypes, sys; ctypes.CDLL(sys.argv[1]); print("Loaded", sys.argv[1])' "$library"
+        done
+    fi
     opts=(--platform linux --report "$PWD/observations/profiles")
     if [[ "$suite" == apks || "$suite" == android-* ]]; then
         export ANDROID_SDK_ROOT="$ANDROID_HOME"

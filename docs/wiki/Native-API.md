@@ -217,6 +217,10 @@ to compare registries and run headless tests. Device behavior needs platform tes
   `revealLine` and `visibleRange`; `Editor` adds `offsetAt` and `revealLineAtTop`.
   `DataTable` now follows the order of keys in `columns`. Persist the `order`
   from `columnMove` back to `columns`, including hidden columns.
+- `RichEditorSession.coordsAtPos(pos, side?)` accepts a second argument.
+  At a soft wrap, a negative `side` selects the end of the preceding line.
+  Omit it or use a nonnegative value for the beginning of the next line.
+  With no attached editor view the result is `null`.
 - `Nsh::ref('input')->focusInPlace()` keeps the scroll position. Use
   `Nsh::ref('viewport')->scrollBy(0, 24)` on a `Scroll` to move by a delta
   without interrupting a drag or animation. A virtualized `List` ignores it.

@@ -91,6 +91,13 @@ jobs:
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good xvfb xauth at-spi2-core mesa-vulkan-drivers \
             libzip4t64 libonig5 libsodium23 libcurl4t64 libicu74 imagemagick tesseract-ocr tesseract-ocr-rus \
             zbar-tools qrencode fonts-dejavu-core dbus-x11 python3-dbus python3-gi gnome-keyring xclip
+          # surface-web.bin uses GTK 3; NSH's embedded WebView uses GTK 4.
+          if [[ '${{ matrix.suite }}' == web || '${{ matrix.suite }}' == frameworks ]]; then
+            sudo apt-get install -y libwebkit2gtk-4.1-0 poppler-utils bubblewrap
+          fi
+          if [[ '${{ matrix.suite }}' == plugins ]]; then
+            sudo apt-get install -y desktop-file-utils libglib2.0-bin zenity file
+          fi
           bash tests/ci-image-tools.sh
           cargo build --locked --manifest-path tests/x11/Cargo.toml --target-dir tests/x11/target
       - name: Prepare locked framework fixtures

@@ -98,12 +98,19 @@ python3 -B tests/acceptance.py "$kit" --profiles-only --platform android \
 - **Desktop:** PHP 8.4.1+ with curl, XML, mbstring and POSIX, Cargo and
   the cached `tests/x11/Cargo.lock` dependencies, X11/XTest libraries,
   `xauth`, `xclip`, Xvfb, Tesseract with English and Russian data,
-  ImageMagick 7, and GTK/WebKitGTK for the tested apps. Set
+  ImageMagick 7, GTK 3 with WebKitGTK 4.1 for Web and framework windows,
+  and GTK 4 with WebKitGTK 6.0 for Hybrid. On Ubuntu 24.04 install both
+  `libwebkit2gtk-4.1-0` and `libwebkitgtk-6.0-4`. Check that
+  `bwrap --ro-bind / / --die-with-parent true` works as the test user
+  inside the isolated network namespace. Set
   `SURFACE_TEST_XVFB` to the absolute Xvfb executable. Studio uses Node,
   Playwright (`SURFACE_PLAYWRIGHT` points to its module) and Chromium
   (`SURFACE_CHROMIUM` can select its executable). Keyring and portal
   tests need a private D-Bus session, GNOME Keyring and the Python
-  dependencies of the selected test. Use an isolated test account.
+  dependencies of the selected test. The Linux plugin profile uses Zenity
+  and `file` for document selection and type checks, and
+  `desktop-file-validate` and `gio` for shortcut validation and launch.
+  Use an isolated test account.
 - **Frameworks:** set `PHP_BIN` and `COMPOSER_BIN` to a PHP CLI and
   Composer PHAR. With npm and the required package sources available,
   run `SURFACE_WEB_FIXTURES="$work/frameworks" bash tests/web-frameworks/prepare.sh`.
