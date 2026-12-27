@@ -32,6 +32,12 @@ final readonly class NshRef
         return $this->call('focus', then: $then);
     }
 
+    /** Focus without scrolling the target into view. */
+    public function focusInPlace(?Closure $then = null): string
+    {
+        return $this->call('focusInPlace', then: $then);
+    }
+
     /**
      * JSON handle for native module and class parameters expecting a node.
      * @return array{'$nshRef': string}
@@ -54,5 +60,11 @@ final readonly class NshRef
     public function scrollTo(float $x, float $y, bool $animated = true, ?Closure $then = null): string
     {
         return $this->call('scrollTo', [$x, $y, $animated], $then);
+    }
+
+    /** Adjust a Scroll by a delta while preserving an active gesture or animation. */
+    public function scrollBy(float $x, float $y, ?Closure $then = null): string
+    {
+        return $this->call('scrollBy', [$x, $y], $then);
     }
 }

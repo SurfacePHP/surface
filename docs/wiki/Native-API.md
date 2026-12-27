@@ -162,7 +162,7 @@ and `pressed`. The last two also accept `"mixed"`.
 
 ## NSH components
 
-Use explicit width, height and flex utilities for native controls. NSH 0.10
+Use explicit width, height and flex utilities for native controls. NSH 0.11.1
 ignores `appearance-none` and `appearance-auto`. Browser `field-sizing`
 and CSS resize handles are not supported by the native renderer.
 
@@ -191,7 +191,7 @@ regular `Node`s; handlers receive the event JSON value. The runtime's
 events. See `docs/architecture.md` for the remaining restrictions on
 native handles and component-specific imperative methods.
 
-SurfacePHP targets NSH 0.10.1. Native navigation uses `NavStack`, `NavPage`
+SurfacePHP targets NSH 0.11.1. Native navigation uses `NavStack`, `NavPage`
 and `Dialog`; virtualized collections use `List`. NSH Tailwind
 container queries, design-token arbitrary values and font smoothing
 are available through native classes.
@@ -199,13 +199,39 @@ are available through native classes.
 Use `sharedElement` or `sharedBounds` on native `View` nodes to identify
 matching views across commits. `Dialog` supports the `autoFocus` attribute.
 
-The development runtime registers 122 components and 251 native service methods,
-plus 124 component-specific methods exposed through component references.
-The catalog also enumerates 50 native classes (214 members) and 37 modules
-(232 functions). All 39 Base render callback properties
+The development runtime registers 123 components and 253 native service methods,
+plus 130 component-specific methods exposed through component references.
+The catalog also enumerates 50 native classes (214 members) and 39 modules
+(240 functions). All 39 Base render callback properties
 accept PHP closures. Use `surface --nsh-api` to inspect the API catalog.
 Run `php tests/nsh-audit.php` for a read-only source inventory or `php tests/nsh.php`
 to compare registries and run headless tests. Device behavior needs platform tests.
+
+### Moving from NSH 0.10.1 to 0.11.1
+
+- `ShortcutInput` records a keyboard shortcut. Use `defaultValue` for the
+  initial shortcut or `value` for a controlled input. `change` reports the
+  new shortcut; Backspace clears it and Escape stops recording.
+- `DataTable` adds `scrollOffset` and `scrollToOffset`; `DiffView` adds
+  `revealLine` and `visibleRange`; `Editor` adds `offsetAt` and `revealLineAtTop`.
+  `DataTable` now follows the order of keys in `columns`. Persist the `order`
+  from `columnMove` back to `columns`, including hidden columns.
+- `Nsh::ref('input')->focusInPlace()` keeps the scroll position. Use
+  `Nsh::ref('viewport')->scrollBy(0, 24)` on a `Scroll` to move by a delta
+  without interrupting a drag or animation. A virtualized `List` ignores it.
+- Desktop `NavPage` changes immediately by default. Set `animation` to `slide`
+  to retain the previous motion. `sharedScope` separates groups of matching
+  views; `sharedResize` accepts `layout`, `clip` or `scale`. On `List`, use
+  `followEndAnimated` with a `followEnd` threshold; `null` disables following.
+- For desktop module calls, replace `Picker.pickFolder` and `DesktopFiles.pickSavePath`
+  with `FileDialog.openFolder` and `FileDialog.saveFile`. The new `openFile` and
+  `openFolder` return one path or `null`; `openFiles` and `openFolders` return
+  a list (empty on cancellation). The existing SurfacePHP **service** calls
+  `FileDialog.open` (list or `null`) and `FileDialog.save` (path or `null`)
+  retain their return shapes.
+- `MediaSession` exposes `metadata` and `playbackState` for reading. Use
+  `setMetadata` and `setPlaybackState` for writing. System controls depend
+  on the platform and the application's media capabilities.
 
 ### Touch responder
 
@@ -264,7 +290,7 @@ two, four or eight coordinates (natural size, scaled, cropped and scaled).
 Use `Locale.availableLocales` to list languages, `Locale.set` to select one
 and `Locale.t` with `['hi', ['locale' => 'ru', 'name' => 'Мир']]` for a translation.
 
-With NSH 0.10.1, set `animation: "shared"` in the `NavPage` attributes
+With NSH 0.11.1, set `animation: "shared"` in the `NavPage` attributes
 and use matching `sharedElement` or `sharedBounds` keys on the two views.
 Subscribe to `transitionStart`, `transitionEnd` and `gestureCancel` for
 the closing flag. `headerLeft`, `headerRight` and `headerTitle` are slots.

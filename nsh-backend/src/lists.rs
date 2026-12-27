@@ -23,7 +23,7 @@ pub(crate) fn render(sig: ReadSignal<Node>, sink: &EventSink) -> AnyElement {
         }
     }
     let known = ["estimatedItemSize", "columns", "horizontal", "inverted", "rowGap",
-             "columnGap", "contentPadding", "scrollbar", "followEnd", "testID", "fadingEdgeLength"];
+             "columnGap", "contentPadding", "scrollbar", "followEnd", "followEndAnimated", "testID", "fadingEdgeLength"];
     for name in attrs.keys() {
         if !name.starts_with("data-") && !known.contains(&name.as_str()) && !crate::host::props("List").any(|p| p == name) {
             return crate::error_element(format!("nsh: List has no prop '{name}'"));
@@ -76,7 +76,20 @@ pub(crate) fn render(sig: ReadSignal<Node>, sink: &EventSink) -> AnyElement {
         }
     }
     if flag("inverted", false) { list = list.inverted(); }
-    if attrs.contains_key("followEnd") { list = list.follow_end(px(number("followEnd", 0.0))); }
+    if let Some(value) = attrs.get("followEnd") {
+        let threshold = match value {
+            serde_json::Value::Null => None,
+            serde_json::Value::Number(_) => Some(px(number("followEnd", 0.0))),
+            _ => return crate::error_element("nsh: List followEnd expects a number or null"),
+        };
+        list = list.follow_end(move || threshold);
+    }
+    if let Some(value) = attrs.get("followEndAnimated") {
+        let Some(animated) = value.as_bool() else {
+            return crate::error_element("nsh: List followEndAnimated expects a boolean");
+        };
+        list = list.follow_end_animated(animated);
+    }
     let subscribed = initial.props.get("events").and_then(|v| v.as_array()).into_iter().flatten()
         .filter_map(|v| v.as_str().map(str::to_owned)).collect::<Vec<_>>();
     list = match crate::host::extend(list, "List", &attrs, &known, &subscribed,

@@ -696,7 +696,7 @@ pub fn root_with_runtime(node: Node, dispatcher: Dispatcher, scheme: Option<&str
 // ---------------------------------------------------------------------------
 // Stable per-node reactive rendering.
 //
-// Upstream NSH (`nsh-core` `match_child`, pinned rev b799cb0) reconciles
+// Upstream NSH (`nsh-core` `match_child`, pinned rev 9b9260c) reconciles
 // `dynamic` regions by rebuilding them and never reuses a `Component`
 // instance across region re-runs ("a component made again is a new one, as
 // in TSX"). Re-rendering the whole SurfacePHP snapshot inside one `dynamic`

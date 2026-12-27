@@ -8,7 +8,7 @@ use image::{
 };
 use nsh_core::{
     element as e,
-    file_dialog::{FileFilter, OpenDialog},
+    file_dialog::FileFilter,
     geometry::{DevicePixels, Size},
     picker::{self, Encoding, PickRequest, PickedFile},
     ImageData,
@@ -25,13 +25,15 @@ const READ_BUDGET: u64 = 64 * 1024 * 1024;
 const PIXEL_BUDGET: u64 = 24_000_000;
 
 pub(super) async fn select(request: PickRequest) -> Result<Value, String> {
-    let dialog = OpenDialog::files()
-        .multiple(request.multiple())
-        .filter(FileFilter::new(
-            "Images",
-            picker::dialog_extensions(&request).iter().copied(),
-        ));
-    let paths = e::pick_paths(dialog).await?.unwrap_or_default();
+    let dialog = e::file_dialog().filter(FileFilter::new(
+        "Images",
+        picker::dialog_extensions(&request).iter().copied(),
+    ));
+    let paths = if request.multiple() {
+        dialog.open_files().await?
+    } else {
+        dialog.open_file().await?.into_iter().collect()
+    };
     e::blocking(move || prepare(paths, request))
         .await
         .map_err(|_| "Image processing was interrupted".to_owned())?

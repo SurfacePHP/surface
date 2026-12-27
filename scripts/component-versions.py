@@ -28,6 +28,32 @@ def cargo(path, version, inherited=None):
             changes[target] = updated
 
 
+def check_nsh():
+    """Native code, platform overlays and Android Java must come from one checkout."""
+    backend = tomllib.loads((ROOT / "nsh-backend/Cargo.toml").read_text())
+    rev = backend["dependencies"]["nsh-core"]["rev"]
+    version = backend["dev-dependencies"]["nsh-engine"]["version"]
+    if not re.fullmatch("[0-9a-f]{40}", rev):
+        raise ValueError("NSH needs a full commit ID")
+    source = f"git+https://github.com/longbridge/nsh?rev={rev}#{rev}"
+    for folder in (ROOT, ROOT / "nsh-backend"):
+        packages = tomllib.loads((folder / "Cargo.lock").read_text())["package"]
+        nsh = [p for p in packages if p["name"].startswith("nsh-")]
+        if not any(p["name"] == "nsh-core" for p in nsh) or any(
+            p.get("source") != source or p["version"] != version for p in nsh
+        ):
+            raise ValueError(f"Mixed or stale NSH dependencies in {folder}/Cargo.lock")
+    for name, pattern in (
+        ("scripts/prepare-nsh.php", r"^const REVISION = '([a-f0-9]+)';$"),
+        ("platform/android/build-library-tool.sh", r"rev-parse HEAD\)\" == ([a-f0-9]+) "),
+        ("platform/android/build-apk.sh", r"^nsh_rev=([a-f0-9]+)$"),
+        ("scripts/build-android-sdk.sh", r"^nsh_rev=([a-f0-9]+)$"),
+    ):
+        if re.findall(pattern, (ROOT / name).read_text(), re.M) != [rev]:
+            raise ValueError(f"NSH revision mismatch in {name}")
+    print(f"NSH {version} at {rev}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--write", action="store_true")
@@ -40,6 +66,7 @@ def main():
         packages.update({Path(k): v for k, v in json.loads(args.additional.read_text()).items()})
     if not all(VERSION.fullmatch(v) for v in [*versions.values(), *packages.values()]):
         raise ValueError("Invalid component version")
+    check_nsh()
     cargo(ROOT / "Cargo.toml", versions["sdk"])
     cargo(ROOT / "nsh-backend/Cargo.toml", versions["sdk"], [ROOT / "Cargo.lock"])
     cargo(ROOT / "platform/android/libraries/Cargo.toml", versions["sdk"])

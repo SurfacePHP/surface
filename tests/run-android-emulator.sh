@@ -111,6 +111,29 @@ if ! timeout "${SURFACE_ANDROID_BOOT_TIMEOUT:-300}s" bash -c '
     exit 1
 fi
 adb -P "$port" -s "$serial" shell wm dismiss-keyguard
+if [[ -n "$data" && "${1:-}" == suite ]]; then
+    # Low-RAM images may report boot completion before telephony is registered.
+    # Leave network isolation and all subsequent svc commands mandatory.
+    device=(adb -P "$port" -s "$serial")
+    deadline=$((SECONDS + 120))
+    while :; do
+        kill -0 "$pid" || exit 1
+        missing=()
+        for service in package wifi phone; do
+            response="$(timeout 5 "${device[@]}" shell service check "$service" || true)"
+            [[ "${response%$'\r'}" == "Service $service: found" ]] || missing+=("$service")
+        done
+        home="$(timeout 5 "${device[@]}" shell cmd package resolve-activity --brief \
+            -a android.intent.action.MAIN -c android.intent.category.HOME || true)"
+        [[ "$home" == */* ]] || missing+=(HOME)
+        ((${#missing[@]})) || break
+        if ((SECONDS >= deadline)); then
+            echo "Android services unavailable after boot: ${missing[*]}" >&2
+            exit 1
+        fi
+        sleep 2
+    done
+fi
 if [[ -n "$data" && ( -n "${SURFACE_GO_TEST_APK:-}" || "${1:-}" == suite ) ]]; then
     # Avoid overlapping Android window transitions with camera surface creation on SwiftShader.
     for scale in window_animation_scale transition_animation_scale animator_duration_scale; do

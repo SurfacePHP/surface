@@ -8,7 +8,7 @@ require __DIR__ . '/../scripts/studio-catalog.php';
 function verifyCatalog(object $api): void
 {
     ensure(
-        count($api->services) === 251 && count(array_unique($api->services)) === 251,
+        count($api->services) === 253 && count(array_unique($api->services)) === 253,
         message: 'Service count mismatch',
     );
     foreach ([
@@ -25,9 +25,9 @@ function verifyCatalog(object $api): void
         ensure(in_array("Screen.$name", $api->services, true), "Missing Screen.$name");
     }
     foreach ([
-        ['components', 'methods',   122, 124],
+        ['components', 'methods',   123, 130],
         ['classes',    'members',   50,  214],
-        ['modules',    'functions', 37,  232],
+        ['modules',    'functions', 39,  240],
     ] as [$group, $field, $count, $total]) {
         $entries = $api->$group;
         ensure(count($entries) === $count && count(array_unique(array_column($entries, 'name'))) === $count, $group);
@@ -40,13 +40,13 @@ function verifyCatalog(object $api): void
                 --$total;
             }
         }
-        ensure($total === 0, "$group member count mismatch");
+        ensure($total === 0, "$group member count mismatch (expected minus actual: $total)");
     }
     $names = array_column($api->components, 'name');
     $components = array_combine($names, $api->components);
     foreach ([
         'View' => [
-            ['dragValue', 'canDrop', 'claimTouches', 'keepTouches'],
+            ['dragValue', 'canDrop', 'claimTouches', 'keepTouches', 'sharedScope', 'sharedResize'],
             [
                 'auxClick',
                 'dragEnter',
@@ -76,7 +76,8 @@ function verifyCatalog(object $api): void
         'Overlay' => [['closing'], [], []],
         'WebView' => [['urlSchemes'], ['resourceRequest', 'downloadPending', 'download'], []],
         'Scroll' => [['fadingEdgeLength'], [], []],
-        'List' => [['fadingEdgeLength'], [], ['header', 'footer', 'empty']],
+        'List' => [['fadingEdgeLength', 'followEndAnimated'], [], ['header', 'footer', 'empty']],
+        'ShortcutInput' => [['defaultValue', 'disabled', 'placeholder'], ['change', 'focus', 'blur'], []],
     ] as $name => [$attributes, $events, $slots]) {
         $component = $components[$name] ?? throw new RuntimeException("Missing $name");
         ensure(!array_diff($attributes, array_column($component->props, 'name')), "$name props");
@@ -89,6 +90,13 @@ function verifyCatalog(object $api): void
         'Incorrect components',
     );
     $props = array_merge(...array_column($api->components, 'props'));
+    $modules = array_column($api->modules, null, 'name');
+    foreach ([
+        'FileDialog' => ['openFile', 'openFiles', 'openFolder', 'openFolders', 'saveFile'],
+        'MediaSession' => ['metadata', 'setMetadata', 'playbackState', 'setPlaybackState', 'setActionHandler'],
+    ] as $name => $functions) {
+        ensure(!array_diff($functions, array_column($modules[$name]->functions, 'name')), "$name functions");
+    }
     ensure(count(array_filter($props, fn($p) => $p->kind === 'renderer')) === 39, 'Renderer count mismatch');
 }
 

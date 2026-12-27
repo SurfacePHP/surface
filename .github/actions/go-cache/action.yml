@@ -28,8 +28,18 @@ runs:
           # Include gitlinks for every plugin. Only launcher PHP can change
           # without invalidating the cached app and its Composer dependencies.
           git ls-files --stage -z -- . ':!apps/surface-go'
-          test "$(git rev-parse HEAD:apps/surface-go)" = "$(git -C apps/surface-go rev-parse HEAD)"
-          git -C apps/surface-go ls-files --stage -z -- . ':!*.php'
+          case "$(git ls-tree HEAD -- apps/surface-go | cut -d' ' -f1)" in
+            160000)
+              test "$(git rev-parse HEAD:apps/surface-go)" = "$(git -C apps/surface-go rev-parse HEAD)"
+              git -C apps/surface-go ls-files --stage -z -- . ':!*.php'
+              ;;
+            040000)
+              # Public RC snapshots contain regular files instead of a gitlink.
+              git ls-files --error-unmatch apps/surface-go/composer.json >/dev/null
+              git ls-files --stage -z -- apps/surface-go ':!apps/surface-go/*.php'
+              ;;
+            *) exit 1 ;;
+          esac
         } > "$RUNNER_TEMP/go-inputs"
         php -r 'echo "key=go-v1-", hash_file("sha256", $argv[1]), PHP_EOL;' "$RUNNER_TEMP/go-inputs" >> "$GITHUB_OUTPUT"
     - id: packages

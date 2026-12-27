@@ -48,9 +48,9 @@ pub const SERVICES: &[&str] = &[
     "Window.state", "Window.titleBar", "Window.set", "Window.show", "Window.hide", "Window.focus",
     "Window.close", "Window.minimize", "Window.restore", "Window.setMode", "Window.setBounds",
     "Window.setPlacement", "Window.center", "Window.requestAttention",
-    "Element.focus", "Element.blur", "Element.clearSelection", "Element.selectAll",
+    "Element.focus", "Element.focusInPlace", "Element.blur", "Element.clearSelection", "Element.selectAll",
     "Element.setSelection", "Element.insertText", "Element.setAccessibilityFocus",
-    "Element.scrollTo", "Element.scrollToEnd", "Element.scrollToOffset",
+    "Element.scrollTo", "Element.scrollBy", "Element.scrollToEnd", "Element.scrollToOffset",
     "Element.measure", "Element.measureScrollPosition", "Element.textContent", "Element.layoutRtl",
     "Element.reload", "Element.goBack", "Element.goForward", "Element.stopLoading",
     "Element.seek", "Element.transitionTime",
@@ -177,6 +177,7 @@ async fn element_call(method: &str, args: &[Value]) -> Result<Value, String> {
     };
     match method {
         "Element.focus" => handle.focus(),
+        "Element.focusInPlace" => handle.focus_in_place(),
         "Element.layoutRtl" => return Ok(json!(handle.layout_rtl().get_untracked())),
         "Element.focusBack" => handle.focus_back(target()?),
         "Element.focusPast" => {
@@ -231,6 +232,8 @@ async fn element_call(method: &str, args: &[Value]) -> Result<Value, String> {
         "Element.setAccessibilityFocus" => handle.set_accessibility_focus(),
         "Element.scrollTo" => handle.scroll_to(
             point(px(number(args, 1)? as f32), px(number(args, 2)? as f32)), animated(args, 3)?),
+        "Element.scrollBy" => handle.scroll_by(
+            point(px(number(args, 1)? as f32), px(number(args, 2)? as f32))),
         "Element.scrollToEnd" => handle.scroll_to_end(animated(args, 1)?),
         "Element.scrollToOffset" => handle.scroll_to_offset(px(number(args, 1)? as f32), animated(args, 2)?),
         "Element.scrollToIndex" => handle.scroll_to_index(index(args, 1)?,
@@ -487,28 +490,32 @@ pub(crate) async fn invoke(method: &str, args: &[Value]) -> Result<Value, String
         "WebView.respondResource" => return crate::web_resources::respond(&string(args,0)?, &string(args,1)?, argument(args,2)?),
         #[cfg(feature = "files")]
         "FileDialog.open" => {
-            let mut dialog = nsh_core::file_dialog::OpenDialog::default();
-            if !args.is_empty() {
-                let options = options(args)?;
-                if options.get("folders").and_then(Value::as_bool).unwrap_or(false) {
-                    dialog = nsh_core::file_dialog::OpenDialog::folders();
-                }
-                dialog.multiple = options.get("multiple").and_then(Value::as_bool).unwrap_or(false);
-                dialog.title = options.get("title").and_then(Value::as_str).map(str::to_owned);
-                dialog.directory = options.get("directory").and_then(Value::as_str).map(Into::into);
-            }
-            json!(e::pick_paths(dialog).await?)
+            let options = if args.is_empty() { None } else { Some(options(args)?) };
+            let option = |name: &str| options.and_then(|o| o.get(name));
+            let folders = option("folders").and_then(Value::as_bool).unwrap_or(false);
+            let multiple = option("multiple").and_then(Value::as_bool).unwrap_or(false);
+            let mut dialog = e::file_dialog();
+            dialog.title = option("title").and_then(Value::as_str).map(str::to_owned);
+            dialog.directory = option("directory").and_then(Value::as_str).map(Into::into);
+            // PHP's FileDialog.open returns a list even for one path, and null on cancel.
+            let paths = match (folders, multiple) {
+                (false, false) => dialog.open_file().await?.into_iter().collect(),
+                (false, true) => dialog.open_files().await?,
+                (true, false) => dialog.open_folder().await?.into_iter().collect(),
+                (true, true) => dialog.open_folders().await?,
+            };
+            json!((!paths.is_empty()).then_some(paths))
         }
         #[cfg(feature = "files")]
         "FileDialog.save" => {
-            let mut dialog = nsh_core::file_dialog::SaveDialog::new();
+            let mut dialog = e::file_dialog();
             if !args.is_empty() {
                 let options = options(args)?;
                 dialog.file_name = options.get("fileName").and_then(Value::as_str).map(str::to_owned);
                 dialog.title = options.get("title").and_then(Value::as_str).map(str::to_owned);
                 dialog.directory = options.get("directory").and_then(Value::as_str).map(Into::into);
             }
-            json!(e::pick_save_path(dialog).await?)
+            json!(dialog.save_file().await?)
         }
         #[cfg(feature = "files")]
         "FileDialog.openPath" => { e::open_path(string(args, 0)?).await?; Value::Null }

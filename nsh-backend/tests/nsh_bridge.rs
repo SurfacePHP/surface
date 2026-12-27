@@ -3,7 +3,7 @@ use surface_nsh_backend::{Node, component_names, root_from_node};
 
 #[test]
 fn catalog_components_mount_in_headless_engine() {
-    assert_eq!(component_names().len(), 122);
+    assert_eq!(component_names().len(), 123);
     for name in component_names() {
         let attributes = match name {
             "AccordionItem" => serde_json::json!({"value":"one"}),
@@ -13,6 +13,9 @@ fn catalog_components_mount_in_headless_engine() {
             "Pagination" => serde_json::json!({"page":1,"totalPages":2}),
             "Plot" => serde_json::json!({"data":[]}),
             "Sankey" => serde_json::json!({"links":[]}),
+            "ShortcutInput" => serde_json::json!({"defaultValue":"ctrl+shift+t"}),
+            "List" => serde_json::json!({"followEnd":24,"followEndAnimated":true}),
+            "View" => serde_json::json!({"sharedScope":"card","sharedResize":"scale"}),
             _ => serde_json::json!({}),
         };
         let node = Node::from_json(&serde_json::json!({

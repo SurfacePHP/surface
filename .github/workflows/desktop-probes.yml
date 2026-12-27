@@ -4,10 +4,16 @@ on:
     branches: [ci/desktop-probes]
     paths: ['tests/desktop-*', '.github/workflows/desktop-probes.yml']
   workflow_dispatch:
+    inputs:
+      candidate_run:
+        description: Optional RC run on this exact commit for public installed SDK profiles
+        required: false
+        type: string
 permissions:
   contents: read
 jobs:
   native:
+    if: ${{ !inputs.candidate_run }}
     strategy:
       fail-fast: false
       matrix:
@@ -29,3 +35,88 @@ jobs:
         if: runner.os != 'Windows'
       - run: python tests/desktop-probes.py
         if: runner.os == 'Windows'
+
+  public-kit:
+    if: inputs.candidate_run && github.repository == 'SurfacePHP/surface' && github.event.repository.private == false && startsWith(github.ref, 'refs/heads/ci/rc/1.0.0-rc.')
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        suite: [apks, native, web, frameworks, plugins, android-native, android-web, android-frameworks, android-plugins, android-third-party]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check the public Linux SDK producer and exact commit
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RC_RUN: ${{ inputs.candidate_run }}
+        run: |
+          [[ "$RC_RUN" =~ ^[1-9][0-9]*$ ]]
+          endpoint="repos/$GITHUB_REPOSITORY/actions/runs/$RC_RUN"
+          gh api "$endpoint" | jq -e '
+            .event == "push" and .path == ".github/workflows/rc.yml" and
+            .head_sha == env.GITHUB_SHA and .head_branch == env.GITHUB_REF_NAME and
+            .head_repository.full_name == env.GITHUB_REPOSITORY and .head_repository.private == false'
+          gh api "$endpoint/jobs?per_page=100" | jq -e '
+            [.jobs[] | select(.name == "sdk / linux")] |
+            length == 1 and .[0].conclusion == "success" and .[0].head_sha == env.GITHUB_SHA'
+          gh api "$endpoint/artifacts?per_page=100" | jq -er '
+            select(.total_count == (.artifacts | length)) |
+            [.artifacts[] | select(.name == "linux-sdk")] |
+            select(length == 1 and .[0].expired == false and .[0].workflow_run.head_sha == env.GITHUB_SHA) |
+            "artifact=\(.[0].id)"' >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ steps.source.outputs.artifact }}
+          merge-multiple: true
+          path: candidate
+          run-id: ${{ inputs.candidate_run }}
+          github-token: ${{ github.token }}
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.5'
+          coverage: none
+          tools: composer:v2
+      - name: Prepare test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsecret-1-0 libgtk-4-1 libwebkitgtk-6.0-4 libasound2t64 \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good xvfb xauth at-spi2-core mesa-vulkan-drivers \
+            libzip4t64 libonig5 libsodium23 libcurl4t64 libicu74 imagemagick tesseract-ocr tesseract-ocr-rus \
+            zbar-tools qrencode fonts-dejavu-core dbus-x11 python3-dbus python3-gi gnome-keyring xclip
+          bash tests/ci-image-tools.sh
+          cargo build --locked --manifest-path tests/x11/Cargo.toml --target-dir tests/x11/target
+      - name: Prepare locked framework fixtures
+        if: endsWith(matrix.suite, 'frameworks')
+        run: PHP_BIN="$(command -v php)" SURFACE_WEB_FIXTURES="$RUNNER_TEMP/frameworks" bash tests/web-frameworks/prepare.sh
+      - name: Install the Android build tools for both runtime architectures
+        if: matrix.suite == 'apks' || startsWith(matrix.suite, 'android-')
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" platform-tools 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Prepare a disposable emulator
+        if: startsWith(matrix.suite, 'android-')
+        run: |
+          test -c /dev/kvm
+          sudo chgrp kvm /dev/kvm
+          sudo usermod -aG kvm "$USER"
+          sudo chmod g+rw /dev/kvm
+          export SURFACE_ANDROID_EMULATOR_SDK="$ANDROID_HOME" SURFACE_ANDROID_PARTITION_MB=2048
+          sg kvm -c 'exec bash tests/setup-android-emulator.sh'
+      - name: Test the public release in a disposable loopback namespace
+        run: bash tests/ci-installed.sh "${{ matrix.suite }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: public-${{ matrix.suite }}
+          path: |
+            observations/input.json
+            observations/profiles/results.json
+          if-no-files-found: error
+          retention-days: 7

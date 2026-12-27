@@ -92,12 +92,18 @@ fn upstream_api() {
             check("modules", format!("{ns}.{name}"), module.is_some());
             let Some(m) = module else { continue };
             for f in &spec.functions {
+                let mut member = f.name.to_owned();
+                if f.setter {
+                    member[..1].make_ascii_uppercase();
+                    member.insert_str(0, "set");
+                }
                 check(
                     "module functions",
-                    format!("{ns}.{name}.{}", f.name),
+                    format!("{ns}.{name}.{member}"),
                     entries(&m["functions"])
                         .iter()
-                        .any(|v| v["name"] == f.name && v["dispatchable"] == true),
+                        .any(|v| v["name"] == member && v["setter"] == f.setter
+                            && v["getter"] == f.getter && v["dispatchable"] == true),
                 );
             }
             for c in &spec.constants {

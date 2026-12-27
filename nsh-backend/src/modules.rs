@@ -8,7 +8,7 @@ use std::sync::{Arc, OnceLock};
 fn enabled(name: &str) -> bool {
     match name {
         "Clipboard" => cfg!(feature = "clipboard"),
-        "Picker" => cfg!(feature = "files"),
+        "Picker" | "FileDialog" => cfg!(feature = "files"),
         "Haptics" => cfg!(feature = "haptics"),
         "Notifications" => cfg!(feature = "notifications"),
         _ => true,
@@ -43,17 +43,28 @@ fn specs() -> &'static Vec<(String, Arc<e::ModuleSpec>)> {
     })
 }
 
+// NSH gives a getter and setter the same property name. PHP module calls
+// address members by name only, so expose setters as setMetadata, etc.
+fn exported_name(name: &str, setter: bool) -> std::borrow::Cow<'_, str> {
+    if !setter {
+        return name.into();
+    }
+    let mut chars = name.chars();
+    let first = chars.next().expect("NSH property name").to_ascii_uppercase();
+    format!("set{first}{}", chars.as_str()).into()
+}
+
 pub fn catalog() -> Value {
     json!(specs()
         .iter()
         .map(|(namespace, spec)| json!({
             "module":namespace,"name":spec.name,
             "functions":spec.functions.iter().map(|function|json!({
-                "name":function.name,"kind":format!("{:?}",function.kind).to_lowercase(),
+                "name":exported_name(function.name, function.setter),"kind":format!("{:?}",function.kind).to_lowercase(),
                 "dispatchable":if matches!(function.kind,e::FunctionKind::Op) {
                     crate::SERVICE_NAMES.contains(&format!("{}.{}",spec.name,function.name).as_str())
                 } else { true },
-                "returns":function.returns,"getter":function.getter,
+                "returns":function.returns,"getter":function.getter,"setter":function.setter,
                 "parameters":function.params.iter().map(|(name,kind,optional)|json!({
                     "name":name,"type":kind,"optional":optional
                 })).collect::<Vec<_>>()
@@ -99,7 +110,7 @@ pub(crate) async fn invoke(method: &str, args: &[Value]) -> Result<Value, String
     let function = spec
         .functions
         .iter()
-        .find(|function| function.name == member)
+        .find(|function| exported_name(function.name, function.setter) == member)
         .ok_or_else(|| format!("Unknown NSH module function '{member}'"))?;
     let host = crate::nsh_bridge::JsonHost::with_call(&args[2..], None);
     match function.call {

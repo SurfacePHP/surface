@@ -50,8 +50,8 @@ case "$profile" in
 esac
 
 # Pinned to the same NSH revision SurfacePHP builds against.
-nsh="${NSH_SOURCE:-$root/.surface/nsh-b799cb0}"
-nsh_rev=b799cb02bf7b01ffec81b2d2df6b42fee56f9b74
+nsh="${NSH_SOURCE:-$root/.surface/nsh-9b9260c}"
+nsh_rev=9b9260cd8ce04e797729e424c6188f79715bce85
 if [[ ! -d "$nsh" ]]; then
     git clone --depth 1 --no-checkout https://github.com/longbridge/nsh.git "$nsh"
     git -C "$nsh" fetch --depth 1 origin "$nsh_rev"

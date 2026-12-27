@@ -106,7 +106,7 @@ jobs:
           echo "SURFACE_ZXING_JAR=$RUNNER_TEMP/zxing/core.jar" >> "$GITHUB_ENV"
           echo "SURFACE_ZXING_LICENSE=$RUNNER_TEMP/zxing/ZXing-LICENSE" >> "$GITHUB_ENV"
       - name: Build counter APK
-        if: ${{ !inputs.plugin_checks && steps.go.outputs.hit != 'true' }}
+        if: ${{ (!inputs.plugin_checks || inputs.surface_go) && steps.go.outputs.hit != 'true' }}
         env:
           SURFACE_FULL_RUNTIME: ${{ (inputs.template || inputs.surface_go) && '1' || '0' }}
         run: bash platform/android/build-apk.sh
@@ -223,7 +223,7 @@ jobs:
           bash tests/setup-android-emulator.sh
           df -h "$PWD"
       - name: Test Android lifecycle and optional Go pairing on one emulator
-        if: ${{ !inputs.plugin_checks }}
+        if: ${{ !inputs.plugin_checks || inputs.surface_go }}
         env:
           SURFACE_GO_TEST_APK: ${{ inputs.surface_go && 'dist/surface-go.apk' || '' }}
         run: bash tests/run-android-emulator.sh counter dist/surface-android.apk

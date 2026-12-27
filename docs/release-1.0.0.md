@@ -25,6 +25,10 @@ kit. Use a new SDK prefix and keep the kit at its original path.
 
 ## Changes for RC.2
 
+- NSH 0.11.1 adds `ShortcutInput`, system media controls, unified file
+  dialogs and new table and editor methods compared with 0.10.1. Desktop
+  navigation now changes pages immediately unless `animation` is set to
+  `slide`. See [Native API](wiki/Native-API.md#moving-from-nsh-0101-to-0111).
 - Use `surface plugin update --dry-run` in a managed project to check the
   new catalog and review the exact versions. Back up the project before
   `surface plugin update`. Unchanged packages keep their previous pins.

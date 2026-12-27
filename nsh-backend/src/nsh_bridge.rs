@@ -14,7 +14,7 @@
 //! The [`JsonHost`] JSON adapter here is adapted from upstream NSH
 //! `nsh-core/src/element/json_host.rs` (Apache-2.0, Copyright the NSH
 //! authors / Longbridge). Full upstream license text: `NSH-LICENSE`
-//! (repository root). Pinned NSH commit `b799cb02bf7b01ffec81b2d2df6b42fee56f9b74`.
+//! (repository root). Pinned NSH commit `9b9260cd8ce04e797729e424c6188f79715bce85`.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -791,6 +791,7 @@ fn registry() -> &'static HashMap<&'static str, Factory> {
         reg!("Scrollbar", nsh_base::Scrollbar);
         reg!("Select", nsh_base::Select);
         reg!("Sheet", nsh_base::Sheet);
+        reg!("ShortcutInput", nsh_base::ShortcutInput);
         reg_api!("Slider", nsh_base::Slider, nsh_base::SliderApi);
         reg!("SplitView", nsh_base::SplitView);
         reg!("Submenu", nsh_base::Submenu);
@@ -1139,7 +1140,7 @@ fn primitive_props(component: &str) -> &'static [&'static str] {
         "Native" => &["name", "component"],
         "InputAccessoryView" => &["nativeId", "native_id"],
         "List" => &["estimatedItemSize", "columns", "horizontal", "inverted", "rowGap",
-            "columnGap", "contentPadding", "scrollbar", "followEnd", "fadingEdgeLength"],
+            "columnGap", "contentPadding", "scrollbar", "followEnd", "followEndAnimated", "fadingEdgeLength"],
         _ => &[],
     }
 }

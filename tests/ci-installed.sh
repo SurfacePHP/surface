@@ -2,8 +2,12 @@
 # Exercise only the public kit copied from the Linux job. Nothing in the
 # extracted artifact (including the installer) runs with runner privileges.
 set -euo pipefail
-suite="${1:?Supply desktop or android}"
-[[ "$suite" == desktop || "$suite" == android ]] || exit 2
+suite="${1:?Supply an installed SDK test suite}"
+case "$suite" in
+    desktop|android|apks|native|web|frameworks|plugins) ;;
+    android-native|android-web|android-frameworks|android-plugins|android-third-party) ;;
+    *) exit 2 ;;
+esac
 if [[ $# == 1 ]]; then
     [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted &&
         "$GITHUB_REPOSITORY" == SurfacePHP/surface && "$RUNNER_OS" == Linux && "$UID" -ne 0 ]] ||
@@ -41,6 +45,36 @@ receipt = dict(suite=sys.argv[1], sha=sys.argv[2], sdk=sha(kit / "surface-sdk-li
                catalog=sha(kit / "catalog/catalog.json"), test=sha(pathlib.Path("tests/ci-installed.sh")))
 pathlib.Path("observations/input.json").write_text(json.dumps(receipt, indent=2) + "\n")
 PY
+if [[ "$suite" != desktop && "$suite" != android ]]; then
+    export SURFACE_TEST_XVFB=/usr/bin/Xvfb
+    opts=(--platform linux --report "$PWD/observations/profiles")
+    if [[ "$suite" == apks || "$suite" == android-* ]]; then
+        export ANDROID_SDK_ROOT="$ANDROID_HOME"
+        if [[ "$suite" == apks ]]; then
+            opts+=(--platform android --platform ios)
+        else
+            [[ -c /dev/kvm && -r /dev/kvm && -w /dev/kvm ]] || exit 1
+            export SURFACE_ANDROID_EMULATOR_SDK="$ANDROID_HOME" SURFACE_ANDROID_EPHEMERAL=1
+            export SURFACE_ANDROID_BOOT_TIMEOUT=480 SURFACE_ANDROID_RAM_MB=1536
+            opts=(--platform android --report "$PWD/observations/profiles" --profiles-only --profile "${suite#android-}")
+        fi
+        if [[ "$suite" == apks || "$suite" == android-plugins ]]; then
+            # Standard Go package set. AdMob needs a separate custom Gradle build.
+            mapfile -t packages < <(jq -r '.plugins | del(.admob) | keys[]' scripts/component-versions.json)
+            [[ ${#packages[@]} == 33 ]] || exit 1
+            for package in "${packages[@]}"; do
+                opts+=(--package "$package")
+            done
+        fi
+    else
+        opts+=(--profiles-only --profile "$suite")
+    fi
+    if [[ "$suite" == *frameworks ]]; then
+        opts+=(--web-fixtures "$RUNNER_TEMP/frameworks")
+    fi
+    # Use the distro interpreter so D-Bus and GLib bindings match the host.
+    exec /usr/bin/python3 -B tests/acceptance.py "$kit" "${opts[@]}"
+fi
 status=0
 if [[ "$suite" == desktop ]]; then
     export SURFACE_TEST_XVFB=/usr/bin/Xvfb

@@ -32,3 +32,37 @@ SH
 chmod +x "$sdk/platform-tools/adb"
 run 42
 grep -F 'Selected SDK platform-tools and the private ADB port' "$work/out"
+
+# Simulate a low-RAM boot where Android reports completion before telephony.
+cat > "$sdk/emulator/emulator" <<'SH'
+#!/bin/bash
+exec sleep 30
+SH
+cat > "$sdk/platform-tools/adb" <<'SH'
+#!/bin/bash
+set -eu
+[[ "$1 $2" == '-P 5038' ]]
+shift 2
+case "$*" in
+    start-server|devices|kill-server) exit 0 ;;
+esac
+[[ "$1 $2" == '-s emulator-5560' ]]
+shift 2
+case "$*" in
+    'emu kill') exit 1 ;;
+    'shell getprop sys.boot_completed') echo 1 ;;
+    'shell wm dismiss-keyguard'|'shell settings put global '*) ;;
+    'shell service check phone')
+        if [[ -e "$SURFACE_ANDROID_TEST_WORK/late" ]]; then
+            touch "$SURFACE_ANDROID_TEST_WORK/ready"
+            echo 'Service phone: found'
+        else
+            touch "$SURFACE_ANDROID_TEST_WORK/late"
+            echo 'Service phone: not found'
+        fi ;;
+    'shell service check wifi'|'shell service check package') echo "Service $4: found" ;;
+    'shell cmd package resolve-activity '*) echo 'example.launcher/.Home' ;;
+    *) exit 99 ;;
+esac
+SH
+timeout 15 bash "$work/tests/run-android-emulator.sh" suite test -e "$SURFACE_ANDROID_TEST_WORK/ready"

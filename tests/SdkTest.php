@@ -247,6 +247,18 @@ final class SdkTest extends TestCase
             json_decode(App::snapshot(), associative: true, flags: JSON_THROW_ON_ERROR)['calls'],
         );
         App::dispatch('', '__service_result', ['id' => $refId, 'ok' => true, 'value' => null]);
+        $focus = Nsh::ref('check-slot')->focusInPlace();
+        $scroll = Nsh::ref('viewport')->scrollBy(-2.5, 12);
+        self::assertSame(
+            [
+                ['id' => $focus, 'method' => 'Element.focusInPlace', 'arguments' => ['check-slot']],
+                ['id' => $scroll, 'method' => 'Element.scrollBy', 'arguments' => ['viewport', -2.5, 12]],
+            ],
+            json_decode(App::snapshot(), associative: true, flags: JSON_THROW_ON_ERROR)['calls'],
+        );
+        foreach ([$focus, $scroll] as $id) {
+            App::dispatch('', '__service_result', ['id' => $id, 'ok' => true, 'value' => null]);
+        }
         $componentCall = Nsh::componentRef('editor')->call('setValue', ['New content']);
         self::assertSame(
             [[

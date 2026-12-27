@@ -1,7 +1,7 @@
 # nsh-backend
 
-SurfacePHP → native [NSH 0.10.1](https://github.com/longbridge/nsh) rendering, pinned
-to upstream commit `b799cb02bf7b01ffec81b2d2df6b42fee56f9b74` (`rev`; no JS).
+SurfacePHP → native [NSH 0.11.1](https://github.com/longbridge/nsh) rendering, pinned
+to upstream commit `9b9260cd8ce04e797729e424c6188f79715bce85` (`rev`; no JS).
 
 ## Public interface (unchanged)
 
@@ -166,7 +166,7 @@ See `examples/nsh-native.php` for an executable example.
 
 On Linux, `bash tests/run-gpu.sh` runs the Rust renderer probe with the
 real SurfacePHP PHP application and checks rendered pixels, JSON and
-animated renderer props, events and animated shader uniforms. NSH 0.10.1
+animated renderer props, events and animated shader uniforms. NSH 0.11.1
 uses the visible application window's frame clock directly.
 
 `platform/linux/nsh-initial-appearance.patch` seeds the initial color scheme
@@ -189,8 +189,9 @@ override this choice.
 - Common host attributes accept boolean `data-*` flags for Tailwind state
   variants. PHP node metadata remains separate (`data.testid` sets `testID`).
 - Canvas exposes declarative drawing commands. `ShaderView` accepts shader
-  source and uniforms; `GpuView` requires a registered renderer. NSH 0.10.1
-  currently ignores `MountItem::GpuView` on Android and Windows.
+  source and uniforms; `GpuView` requires a registered renderer. NSH 0.11.1
+  handles `MountItem::GpuView` on Android and Windows. The SurfacePHP pixel
+  probe currently covers Linux only.
 - Components keep keyed children and named slots across content updates.
   Changing the slot set, component type, construction-only host attributes
   or reference mode can remount a subtree. Window content uses keyed rows;

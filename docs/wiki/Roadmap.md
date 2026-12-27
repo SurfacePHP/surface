@@ -14,7 +14,7 @@ The SDK already includes Native Mode, Web Mode, Surface Go and the official plug
 | Area | Current status |
 | --- | --- |
 | Runtime | Embedded Zend Engine, NSH native renderer, reactive PHP UI, signals and native callbacks |
-| Native API | NSH 0.10.1: 122 components, 251 native services and 50 native classes exposed; functional coverage is incomplete |
+| Native API | NSH 0.11.1: 123 components, 253 native services and 50 native classes exposed; functional coverage is incomplete |
 | CLI | Native/Web project scaffolding, build, check, live reload, state restoration and versioned update/rollback |
 | Desktop | Linux verified; Windows x64 and macOS ARM64 native smoke tests passed |
 | Mobile | Android ARM64 and x86_64 APKs built; emulator UI and lifecycle tested; iOS ARM64 simulator smoke passed |
@@ -47,7 +47,7 @@ The [SDK](https://github.com/SurfacePHP/surface), [Surface Go](https://github.co
 - [ ] Validate Windows installer, packaging, reload and updater on the actual target.
 - [ ] Verify Android ARM64 hardware, including large-file streaming and plugin cancellation.
 - [ ] Verify Apple plugin implementations and document remaining platform limitations.
-- [ ] Resolve or explicitly track Android/Windows GPU view limitations upstream.
+- [ ] Verify Android and Windows GPU view rendering with a SurfacePHP pixel probe.
 
 **Gate:** every advertised preview target has reproducible build and runtime evidence.
 
@@ -106,7 +106,7 @@ The [SDK](https://github.com/SurfacePHP/surface), [Surface Go](https://github.co
 
 ## 0.6.0 — Native API, performance and signed builds
 
-- [x] Pin NSH 0.10.1 across runtime and backend.
+- [x] Pin NSH 0.11.1 across runtime and backend.
 - [ ] Compare the live catalog against upstream and test dispatch, events, slots and refs.
 - [ ] Exercise signed APK and AAB builds with the new Android runtime.
 - [ ] Verify Authenticode, Developer ID and device IPA builds on their target hosts.

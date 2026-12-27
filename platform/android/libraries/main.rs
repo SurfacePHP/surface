@@ -52,13 +52,35 @@ mod ui {
     }
     pub use warn as note;
 }
-// Surface only declares the permissions in its own staged manifest.
-fn declared_permissions(_: &Apk) -> Vec<String> {
+// Adapter for nsh-cli's manifest merger. Surface stages app and plugin
+// permissions in AndroidManifest.xml before the AAR merge. Their attributes
+// stay in that manifest; the merger only needs the names for precedence.
+mod package {
+    #[derive(Default)]
+    pub struct AndroidPermission {
+        pub name: String,
+        pub max_sdk_version: Option<u32>,
+        pub uses_permission_flags: Option<String>,
+    }
+
+    pub fn describe_android_permission_flags(flags: Option<&str>) -> String {
+        flags.map_or_else(|| "none".into(), |value| format!("`{value}`"))
+    }
+}
+
+fn fixed_permissions(_: &Apk) -> Vec<package::AndroidPermission> {
     fs::read_to_string("permissions.txt")
         .expect("Missing permissions.txt")
         .lines()
-        .map(String::from)
+        .map(|name| package::AndroidPermission {
+            name: name.to_owned(),
+            ..Default::default()
+        })
         .collect()
+}
+// Surface plugins do not supply extra permissions via Cargo metadata.
+fn crate_permissions<'a>(_: &'a Apk<'a>) -> Vec<(&'a package::AndroidPermission, &'a str)> {
+    Vec::new()
 }
 // Unlike the NSH host, Surface doesn't predeclare an AndroidX receiver permission.
 fn receiver_permission(_: &str) -> String {

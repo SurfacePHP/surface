@@ -149,3 +149,34 @@ fn native_module_metadata_dispatches_real_function() {
     .unwrap();
     app.wait_for("Module verified").unwrap();
 }
+
+#[test]
+fn media_session_setters_and_getters_do_not_shadow_each_other() {
+    let call = |id: &str, arguments: serde_json::Value| {
+        Node::from_json(&json!({"id":"root","type":"text","props":{
+            "text":id,"_surfaceCalls":[{"id":id,"method":"Module.call","arguments":arguments}]
+        }})).unwrap()
+    };
+    let initial = call("write", json!(["MediaSession","setMetadata",{"title":"Probe"}]));
+    let dispatcher = Dispatcher(Arc::new(move |event| {
+        let result = event.value.unwrap();
+        assert_eq!(result["ok"], true, "{result}");
+        match result["id"].as_str().unwrap() {
+            "write" => Ok(call("read", json!(["MediaSession","metadata"]))),
+            "read" => {
+                assert_eq!(result["value"]["title"], "Probe");
+                Ok(call("pause", json!(["MediaSession","setPlaybackState","paused"])))
+            }
+            "pause" => Ok(call("state", json!(["MediaSession","playbackState"]))),
+            "state" => {
+                assert_eq!(result["value"], "paused");
+                Ok(Node::from_json(&json!({"id":"root","type":"text","props":{"text":"Media verified"}})).unwrap())
+            }
+            _ => panic!("Unexpected media response: {result}"),
+        }
+    }));
+    let mut app = nsh_testing::Headless::start(EngineConfig::new(root_with_dispatcher(
+        initial, Some(dispatcher),
+    ))).unwrap();
+    app.wait_for("Media verified").unwrap();
+}
