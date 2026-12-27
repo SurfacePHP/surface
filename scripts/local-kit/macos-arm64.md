@@ -49,7 +49,7 @@ new project directory, run `"$cli" plugin add device` and see
 
 ## Apple plugin checks
 
-With Python 3.11+ and Xcode, run these from the kit directory in a test
+With PHP 8.4+ with ext-zip and Xcode, run these from the kit directory in a test
 account. The first checks local sources. The second builds and probes
 macOS libraries. The last uses a new, disposable iOS Simulator with
 mock coordinates and synthetic data. It requires an installed compatible
@@ -57,9 +57,9 @@ iOS 17+ runtime.
 
 ```sh
 reports="$(mktemp -d)"
-python3 -B checks/macos-probes.py --check-sources --report "$reports/sources.json"
-python3 -B checks/macos-probes.py --report "$reports/mac.json"
-python3 -B checks/ios-probes.py --report "$reports/simulator.json"
+php checks/macos-probes.php --check-sources --report "$reports/sources.json"
+php checks/macos-probes.php --report "$reports/mac.json"
+php checks/ios-probes.php --report "$reports/simulator.json"
 ```
 
 The probes exercise native interfaces directly. Device permissions,

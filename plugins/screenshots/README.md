@@ -32,7 +32,7 @@ iOS cannot prevent still screenshots: `protect()` reports an error and
 Only one capture can run at a time. It needs a foreground window with up
 to 33,554,432 pixels. Backgrounding the app or waiting longer than 30
 seconds cancels an unfinished capture and removes the undelivered PNG.
-The SDK's `tests/apple-callbacks.py --package screenshots` checks capture
+The SDK's `tests/apple-callbacks.php --package screenshots` checks capture
 cleanup and the 32-event recording queue with a simulated window.
 
 ## Usage
@@ -99,5 +99,5 @@ Rebuild desktop apps with the updated native library. Desktop captures are
 validated as still PNGs up to 32 MiB, 16384 pixels per side and 128 MiB
 decoded. On Linux a cancelled or timed-out (60 seconds) portal request
 rejects the request. A retry opens a new portal connection. Only the app's
-private copy is managed by this plugin. The SDK's `tests/linux-portals.py`
+private copy is managed by this plugin. The SDK's `tests/linux-portals.php`
 uses a local test service and a static PNG.

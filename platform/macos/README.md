@@ -9,7 +9,7 @@ Intel execution require separate verification.
 ## Build the SDK on a Mac
 
 Install Apple Xcode command-line tools (`xcode-select --install`), PHP 8.4.1+,
-Composer, Python 3, CMake, Perl, pkg-config, Rust/Cargo and the native Rust target. Build on a native Apple Silicon or
+Composer, PHP with zlib, CMake, Perl, pkg-config, Rust/Cargo and the native Rust target. Build on a native Apple Silicon or
 Intel host (do not mix Rosetta and native toolchains), with the checkout path
 free of whitespace.
 
@@ -73,7 +73,7 @@ location, speech and Bluetooth features supply default explanations; set
 `SURFACE_MACOS_BLUETOOTH_REASON` to give the user the purpose in your app.
 With Permissions alone only explicit camera, location and microphone reasons
 are included. A missing usage description rejects a new prompt in the plugin.
-`python3 tests/apple-privacy.py` checks key selection and the absence of
+`php tests/apple-privacy.php` checks key selection and the absence of
 unrelated keys with stand-ins for the Apple command-line tools.
 
 On macOS, verify the builder's headless checks succeed, then move the SDK
@@ -83,7 +83,7 @@ architecture before claiming native support.
 
 `platform/macos/stage-ios.sh` includes the current working sources in the
 iOS builder. It also works from a restored source snapshot. Run
-`python3 tests/ios-builder.py` with Python 3.12+ to check the archive,
+`php tests/ios-builder.php` with PHP 8.4+ with ext-zip to check the archive,
 Cargo metadata and generated registry without Xcode. Compiling and running
 the resulting mobile app requires Xcode and the iOS SDK. The installed iOS
 builder reuses the SDK's production PHP files and Composer dependencies.

@@ -104,7 +104,7 @@ its own dismissal. There is no desktop backend.
 The first reward callback must have a nonblank type and a positive, finite
 amount. Malformed rewards reject on dismissal. Duplicates, callbacks after
 termination, and late responses to an earlier load cannot grant a reward.
-The SDK tests `tests/admob-callbacks.py` and `tests/apple-callbacks.py
+The SDK tests `tests/admob-callbacks.php` and `tests/apple-callbacks.php
 --package admob` exercise both native adapters with inert providers and a
 manual clock. They do not contact the ad network.
 

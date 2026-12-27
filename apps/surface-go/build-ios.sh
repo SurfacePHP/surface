@@ -6,7 +6,7 @@ target="${1:-aarch64-apple-ios-sim}"
 scratch="$(mktemp -d)"
 trap 'rm -rf -- "$scratch"' EXIT
 project="$scratch/go"
-python3 "$go/prepare.py" "$project"
+php "$go/prepare.php" "$project"
 export SURFACE_APPLE_APP_ID=dev.surfacephp.go
 export SURFACE_APPLE_LABEL="Surface Go" SURFACE_APPLE_GO=1 SURFACE_FULL_RUNTIME=1
 source "$go/version.sh"

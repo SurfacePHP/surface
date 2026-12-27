@@ -200,7 +200,7 @@ jobs:
       - name: Inspect Linux runtime and watcher
         if: inputs.candidate
         run: |
-          python3 tests/linux-runtime.py dist/surface-sdk-release/surface --require-relr
+          php tests/linux-runtime.php dist/surface-sdk-release/surface --require-relr
           php tests/watch-project.php
       - name: Preserve Linux executables and separate plugin assets
         run: |
@@ -288,7 +288,7 @@ jobs:
       - name: Test the Linux binaries from the release build
         if: inputs.candidate
         run: |
-          python3 -B tests/desktop-probes.py --libraries .surface/plugins/linux --report artifacts/abi.json
+          php tests/desktop-probes.php --libraries .surface/plugins/linux --report artifacts/abi.json
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;25.2.9519653'
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/25.2.9519653" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -302,15 +302,15 @@ jobs:
           tar -C dist/surface-sdk-release -xf dist/android-template.tar android
           tar -C .surface -xf dist/android-template.tar plugins/android
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
-          python3 tests/android-runtime-archive.py dist/surface-sdk-release/android/surface-android-libraries
+          php tests/android-runtime-archive.php dist/surface-sdk-release/android/surface-android-libraries
           bash tests/android-libraries.sh dist/surface-sdk-release/android
           bash tests/android-release.sh dist/surface-sdk-release/surface
       - name: Verify Surface Go bindings
         if: inputs.private_plugins || inputs.candidate
         run: |
           composer install --no-interaction --prefer-dist
-          python3 tests/go-prepare.py
-          python3 apps/surface-go/prepare.py "$RUNNER_TEMP/surface-go"
+          php tests/go-prepare.php
+          php apps/surface-go/prepare.php "$RUNNER_TEMP/surface-go"
           php tests/plugin-packages.php dist/surface-sdk-release/surface "$RUNNER_TEMP/surface-go"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         if: inputs.candidate
@@ -393,15 +393,15 @@ jobs:
       - name: Verify public plugins and build Android launchers
         if: inputs.candidate
         run: |
-          python3 tests/acceptance.py artifacts/release --platform linux --platform android --platform ios \
+          php tests/acceptance.php artifacts/release --platform linux --platform android --platform ios \
             --check-only --report artifacts/plugins
-          python3 tests/android-apps.py "$RUNNER_TEMP/installed-sdk/surface" "$RUNNER_TEMP/apps" \
+          php tests/android-apps.php "$RUNNER_TEMP/installed-sdk/surface" "$RUNNER_TEMP/apps" \
             --app go --app dev --app custom --app device
           mkdir artifacts/android
           cp "$RUNNER_TEMP/apps/"{go.apk,dev.apk,custom.apk,device.apk,results.json} artifacts/android/
       - name: Verify all public project commands and artifacts
         if: inputs.candidate
-        run: python3 -B scripts/rc_installed.py projects artifacts
+        run: php scripts/rc-installed.php projects artifacts
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -454,7 +454,7 @@ jobs:
             sudo usermod -aG kvm "$USER"
             sudo chmod g+rw /dev/kvm
             id -nG "$USER" | tr ' ' '\n' | grep -Fx kvm
-            python3 -B scripts/rc_android_deps.py --android-json "$RUNNER_TEMP/json-dependency"
+            php scripts/rc-android-deps.php --android-json "$RUNNER_TEMP/json-dependency"
             mv "$RUNNER_TEMP/json-dependency/android-json.jar" "$RUNNER_TEMP/android-json.jar"
             export SURFACE_ANDROID_EMULATOR_SDK="$ANDROID_HOME" SURFACE_ANDROID_PARTITION_MB=2048
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" platform-tools 'platforms;android-36' 'build-tools;36.0.0'
@@ -464,7 +464,7 @@ jobs:
       - name: Test the installed SDK and launchers with only loopback networking
         run: bash tests/ci-installed.sh "${{ matrix.suite }}"
       - name: Verify the installed observations against their SDK and logs
-        run: python3 -B scripts/rc_installed.py "${{ matrix.suite }}" candidate --sha "$GITHUB_SHA" --observations observations
+        run: php scripts/rc-installed.php "${{ matrix.suite }}" candidate --sha "$GITHUB_SHA" --observations observations
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
@@ -491,7 +491,7 @@ jobs:
         with:
           php-version: '8.4'
           tools: composer:v2
-          extensions: fileinfo, zip, pdo_sqlite
+          extensions: fileinfo, zip, pdo_sqlite, ffi
           coverage: none
       - name: Verify Composer runtime dependencies
         run: composer check-platform-reqs --lock --no-dev
@@ -524,7 +524,7 @@ jobs:
         run: ./platform/windows/build-plugins.ps1
       - name: Test Windows release DLLs
         if: inputs.candidate
-        run: python -B tests/desktop-probes.py --libraries .surface/plugins/windows/x64 --report artifacts/abi.json
+        run: php tests/desktop-probes.php --libraries .surface/plugins/windows/x64 --report artifacts/abi.json
       - name: Build SDK
         run: ./platform/windows/build-sdk.ps1
       - name: Preserve compiled SDK before packaging

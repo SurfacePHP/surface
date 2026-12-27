@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 require __DIR__ . '/display.php';
-ensure(PHP_OS_FAMILY === 'Linux' && is_file(SDK) && is_executable('/usr/bin/python3'), 'Use an installed Linux SDK');
+ensure(PHP_OS_FAMILY === 'Linux' && is_file(SDK) && is_executable('/usr/bin/php'), 'Use an installed Linux SDK');
 $ui = new TestDisplay($argv[1]);
 $dir = $ui->dir;
 $env = array_intersect_key($ui->env, array_flip([
@@ -30,13 +30,13 @@ foreach (['bash', 'dirname'] as $name) {
     symlink("/usr/bin/$name", "$dir/bin/$name");
 }
 foreach (['ffmpeg', 'whisper-cli'] as $tool) {
-    copy(__DIR__ . '/speech-helper.py', "$dir/bin/$tool");
+    copy(__DIR__ . '/speech-helper.php', "$dir/bin/$tool");
     chmod("$dir/bin/$tool", 0700);
 }
 $env['PATH'] = "$dir/bin";
 writeJson("$ui->artifacts/inputs.json", [
     'test' => hash_file('sha256', __FILE__),
-    'helper' => hash_file('sha256', __DIR__ . '/speech-helper.py'),
+    'helper' => hash_file('sha256', __DIR__ . '/speech-helper.php'),
     'app' => hash_file('sha256', "$dir/Bundle/app/app.php"),
     'host' => hash_file('sha256', "$dir/Bundle/surface.bin"),
 ]);

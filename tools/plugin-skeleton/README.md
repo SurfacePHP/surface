@@ -14,7 +14,7 @@
 
 ## Quick start
 
-From a recursive [SurfacePHP checkout](https://github.com/SurfacePHP/surface), use Python 3.9+, Composer 2 and PHP 8.4.1+.
+From a recursive [SurfacePHP checkout](https://github.com/SurfacePHP/surface), use Composer 2 and PHP 8.4.1+.
 
 ```sh
 composer plugin:new -- example-device --android

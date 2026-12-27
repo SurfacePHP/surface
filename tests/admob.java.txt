@@ -1,0 +1,126 @@
+// fixture android.content.Intent
+class Intent {}
+// fixture android.app.Activity
+class Activity {
+    public boolean focus = true, destroyed;
+    public ViewGroup content = new ViewGroup();
+    public Activity getApplicationContext() { return this; }
+    public boolean hasWindowFocus() { return focus; }
+    public boolean isFinishing() { return false; }
+    public boolean isDestroyed() { return destroyed; }
+    public Window getWindow() { return new Window(); }
+    public void addContentView(AdView view, Object layout) {
+        if (content.view != null) throw new AssertionError("Duplicate banner");
+        view.parent = content;
+        content.view = view;
+    }
+}
+// fixture android.os.Looper
+class Looper { public static Looper getMainLooper() { return new Looper(); } }
+// fixture android.os.Handler
+class Handler {
+    static final Map<Runnable, Long> pending = new HashMap<>();
+    public Handler(android.os.Looper looper) {}
+    public void post(Runnable fn) { fn.run(); }
+    public void postDelayed(Runnable fn, long delay) {
+        if (pending.put(fn, delay) != null) throw new AssertionError("Duplicate deadline");
+    }
+    public void removeCallbacks(Runnable fn) { pending.remove(fn); }
+    public static void fire(long ms) {
+        if (pending.size() != 1 || !pending.containsValue(ms)) throw new AssertionError("Wrong deadline");
+        pending.keySet().iterator().next().run();
+    }
+    public static void idle() {
+        if (!pending.isEmpty()) throw new AssertionError("Leaked deadline");
+    }
+}
+// fixture android.view.Gravity
+class Gravity { public static int BOTTOM, CENTER_HORIZONTAL; }
+// fixture android.view.ViewGroup
+class ViewGroup {
+    public AdView view;
+    public void removeView(AdView old) {
+        if (view != old) throw new AssertionError();
+        view = null;
+        old.parent = null;
+    }
+}
+// fixture android.view.Window
+class Window {
+    public Window getDecorView() { return this; }
+    public WindowInsets getRootWindowInsets() { return null; }
+}
+// fixture android.view.WindowInsets
+class WindowInsets {
+    public int bottom;
+    public WindowInsets getInsets(int n) { return this; }
+    public static class Type { public static int systemBars() { return 0; } }
+}
+// fixture android.widget.FrameLayout
+class FrameLayout {
+    public static class LayoutParams {
+        public int bottomMargin;
+        public LayoutParams(int a, int b, int c) {}
+    }
+}
+// fixture org.json.JSONException
+class JSONException extends Exception {}
+// fixture org.json.JSONObject
+class JSONObject {
+    private final Map<String, Object> map = new HashMap<>();
+    public JSONObject put(String key, Object value) throws JSONException {
+        map.put(key, value);
+        return this;
+    }
+    public Object opt(String key) { return map.get(key); }
+    public boolean has(String key) { return map.containsKey(key); }
+    public String optString(String key, String fallback) { return (String) map.getOrDefault(key, fallback); }
+}
+// fixture com.google.android.gms.ads.MobileAds
+class MobileAds {
+    public static Consumer<Object> initialized;
+    public static boolean fail;
+    public static void initialize(Activity host, Consumer<Object> result) {
+        if (fail) throw new IllegalStateException();
+        initialized = result;
+    }
+}
+// fixture com.google.android.gms.ads.AdRequest
+class AdRequest {
+    public static class Builder { public AdRequest build() { return new AdRequest(); } }
+}
+// fixture com.google.android.gms.ads.AdSize
+class AdSize { public static final AdSize BANNER = new AdSize(); }
+// fixture com.google.android.gms.ads.AdError
+class AdError { public int getCode() { return 2; } }
+// fixture com.google.android.gms.ads.LoadAdError
+class LoadAdError extends AdError {}
+// fixture com.google.android.gms.ads.AdListener
+class AdListener {
+    public void onAdLoaded() {}
+    public void onAdFailedToLoad(LoadAdError e) {}
+}
+// fixture com.google.android.gms.ads.AdView
+class AdView {
+    public static boolean fail;
+    public boolean destroyed;
+    public AdListener listener;
+    public ViewGroup parent;
+    public AdView(Activity host) {}
+    public void setAdSize(AdSize size) {}
+    public void setAdUnitId(String id) { assert id.equals("ca-app-pub-3940256099942544/6300978111"); }
+    public void setAdListener(AdListener value) { listener = value; }
+    public void loadAd(AdRequest request) { if (fail) throw new IllegalStateException(); }
+    public ViewGroup getParent() { return parent; }
+    public void destroy() { assert !destroyed; destroyed = true; }
+}
+// fixture com.google.android.gms.ads.FullScreenContentCallback
+class FullScreenContentCallback {
+    public void onAdFailedToShowFullScreenContent(AdError error) {}
+    public void onAdDismissedFullScreenContent() {}
+}
+// fixture com.google.android.gms.ads.rewarded.RewardItem
+class RewardItem {
+    public int getAmount() { return 2; }
+    public String getType() { return "demo"; }
+}

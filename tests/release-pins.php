@@ -22,7 +22,7 @@ foreach ([
 ] as $subdir) {
     directory("$dir/$subdir");
 }
-foreach (['package-sdk-release.php', 'build.php', 'cli.php', 'studio-revision', 'studio-catalog.php'] as $file) {
+foreach (['package-sdk-release.php', 'build.php', 'cli.php', 'studio-revision', 'studio-catalog.php', 'studio-build.php', 'source-policy.php'] as $file) {
     copy(ROOT . "/scripts/$file", "$dir/scripts/$file");
 }
 copy(ROOT . '/installer/install.sh', "$dir/installer/install.sh");

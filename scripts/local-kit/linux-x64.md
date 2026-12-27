@@ -47,7 +47,7 @@ Start Studio again with `sh start-studio.sh` if you stopped it.
 
 ## Verify from a clean directory
 
-With Python 3.11+ and `unzip`, the following commands run the included
+With PHP 8.4+ with ext-zip and `unzip`, the following commands run the included
 Studio export and exercise installation, native loading and package removal
 in disposable workspaces. They use the offline catalog.
 
@@ -60,7 +60,7 @@ sh verify.sh --combined-only
 To keep a JSON report for one package, run:
 
 ```sh
-python3 -B checks/acceptance.py . --platform linux --package device --report "$(mktemp -d)/results"
+php checks/acceptance.php . --platform linux --package device --report "$(mktemp -d)/results"
 ```
 
 ## Android

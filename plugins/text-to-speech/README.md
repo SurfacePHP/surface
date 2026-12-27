@@ -33,7 +33,7 @@ depends on installed languages; rates are clamped to the system range.
 Use a language tag such as `en-US` or pass `''` for the default voice.
 Start speech in the foreground. Queued speech stops on backgrounding and
 termination. A rejected voice or invalid request leaves the current
-utterance alone. The SDK's `tests/apple-callbacks.py --package text-to-speech`
+utterance alone. The SDK's `tests/apple-callbacks.php --package text-to-speech`
 verifies the queue and interruption with a silent provider.
 
 ## Usage
@@ -82,5 +82,5 @@ letters, digits and hyphens. Invalid arguments leave active speech intact.
 
 Migration to 1.0.0-rc.1: rebuild the app with the new host to stop the engine
 on normal exit. Call `stop()` when leaving a view or cancelling a task. On
-Linux the helper also exits if its parent dies. The SDK's `tests/linux-actions.py`
+Linux the helper also exits if its parent dies. The SDK's `tests/linux-actions.php`
 checks interruption, replacement, error and retry with a silent test process.

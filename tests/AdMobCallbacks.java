@@ -7,7 +7,7 @@ import dev.surfacephp.plugins.admob.AdMob;
 import java.util.function.Consumer;
 import org.json.JSONObject;
 
-/** Test-only provider callbacks. Run via tests/admob-callbacks.py. */
+/** Test-only provider callbacks. Run via tests/admob-callbacks.php. */
 public final class AdMobCallbacks {
     static final AdMob ads = new AdMob();
     static final Activity host = new Activity();

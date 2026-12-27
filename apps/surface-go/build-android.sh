@@ -5,7 +5,7 @@ root="${SURFACE_SOURCE_ROOT:-$(cd "$go/../.." && pwd)}"
 scratch="$(mktemp -d)"
 trap 'rm -rf -- "$scratch"' EXIT
 project="$scratch/go"
-python3 "$go/prepare.py" "$project"
+php "$go/prepare.php" "$project"
 export SURFACE_ANDROID_PROJECT="$project" SURFACE_ANDROID_APP_ID=dev.surfacephp.go
 export SURFACE_ANDROID_LABEL="Surface Go"
 export SURFACE_ANDROID_GO=1

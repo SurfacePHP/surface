@@ -34,7 +34,7 @@ The builder adds the `fetch` mode and `<bundle-id>.refresh` identifier.
 Registration and submission failures reject the request and leave the
 pending IDs unchanged. A missed refresh is retried when the app becomes
 active. Optional notification delivery is independent of `drain()`.
-Run the SDK's `tests/apple-callbacks.py --package background-tasks` to
+Run the SDK's `tests/apple-callbacks.php --package background-tasks` to
 check replacement, cancellation, expiration and scheduler refusal.
 
 ## Usage

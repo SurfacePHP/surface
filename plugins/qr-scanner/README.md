@@ -28,7 +28,7 @@ It has not yet been verified on hardware. Cancelling the scanner returns `null`.
 The iOS deadline covers permission and capture together (four minutes).
 Backgrounding or interrupting the camera cancels the scan. Camera errors
 and timeouts reject it. Rebuild your iOS app after updating the package.
-The SDK's `tests/apple-callbacks.py --package qr-scanner` checks orientation,
+The SDK's `tests/apple-callbacks.php --package qr-scanner` checks orientation,
 format filtering, dismissal, permission races and session cleanup with
 synthetic capture events.
 
@@ -63,8 +63,8 @@ Decoding runs locally. Surface Go forwards only the result to the PHP worker.
 Rebuild Android clients with 1.0.0-rc.1 for the permission deadline
 (120 seconds) and scan deadline (150 seconds after opening). On timeout the
 scanner releases the camera and rejects the request. Ask the user before
-retrying. The SDK's `tests/android-qr.py` provides the synthetic camera image
-for the `scan` case in `tests/android-native-suite.py`.
+retrying. The SDK's `tests/android-qr.php` provides the synthetic camera image
+for the `scan` case in `tests/android-native-suite.php`.
 
 The Android builder caches ZXing Core 3.5.3 (Apache-2.0) after verifying
 its SHA-256. Run the decoder regression after the first build:
@@ -91,4 +91,4 @@ Migration to 1.0.0-rc.1: keep the existing PHP call and handle a rejected
 request for a failed dialog, missing code or invalid image. Desktop images
 are limited to 24 MiB and 6000 pixels per dimension. The Linux picker times
 out after five minutes and treats cancellation separately from GTK diagnostics.
-`tests/linux-actions.py` in the SDK checks both scan modes with a known QR code.
+`tests/linux-actions.php` in the SDK checks both scan modes with a known QR code.

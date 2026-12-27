@@ -28,7 +28,7 @@ install -Dm644 "$here/../../../resources/branding/mark.svg" "usr/$icon"
 install -m644 "$release/$archive" "$release/$manifest" usr/share/surfacephp/
 if unzip -Z1 "$release/$archive" | grep -Fx catalog.sha256 >/dev/null; then
     # The ZIP and its pinned offline catalog remain independent artifacts.
-    python3 "$here/offline.py" "$release" "$work/offline.zip"
+    php "$here/offline.php" "$release" "$work/offline.zip"
     unzip -q offline.zip -d usr/share/surfacephp
 fi
 mkdir -p usr/share/licenses/surfacephp

@@ -18,4 +18,4 @@ echo 'Standalone example: Updated linux, Count: 2'
 if [ "$#" -eq 0 ]; then
     set -- --package device
 fi
-python3 -B checks/acceptance.py "$kit" --report "$work/report" --platform linux "$@"
+php checks/acceptance.php "$kit" --report "$work/report" --platform linux "$@"

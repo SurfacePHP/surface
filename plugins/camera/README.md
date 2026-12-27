@@ -75,7 +75,7 @@ On iOS, start capture in the foreground. Thumbnails preserve aspect ratio
 with a longest edge of at most 1024 pixels. Backgrounding cancels capture
 and discards undelivered output. A missing purpose, denial, presentation
 failure, 240-second timeout or encoding error rejects the request. The
-SDK's `tests/apple-callbacks.py --package camera` checks ownership, size
+SDK's `tests/apple-callbacks.php --package camera` checks ownership, size
 selection and file cleanup with a simulated picker and JPEG encoder.
 
 ### Development
@@ -103,7 +103,7 @@ permission. The output is a temporary JPEG in a private directory; remove
 the directory after use. The macOS deadline is 240 seconds, including
 permission and encoding. Denial, timeout and host shutdown reject the
 request. Cancelling the sheet resolves to `false`. To run the simulated
-sheet and encoder checks, use `tests/apple-callbacks.py --target macos
+sheet and encoder checks, use `tests/apple-callbacks.php --target macos
 --package camera`.
 
 Migration to 1.0.0-rc.1: on Linux and Windows `false` means the user declined.

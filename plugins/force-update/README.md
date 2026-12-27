@@ -32,7 +32,7 @@ The iOS development backend compares positive integer `CFBundleVersion`
 values. Dotted build strings are rejected. Set `SURFACE_APP_STORE_ID` to
 your positive decimal App Store ID when building to enable `openStore()`.
 Call it in the foreground. A declined handoff returns `false`; no response
-within 15 seconds rejects the request. The SDK's `tests/apple-callbacks.py
+within 15 seconds rejects the request. The SDK's `tests/apple-callbacks.php
 --package force-update` tests the comparison and handoff without opening
 the store.
 

@@ -19,14 +19,14 @@ function simulator(object $devices, string $model = 'iPhone'): string
         }
     }
     ensure($choices !== [], "Missing $model simulator");
-    $runtime = trim(output(['python3', '-B', __DIR__ . '/ios_simulator.py', 'runtime', ...array_keys($choices)]));
+    $runtime = trim(output([PHP_BINARY, __DIR__ . '/ios-simulator.php', 'runtime', ...array_keys($choices)]));
     ensure(isset($choices[$runtime]), 'Unknown simulator runtime');
     return $choices[$runtime];
 }
 
 function launchSimulator(string $device, string $bundle): int
 {
-    $pid = trim(output(['python3', '-B', __DIR__ . '/ios_simulator.py', 'launch', $device, $bundle]));
+    $pid = trim(output([PHP_BINARY, __DIR__ . '/ios-simulator.php', 'launch', $device, $bundle]));
     ensure((bool) preg_match('/^[1-9][0-9]*$/D', $pid), 'Missing simulator application PID');
     return (int) $pid;
 }

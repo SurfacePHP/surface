@@ -86,7 +86,7 @@ failure before retrying.
 Rebuild with the 1.0.0-rc.1 desktop library. Linux now resolves a cancelled
 portal request to `false`, validates the coordinates and preserves fractional
 seconds as milliseconds. Each call has a separate session which is closed on
-success, error, timeout and normal exit. `tests/linux-portals.py` exercises
+success, error, timeout and normal exit. `tests/linux-portals.php` exercises
 these cases using synthetic positions on a private session bus.
 
 On iOS and macOS, each `current()` request has a 60-second deadline.
@@ -96,5 +96,5 @@ resolves to `false` on macOS, as it does on iOS. Also check for `false`
 when returning from the background on iOS. Only request a fix while the
 app is active. Closing either Apple host stops the manager and detaches
 its delegate. Provider errors and timeouts
-still reject. `tests/apple-callbacks.py --package location` in the SDK
+still reject. `tests/apple-callbacks.php --package location` in the SDK
 exercises synthetic fixes and late delegate calls.

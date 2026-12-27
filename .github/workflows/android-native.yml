@@ -101,8 +101,8 @@ jobs:
       - name: Pin candidate APK version and QR scanner dependency
         if: inputs.candidate
         run: |
-          PYTHONPATH=tests python3 -c 'from android_build import settings; import json; print("\n".join(f"{k}={v}" for k,v in settings(json.load(open("scripts/component-versions.json"))["sdk"]).items() if k.startswith("SURFACE_ANDROID_VERSION_")))' >> "$GITHUB_ENV"
-          python3 -B scripts/rc_android_deps.py "$RUNNER_TEMP/zxing"
+          php scripts/android-version.php >> "$GITHUB_ENV"
+          php scripts/rc-android-deps.php "$RUNNER_TEMP/zxing"
           echo "SURFACE_ZXING_JAR=$RUNNER_TEMP/zxing/core.jar" >> "$GITHUB_ENV"
           echo "SURFACE_ZXING_LICENSE=$RUNNER_TEMP/zxing/ZXing-LICENSE" >> "$GITHUB_ENV"
       - name: Build counter APK
@@ -128,7 +128,7 @@ jobs:
           tar -C dist/mobile -cf dist/android-template.tar android plugins/android
       - name: Match both ABIs to the original binaries, source PHP and exported template
         if: inputs.candidate
-        run: python3 -B tests/android-host.py dist/surface-android.apk dist/mobile/android --build-outputs --report dist/host.json
+        run: php tests/android-host.php dist/surface-android.apk dist/mobile/android --build-outputs --report dist/host.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.template
         with:

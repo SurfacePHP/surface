@@ -81,7 +81,7 @@ unavailable adapter or interrupted scan (`NativePluginException`). Start a new
 scan when the app returns to the foreground. The SDK's `tests/android-ble.php`
 uses a virtual peripheral to check discovery, name lookup, binary I/O and
 disconnect. Real radios and device-specific MTU limits need a hardware test.
-For iOS, `tests/apple-callbacks.py --package ble` checks delayed connections,
+For iOS, `tests/apple-callbacks.php --package ble` checks delayed connections,
 repeated discovery callbacks, read and write errors and session cleanup
 using a simulated peripheral.
 

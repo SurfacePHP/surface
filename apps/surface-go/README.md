@@ -78,12 +78,12 @@ CARGO_BUILD_JOBS=1 bash apps/surface-go/build-android.sh x86_64 arm64-v8a
 ```
 
 The development APK is written to `dist/surface-go.apk`. Both mobile build
-scripts use Python 3 and Composer to install the 33 locked plugins offline in
+scripts use PHP and Composer to install the 33 locked plugins offline in
 a fresh temporary project. They copy the same plugin sources as the SDK
 catalog and skip Git and Cargo caches. The checkout's `vendor/` stays intact.
 
 To inspect the project before compiling, run
-`python3 apps/surface-go/prepare.py /path/to/new-directory`. Supply
+`php apps/surface-go/prepare.php /path/to/new-directory`. Supply
 `--composer-phar /path/to/composer.phar` to use a local PHAR.
 
 ### iOS simulator (development)

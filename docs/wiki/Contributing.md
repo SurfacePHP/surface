@@ -117,7 +117,7 @@ From that directory apply the RC.3 SDK integration before building:
 
 ```sh
 git -c core.autocrlf=false apply ../../scripts/studio-formats.patch
-python3 -B ../../tests/studio-checkout.py .
+php ../../tests/studio-checkout.php .
 ```
 
 Use LF line endings for the checkout. Leave existing Studio installations alone.

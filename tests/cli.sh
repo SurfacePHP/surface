@@ -11,7 +11,7 @@ $names = array_column($api["components"], "name");
 if ($api["protocol"] != ["snapshot"=>1, "pluginAbi"=>1, "preview"=>1, "web"=>1]
     || array_diff(["NavStack", "NavPage", "Dialog", "List"], $names)
     || array_intersect(["Stack", "Screen", "Modal", "VirtualList"], $names)) exit(1);'
-# The SDK must be usable without PHP or Python on PATH.
+# The SDK must be usable without an external interpreter on PATH.
 mkdir "$work/sdk-path"
 for tool in bash dirname basename mkdir cp ls; do
     ln -s "$(command -v "$tool")" "$work/sdk-path/$tool"

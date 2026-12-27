@@ -69,10 +69,10 @@ timeout, cancellation or locked tag. If a write was already sent when
 interrupted, inspect the tag before retrying. Use nonblank text of at most
 32,000 UTF-8 bytes and check the tag's smaller capacity.
 
-NFC is mobile-only. `tests/android-callbacks.py` exercises cancellation
+NFC is mobile-only. `tests/android-callbacks.php` exercises cancellation
 while connecting to a synthetic tag; `tests/android-actions.php` checks
 Android's NDEF codec and unavailable hardware. The SDK's
-`tests/apple-callbacks.py --package nfc` exercises Core NFC with synthetic
+`tests/apple-callbacks.php --package nfc` exercises Core NFC with synthetic
 tags, including duplicate callbacks, backgrounding and capacity limits.
 Use only a disposable,
 authorized tag for a real write/read test.

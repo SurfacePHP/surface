@@ -78,7 +78,7 @@ For operations returning a pending `NativeRequest`, also allow that plugin's
 `files.close`). Collect the request with `poll()` before calling `result()`.
 Bound the wait: waiting for a chooser in the front controller keeps the local
 server busy. Prefer a native screen for lengthy interactive workflows. Test
-both shutdown paths with `python3 tests/web-plugins.py /path/to/surface report`.
+both shutdown paths with `php tests/web-plugins.php /path/to/surface report`.
 
 Android requires a separate WebView host and bundled PHP HTTP backend.
 Other platforms need their respective system WebView integrations.

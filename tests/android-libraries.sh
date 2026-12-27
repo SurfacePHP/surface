@@ -61,17 +61,4 @@ fi
 grep -F 'example.label' manifest.txt
 grep -F 'sample' manifest.txt
 grep -F 'android.permission.VIBRATE' manifest.txt
-python3 -B - "$tests" "$template" <<'PY'
-from pathlib import Path
-import sys
-import zipfile
-
-sys.path.insert(0, sys.argv[1])
-from android_build import template_runtime, verify_dex, verify_runtime
-
-apk = Path("test.apk")
-with zipfile.ZipFile(apk) as archive:
-    count = verify_dex(archive, ["example." + name for name in ("Value", "Label", "Extra", "Fixture")], scanner=False)
-payload = verify_runtime(apk, template_runtime(Path(sys.argv[2])))
-print("Verified one definition for each host and plugin class across", count, "DEX files; runtime:", payload or "legacy")
-PY
+php "$tests/android-libraries.php" test.apk "$template"

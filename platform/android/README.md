@@ -82,7 +82,7 @@ dist/surface-sdk-release/surface build-android /path/to/project /path/to/myapp.a
 ```
 
 When the SDK contains its prebuilt `android/` template, this command
-packages the project using Android SDK 36 and the JDK, without Python, Rust,
+packages the project using Android SDK 36 and the JDK, without Rust,
 Cargo, the NDK or a source checkout. Runtime contributors can create this
 template from a plugin-free dual-ABI APK. The default build contains Core;
 set `SURFACE_FULL_RUNTIME=1` for a template with every NSH extension.
@@ -104,7 +104,7 @@ entries for both ABIs in `runtime.zip`. The packager verifies the archive
 against `runtime.json`, copies the compressed bytes into the new APK,
 and verifies the uncompressed SHA-256 of each library in the output.
 Project files, plugins, DEX and signatures are packaged separately.
-Run `python3 tests/android-runtime-archive.py dist/surface-sdk-release/android/surface-android-libraries`
+Run `php tests/android-runtime-archive.php dist/surface-sdk-release/android/surface-android-libraries`
 to exercise this path with synthetic inputs, or add
 `--source-apk dist/surface-android.apk --repeat 3` to time the payload
 step on a plugin-free template.

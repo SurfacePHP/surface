@@ -35,12 +35,12 @@ removeTree("$dir/Example");
 writeJson("$ui->artifacts/inputs.json", [
     'app' => hash_file('sha256', "$dir/Bundle/app/app.php"),
     'probe' => hash_file('sha256', __FILE__),
-    'provider' => hash_file('sha256', __DIR__ . '/ntfy-fixture.py'),
+    'provider' => hash_file('sha256', __DIR__ . '/ntfy-fixture.php'),
     'host' => hash_file('sha256', "$dir/Bundle/surface.bin"),
 ]);
 $env['SURFACE_NTFY_TOKEN'] = bin2hex(random_bytes(32));
 $log = fopen("$ui->artifacts/service.log", 'x');
-$provider = proc_open(['python3', __DIR__ . '/ntfy-fixture.py'], [STDIN, $log, $log], $pipes, $dir, $env);
+$provider = proc_open([PHP_BINARY, __DIR__ . '/ntfy-fixture.php'], [STDIN, $log, $log], $pipes, $dir, $env);
 try {
     $port = until(static fn() => is_file("$dir/port") ? (int) file_get_contents("$dir/port") : null, 'TLS server', 15);
     $env['SURFACE_NTFY_SERVER'] = "https://127.0.0.1:$port";

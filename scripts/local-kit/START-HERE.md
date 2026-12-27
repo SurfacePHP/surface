@@ -46,7 +46,7 @@ unzip -q examples/device-linux-x64.zip -d "$demo"
 
 ### Automated checks
 
-On Linux x64 with Python 3.11+ and `unzip`, use an empty, disposable HOME
+On Linux x64 with PHP 8.4+ with ext-zip and `unzip`, use an empty, disposable HOME
 to check the included standalone example and a clean installation. No
 checkout or account is required. Pick a package by its Composer name or
 short name. Run from the kit directory:
@@ -55,7 +55,7 @@ short name. Run from the kit directory:
 sh verify.sh
 sh verify.sh --package files --package surfacephp/clipboard
 sh verify.sh --combined-only
-python3 -B checks/acceptance.py . --platform linux --report "$(mktemp -d)/results"
+php checks/acceptance.php . --platform linux --report "$(mktemp -d)/results"
 ```
 
 The first command exercises Device. The second checks two isolated projects
@@ -141,11 +141,11 @@ and DPAPI across process restarts) in a new test directory using PowerShell 7:
 
 ## Apple probes
 
-From this directory on a Mac with Python 3.11+ and Xcode:
+From this directory on a Mac with PHP 8.4+ with ext-zip and Xcode:
 
 ```sh
 reports="$(mktemp -d)"
-python3 -B checks/macos-probes.py --report "$reports/macos.json"
+php checks/macos-probes.php --report "$reports/macos.json"
 bash checks/ios-probes.sh --report "$reports/ios.json"
 ```
 

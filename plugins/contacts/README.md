@@ -66,7 +66,7 @@ The picker rejects an unreadable phone number. The editor returns `saved`
 when it supplies a contact and `unconfirmed` on cancellation or background
 interruption. A 240-second deadline rejects a pending request. An open
 draft stays editable; check the contact before retrying. The SDK's
-`tests/apple-callbacks.py --package contacts` exercises these callbacks
+`tests/apple-callbacks.php --package contacts` exercises these callbacks
 using synthetic contacts.
 
 </details>
@@ -83,4 +83,4 @@ Linux, Windows and macOS: pick reads the first phone number from a user-selected
 Migration to 1.0.0-rc.1: Linux cancellation returns `null` even if GTK writes
 diagnostics. Handle a missing dialog, five-minute timeout, invalid card or
 absent phone number in your error callback. The PHP signatures are unchanged.
-See `tests/linux-actions.py` in the SDK for a synthetic vCard round trip.
+See `tests/linux-actions.php` in the SDK for a synthetic vCard round trip.

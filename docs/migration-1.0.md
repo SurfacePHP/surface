@@ -174,7 +174,7 @@ alone. Restore your own data backup separately if your app changed its
 schema. Keep the launcher-managed SDK in its original prefix; the launcher
 checks the release path and checksum and refuses a different installation.
 
-From a source tree, `python3 tests/local-release.py "$kit" --previous "$previous"`
+From a source tree, `php tests/local-release.php "$kit" --previous "$previous"`
 also tests corrupt archives, intact project files and a relocated standalone
 build. It uses temporary copies of both SDKs. See [compatibility](compatibility.md)
 for the platform and protocol boundaries.

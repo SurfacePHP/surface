@@ -240,7 +240,7 @@ function testQr(): void
 function testScan(): void
 {
     $image = getenv('SURFACE_ANDROID_CAMERA_IMAGE');
-    ensure($image && is_file($image), 'Run tests/android-qr.py first');
+    ensure($image && is_file($image), 'Run tests/android-qr.php first');
     ActionReport::$results['scan']['camera'] = hash_file('sha256', $image);
     deviceShell('pm', 'grant', PACKAGE, 'android.permission.CAMERA');
     action('Allowed');

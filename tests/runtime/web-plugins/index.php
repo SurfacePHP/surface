@@ -42,7 +42,7 @@ function deniedBridge(Closure $operation): void
 
 $home = getenv('HOME');
 $action = getenv('SURFACE_OPERATION_PROBE');
-verifyBridge(is_file("$home/fixture") && getenv('PATH') === "$home/bin", 'Run via web-plugins.py');
+verifyBridge(is_file("$home/fixture") && getenv('PATH') === "$home/bin", 'Run via web-plugins.php');
 $socket = getenv('SURFACE_WEB_SOCKET');
 $checks = [];
 if ($action === 'disabled') {

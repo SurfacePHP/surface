@@ -60,14 +60,14 @@ Values (up to 65,536 UTF-16 code units) are encrypted using AES-256-GCM with an 
   system commit may finish after a timeout; check the entry before retrying.
   The single worker accepts up to 128 queued requests. Additional calls fail
   with a storage unavailable error until there is room. It releases its thread
-  after 20 seconds of inactivity. The SDK's `tests/android-callbacks.py` checks
+  after 20 seconds of inactivity. The SDK's `tests/android-callbacks.php` checks
   storage errors, full queues, late commits and cancellation with a test provider.
 - iOS and macOS use Keychain. Keep your bundle ID and signing configuration
   stable. Locked items and unavailable access groups can fail. The SDK avoids
   authentication dialogs and serializes requests off the UI thread. After a
   30-second timeout, check the value before retrying: Keychain can finish a
   write or deletion that already started. A failed read leaves the item intact.
-  The SDK's `tests/apple-callbacks.py --package secure-storage` covers denied
+  The SDK's `tests/apple-callbacks.php --package secure-storage` covers denied
   access, concurrent creation, invalid data, expiry and retries with test items.
 - Linux uses libsecret and the default Secret Service collection on the session
   bus. Unlock the collection before running the app. There is no file fallback.

@@ -132,10 +132,16 @@ if ($catalog) {
     ensure($zip->addFromString('catalog.sha256', hash('sha256', $data) . "\n"), 'Cannot pin local catalog');
 }
 if ($withStudio) {
+    require_once __DIR__ . '/studio-build.php';
     foreach (['config', 'public', 'src', 'templates', 'vendor'] as $folder) {
         foreach (filesIn("$studio/$folder") as $entry => $path) {
             if (isset($worker) && $folder === 'src' && $entry === 'Release.php') {
                 ensure($zip->addFromString("studio/$folder/$entry", $worker), 'Cannot add Studio catalog worker');
+                continue;
+            }
+            if ($folder === 'src' && $entry === 'Workspace.php') {
+                ensure($zip->addFromString("studio/$folder/$entry", studioBuildSource("$folder/$entry", file_get_contents($path))),
+                    'Cannot add Studio workspace');
                 continue;
             }
             if ($folder === 'templates' && $entry === 'surface-build.yml') {
@@ -144,7 +150,7 @@ if ($withStudio) {
                 $workflow = preg_replace(
                     '~' . preg_quote($base, '~') . '[0-9][0-9A-Za-z.-]*~',
                     $base . $version,
-                    file_get_contents($path),
+                    studioBuildSource("$folder/$entry", file_get_contents($path)),
                     count: $count,
                 );
                 ensure($count === 1, 'Expected one pinned SDK URL in the Studio workflow');
@@ -196,6 +202,13 @@ if ($assets) {
     $zip->setExternalAttributesName('plugin-assets.json', ZipArchive::OPSYS_UNIX, 0100644 << 16);
 }
 ensure($zip->close(), "Cannot write $name");
+require_once __DIR__ . '/source-policy.php';
+try {
+    checkSourceZip("$out/$name");
+} catch (Throwable $error) {
+    unlink("$out/$name");
+    throw $error;
+}
 $hash = hash_file('sha256', "$out/$name");
 file_put_contents("$out/install-$target.txt", "$version $hash\n");
 writeJson("$out/release-index.json", [

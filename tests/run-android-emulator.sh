@@ -16,7 +16,7 @@ serial=emulator-5560
     echo "Install platform-tools in the emulator SDK: $sdk" >&2
     exit 1
 }
-# Suite commands, PHP and Python probes also invoke adb by name. Keep every
+# Suite commands and PHP probes also invoke adb by name. Keep every
 # client on the same SDK even when the caller has a minimal PATH.
 export PATH="$sdk/platform-tools:$PATH"
 export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"

@@ -94,6 +94,6 @@ function portalChecks(string $case): Generator
 
 $case = getenv('SURFACE_OPERATION_PROBE');
 if (!$case || !is_file(getenv('HOME') . '/.portal-fixture') || !getenv('DBUS_SESSION_BUS_ADDRESS')) {
-    throw new LogicException('Run using linux-portals.py');
+    throw new LogicException('Run using linux-portals.php');
 }
 probePanel('Portal checks', [$case], portalChecks(...), 72);

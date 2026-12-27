@@ -31,7 +31,7 @@ On iOS the development backend provides up to four dynamic Home Screen
 quick actions. `take()` consumes the launch or resume action. `pin()` returns false.
 `set()` returns `false` when all four slots are used by other IDs. Handle a
 rejection if the system fails to apply a change. The SDK's
-`tests/apple-callbacks.py --package shortcuts` exercises the scene delegate,
+`tests/apple-callbacks.php --package shortcuts` exercises the scene delegate,
 replacement, removal and repeated consumption.
 
 ## Usage

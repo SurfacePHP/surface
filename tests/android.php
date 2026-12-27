@@ -57,13 +57,15 @@ function deviceShell(string ...$args): string
 /** Verify the receipt and PackageManager without saving the full device dump. */
 function installedAndroidBuild(string $apk): object
 {
-    return json_decode(output([
-        'python3',
-        '-B',
-        __DIR__ . '/android-installed.py',
-        $apk,
-        PACKAGE,
-    ]), flags: JSON_THROW_ON_ERROR);
+    require_once __DIR__ . '/android-libraries.php';
+    ensure(ADB === ['adb', '-P', '5038', '-s', 'emulator-5560']
+        && getenv('SURFACE_ANDROID_EPHEMERAL') === '1' && getenv('SURFACE_ANDROID_TEST_WORK')
+        && getenv('ADB_SERVER_PORT') === '5038' && preg_match('/^dev\.surfacephp\.[a-z0-9.]+$/D', PACKAGE),
+        'Use the isolated emulator test runner');
+    $item = androidReceipt($apk, PACKAGE);
+    ensure(deviceShell('getprop', 'ro.kernel.qemu') === '1', 'Expected test emulator');
+    $dump = deviceShell('dumpsys', 'package', PACKAGE);
+    return (object) (verifyInstalledVersion($dump, $item) + ['id' => PACKAGE, 'apkSha256' => $item->apkSha256]);
 }
 
 function launch(): void

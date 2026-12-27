@@ -8,7 +8,7 @@ ensure(
     && getenv('ANDROID_SERIAL') === 'emulator-5560'
     && getenv('ADB_SERVER_PORT') === '5038'
     && getenv('SURFACE_PAIRING_WORK'),
-    'Use tests/android-pairing.py',
+    'Use tests/android-pairing-suite.php',
 );
 $work = getenv('SURFACE_PAIRING_WORK');
 $entry = "$work/preview/app.php";

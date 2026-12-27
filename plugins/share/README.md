@@ -88,5 +88,5 @@ On Apple platforms only one picker can be active at a time. iOS discards
 late responses after backgrounding and returns `null` for an interrupted
 selection. On macOS, closing the host rejects a pending choice. If a timeout
 occurs, check the target app before trying again. The SDK's
-`tests/apple-callbacks.py --package share` exercises presentation failures,
+`tests/apple-callbacks.php --package share` exercises presentation failures,
 attachments, cancellation, expiry and delayed replies with test providers.

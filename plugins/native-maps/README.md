@@ -32,7 +32,7 @@ Maps links for search, directions and external display.
 Call from the foreground. A declined external handoff or an interrupted
 opening returns `false`. A missing search reply times out after 15 seconds
 and an unconfirmed sheet after 240 seconds. A visible map stays open until
-you close it or leave the app. The SDK's `tests/apple-callbacks.py --package
+you close it or leave the app. The SDK's `tests/apple-callbacks.php --package
 native-maps` checks the marker, zoom, escaped search, dismissal and retry.
 
 ## Usage

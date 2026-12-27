@@ -89,7 +89,7 @@ jobs:
       - name: Test all signed macOS release libraries
         if: inputs.candidate
         run: |
-          python3 -B tests/desktop-probes.py --libraries ".surface/plugins/macos/$(uname -m)" --report artifacts/abi.json
+          php tests/desktop-probes.php --libraries ".surface/plugins/macos/$(uname -m)" --report artifacts/abi.json
       - name: Build SDK
         run: bash platform/macos/build-sdk.sh
       - name: Verify Apple signing requirements and ad hoc macOS packaging
@@ -173,7 +173,7 @@ jobs:
       - name: Validate all iOS plugin sources before building the runtime
         if: (inputs.ios_only || inputs.candidate) && steps.go.outputs.hit != 'true'
         run: |
-          python3 apps/surface-go/prepare.py "$RUNNER_TEMP/surface-go"
+          php apps/surface-go/prepare.php "$RUNNER_TEMP/surface-go"
           php platform/apple/plugins/select.php "$RUNNER_TEMP/surface-go" > "$RUNNER_TEMP/plugins.txt"
           test "$(wc -l < "$RUNNER_TEMP/plugins.txt")" -eq 23
           while IFS= read -r plugin; do
@@ -229,7 +229,7 @@ jobs:
           fi
           bundle="$(find "dist/apple/$APPLE_TARGET" -name SurfacePHP.app -type d -print -quit)"
           xcrun simctl install "$device" "$bundle"
-          python3 -B tests/ios_simulator.py launch "$device" dev.surfacephp.smoke
+          php tests/ios-simulator.php launch "$device" dev.surfacephp.smoke
           data="$(xcrun simctl get_app_container "$device" dev.surfacephp.smoke data)"
           result="$data/Library/Application Support/SurfacePHP/surface-native-smoke.json"
           for attempt in {1..90}; do
@@ -264,7 +264,7 @@ jobs:
           xcrun simctl bootstatus "$device" -b
           trap 'xcrun simctl shutdown "$device" || true' EXIT
           xcrun simctl install "$device" "$bundle"
-          python3 -B tests/ios_simulator.py launch "$device" dev.surfacephp.go
+          php tests/ios-simulator.php launch "$device" dev.surfacephp.go
           sleep 5
           xcrun simctl spawn "$device" launchctl list | awk '/dev.surfacephp.go/ && $1 ~ /^[0-9]+$/ { found=1 } END { exit !found }'
           xcrun simctl io "$device" screenshot artifacts/surface-go.png
@@ -276,7 +276,7 @@ jobs:
           composer install --no-dev --no-interaction --no-progress
           ditto -x -k artifacts/SurfaceGo.app.zip "$RUNNER_TEMP/ios-pairing"
           php tests/ios-go.php "$RUNNER_TEMP/ios-pairing/SurfacePHP.app" --plugins --candidate
-          python3 -B scripts/rc_ios.py artifacts
+          php scripts/rc-ios.php artifacts
       - name: Cache simulator packages for PHP-only changes
         if: inputs.ios_only && steps.go.outputs.hit != 'true'
         run: |

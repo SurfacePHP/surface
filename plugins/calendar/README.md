@@ -70,7 +70,7 @@ returns `unconfirmed`. A timeout rejects the request. An open draft stays
 editable after either interruption. Check the calendar before retrying.
 `show()` accepts whole Unix seconds in years 1–9999, returns the system
 handoff result and rejects after 15 seconds without a reply. Use the SDK's
-`tests/apple-callbacks.py --package calendar` for simulated editor replies.
+`tests/apple-callbacks.php --package calendar` for simulated editor replies.
 
 ## Sponsors
 

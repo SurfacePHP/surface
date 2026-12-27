@@ -42,7 +42,7 @@ echo $device['platform'], ' / ', $device['architecture'];
 <summary>API notes and limitations</summary>
 
 The result contains `platform`, `architecture` and `family`.
-The SDK's `tests/apple-callbacks.py --package device` runs the synchronous
+The SDK's `tests/apple-callbacks.php --package device` runs the synchronous
 iOS entry point and checks the JSON result, invalid inputs and retry.
 The SurfacePHP host and a matching prebuilt native plugin library are
 required when running the application. SurfacePHP packaging discovers the

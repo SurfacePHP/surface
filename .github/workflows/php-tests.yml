@@ -32,6 +32,7 @@ jobs:
           php tests/android-build-thresholds.php
           php tests/plugin-extensions.php
           php tests/release-pins.php
+          php tests/source-policy.php
           bash tests/go-version.sh
       - run: composer check
         env:

@@ -33,7 +33,7 @@ install -m 755 "$root/platform/macos/surface.sh" "$sdk/surface"
 cp "$root/scripts/"{cli,plugins,local-plugins}.php "$sdk/"
 cp "$SURFACE_COMPOSER_PHAR" "$sdk/composer.phar"
 cp -R "$root/templates" "$sdk/"
-# Version consistency with Cargo is checked by component-versions.py. Keep
+# Version consistency with Cargo is checked by component-versions.php. Keep
 # this CLI test independent of the developer's rustup and global toolchain.
 "$php" -n -r 'echo json_decode(file_get_contents($argv[1]), flags: JSON_THROW_ON_ERROR)->sdk, PHP_EOL;' \
     "$root/scripts/component-versions.json" > "$sdk/sdk-version"

@@ -310,6 +310,6 @@ function actions(string $name): Generator
 
 $operation = getenv('SURFACE_OPERATION_PROBE');
 if (!$operation || getenv('PATH') !== getenv('HOME') . '/bin' || !is_file(getenv('HOME') . '/fixture')) {
-    throw new LogicException('Run through linux-actions.py with isolated services');
+    throw new LogicException('Run through linux-actions.php with isolated services');
 }
 probePanel('Desktop actions', [$operation], actions(...));

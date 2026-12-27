@@ -58,7 +58,7 @@ or roll back. Use the standard ZIP installation for `surface upgrade`.
 
 ## Build
 
-Run as an unprivileged user on x86-64 Arch with makepkg, fakeroot, unzip, Python 3, rsvg-convert,
+Run as an unprivileged user on x86-64 Arch with makepkg, fakeroot, unzip, PHP with ext-zip, rsvg-convert,
 nFPM 2.49.2, squashfs-tools, Flatpak and `org.gnome.Platform//51` installed.
 Use a verified AppImage type 2 runtime and a freshly assembled SDK release:
 

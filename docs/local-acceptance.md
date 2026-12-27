@@ -1,7 +1,7 @@
 # Local acceptance
 
 Use the kit's `START-HERE.md` for an installed SDK, the standalone demo
-and the fast checks. `checks/acceptance.py` in the kit is self-contained.
+and the fast checks. `checks/acceptance.php` in the kit is self-contained.
 The functional profiles below need the **matching source distribution**.
 Run them on a Linux x64 test host, one command at a time.
 
@@ -15,17 +15,17 @@ scripts. The SDK install, Composer home, data and test projects are temporary.
 kit=/absolute/path/to/kit
 work="$(mktemp -d)"
 (cd "$kit" && sha256sum -c SHA256SUMS --quiet)
-python3 -B "$kit/checks/acceptance.py" "$kit" --platform linux \
+php "$kit/checks/acceptance.php" "$kit" --platform linux \
   --package device --package surfacephp/files --report "$work/packages"
 (cd "$kit/sources" && sha256sum -c SHA256SUMS --quiet)
-python3 "$kit/sources/restore-source.py" "$work/source"
+php "$kit/sources/restore-source.php" "$work/source"
 cd "$work/source"
-python3 -B tests/acceptance-runner.py
-python3 -B tests/acceptance.py "$kit" --platform linux --profiles-only \
+php tests/acceptance-runner.php
+php tests/acceptance.php "$kit" --platform linux --profiles-only \
   --profile cli --profile pairing --report "$work/cli"
 ```
 
-Python 3.11+, `unzip`, Bash and the SDK's Linux runtime libraries are
+PHP 8.4+ with ext-zip, `unzip`, Bash and the SDK's Linux runtime libraries are
 required. For functional profiles enable unprivileged user and network
 namespaces and install `unshare`, `setpriv` and `ip`. The runner gives
 each functional command its own loopback network. It does not use a
@@ -68,13 +68,13 @@ of the environment, fixtures and reports.
   their own fixed projects. Profiles require a matching target.
 
 ```sh
-python3 -B tests/acceptance.py "$kit" --profiles-only --platform linux \
+php tests/acceptance.php "$kit" --profiles-only --platform linux \
   --profile studio --profile native --profile web --report "$work/desktop"
-python3 -B tests/acceptance.py "$kit" --profiles-only --platform android \
+php tests/acceptance.php "$kit" --profiles-only --platform android \
   --profile plugins --package qr-scanner --report "$work/scanner"
-python3 -B tests/acceptance.py "$kit" --profiles-only --platform android \
+php tests/acceptance.php "$kit" --profiles-only --platform android \
   --profile pairing --profile third-party --report "$work/preview"
-python3 -B tests/acceptance.py "$kit" --profiles-only --platform android \
+php tests/acceptance.php "$kit" --profiles-only --platform android \
   --profile jvm --android-json /path/to/android-json.jar --report "$work/jvm"
 ```
 
@@ -106,7 +106,7 @@ python3 -B tests/acceptance.py "$kit" --profiles-only --platform android \
   `SURFACE_TEST_XVFB` to the absolute Xvfb executable. Studio uses Node,
   Playwright (`SURFACE_PLAYWRIGHT` points to its module) and Chromium
   (`SURFACE_CHROMIUM` can select its executable). Keyring and portal
-  tests need a private D-Bus session, GNOME Keyring and the Python
+  tests need a private D-Bus session, GNOME Keyring and the PHP
   dependencies of the selected test. The Linux plugin profile uses Zenity
   and `file` for document selection and type checks, and
   `desktop-file-validate` and `gio` for shortcut validation and launch.
@@ -144,7 +144,7 @@ python3 -B tests/acceptance.py "$kit" --profiles-only --platform android \
   counter, Device and four Secure Storage scenarios. The latter use DPAPI
   and a synthetic record under the test directory, checking app ID isolation,
   restart, deletion and the empty state.
-- **Apple:** build GNUstep once using `python3 tests/build-objc-mocks.py
+- **Apple:** build GNUstep once using `php tests/build-objc-mocks.php
   /path/to/new-work --download -j 1` or provide the pinned tarballs via
   `--cache`. Use a simple path without spaces for that build. Pass
   `--objc-prefix /path/to/new-work/prefix` to the profile. Install clang,
@@ -159,7 +159,7 @@ python3 -B tests/acceptance.py "$kit" --profiles-only --platform android \
   removes only its own simulator. Expect three `PASS` lines. To select
   installed package sources use `--plugins /path/to/vendor/surfacephp`.
   `--check-sources` checks the local input set without starting Xcode.
-  On macOS run `python3 tests/macos-probes.py --report /path/to/new-mac.json`
+  On macOS run `php tests/macos-probes.php --report /path/to/new-mac.json`
   to compile and ad hoc sign 11 local Objective-C libraries one at a time.
   Each runs in a new process with a main run loop, a worker thread, ABI 1,
   handle ownership, malformed input, negative operations and shutdown checks
@@ -175,7 +175,7 @@ python3 -B tests/acceptance.py "$kit" --profiles-only --platform android \
   Apple probes and the Windows script. Without `--plugins` the exported
   Apple scripts verify `catalog/catalog.json`, package pins and archive
   hashes against `versions.json`, then stage native sources under a
-  temporary directory. Use Python 3.11+ and only run trusted kits.
+  temporary directory. Use PHP 8.4+ with ext-zip and only run trusted kits.
 
 ### Comparing two Linux builds
 
@@ -185,7 +185,7 @@ both SDKs. Specify a new directory for each run:
 ```sh
 SURFACE_SDK=/path/to/baseline/surface bash tests/loopback-only.sh php tests/linux-metrics.php /tmp/surface-before 3
 SURFACE_SDK=/path/to/candidate/surface bash tests/loopback-only.sh php tests/linux-metrics.php /tmp/surface-after 3
-python3 tests/compare-linux-metrics.py /tmp/surface-{before,after}/metrics.json --report /tmp/surface-compare.json
+php tests/compare-linux-metrics.php /tmp/surface-{before,after}/metrics.json --report /tmp/surface-compare.json
 ```
 
 The probe clicks the counter, checks the text after each edit, removes the
@@ -201,8 +201,8 @@ changes are in percentage points. Keep Xvfb and Xwayland results separate.
 Use only a trusted local driver. It executes code with the test account's
 permissions. `--catalog` alone adds packages to the regular build checks.
 `--fixtures` accepts synthetic mobile configuration. To run corresponding
-functional checks, use `--profile additional --extra-suite /path/to/driver.py
---catalog /path/to/catalog`. The Python driver receives the installed CLI,
+functional checks, use `--profile additional --extra-suite /path/to/driver.php
+--catalog /path/to/catalog`. The PHP driver receives the installed CLI,
 catalog and new report directory, then repeated `--platform` and `--package`
 arguments. For Apple targets it also receives `--installed` pointing to
 the verified `vendor/surfacephp` tree and `--objc-prefix` if supplied.
