@@ -86,9 +86,9 @@ function rcTestStudio(string $work): void
     rcFixtureZip($demo, ['Application/surface.bin' => 'other bin'] + $app, 0100755);
     rcRefuse(fn() => rcStudio($demo, $sdk, $assets, $packages), 'Different Studio binary');
     $source = file_get_contents(ROOT . '/src/App.php');
-    $token = "public static function tick(): ?string\n    {";
-    ensure(substr_count($source, $token) === 1, 'Wrong idle fixture');
-    $updated = str_replace($token, $token . "\n        file_put_contents(getenv('TICK_TRACE'), hrtime(true) . PHP_EOL, FILE_APPEND);", $source);
+    $signature = "public static function tick(): ?string\n    {";
+    ensure(substr_count($source, $signature) === 1, 'Wrong idle fixture');
+    $updated = str_replace($signature, $signature . "\n        file_put_contents(getenv('TICK_TRACE'), hrtime(true) . PHP_EOL, FILE_APPEND);", $source);
     rcFixtureZip($sdk, ['sdk/src/App.php' => $source, 'surface-core.bin' => 'bin']);
     $idle = (object) ['ticks' => 12, 'idleWindows' => 5, 'chains' => 2, 'appClass' => hash('sha256', $source),
         'instrumented' => hash('sha256', $updated), 'runtime' => hash('sha256', 'bin'),

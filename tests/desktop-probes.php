@@ -91,7 +91,7 @@ function installedDesktop(string $libraries, string $report): void
         'Expected exactly 22 declared public libraries');
     $result = ['host' => php_uname(), 'machine' => php_uname('m'), 'system' => DESKTOP_OS, 'sdk' => $pins->sdk,
         'test' => hash_file('sha256', __FILE__), 'abi' => hash_file('sha256', __DIR__ . '/package-abi.php'),
-        'command' => $GLOBALS['argv'], 'level' => 'runtime/ABI', 'status' => 'FAIL'];
+        'command' => $_SERVER['argv'], 'level' => 'runtime/ABI', 'status' => 'FAIL'];
     $temp = temporary(sys_get_temp_dir(), 'desktop-');
     try {
         writeJson("$temp/force-update.json", ['build' => '17']);

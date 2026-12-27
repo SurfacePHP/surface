@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/linux-bus.php';
 
-busFixture('biometrics', ['biometrics'], function ($work, $bundle, $env, $hashes, $timeout) {
+busFixture($argv, 'biometrics', ['biometrics'], function ($work, $bundle, $env, $hashes, $timeout) {
     echo 'SHA-256: ', json_encode($hashes, JSON_THROW_ON_ERROR), "\n";
     mkdir("$work/tools", 0700);
     file_put_contents("$work/tools/zenity", <<<'SH'

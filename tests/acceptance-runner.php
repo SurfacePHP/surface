@@ -113,21 +113,25 @@ final class RunnerFixture extends Acceptance
     }
 }
 
+function fixtureCount(bool $passed = false): int
+{
+    static $count = 0;
+    return $passed ? ++$count : $count;
+}
+
 function runFixture(string $name, Closure $test): void
 {
-    global $count;
     $root = temporary(sys_get_temp_dir(), 'acceptance-test-');
     try {
         $test($root);
         echo "PASS $name\n";
-        ++$count;
+        fixtureCount(passed: true);
     } finally {
         removeTree($root);
     }
 }
 
 umask(0077);
-$count = 0;
 runFixture('Android version ordering and badging', function () {
     foreach (['1.0.0-beta.99' => 2000099, '1.0.0-rc.1' => 2000101, '1.0.0-rc.2' => 2000102, '1.0.0' => 2000200,
         '1.0.1-beta.1' => 2000201, '999.99.99' => 2000000000] as $version => $code) {
@@ -538,5 +542,6 @@ runFixture('portable Apple inputs', function ($root) {
 runFixture('exit codes', function ($root) {
     ensure((new RunnerFixture($root))->execute() === 0 && (new RunnerFixture($root, []))->execute() === 1, 'Wrong profile exit code');
 });
+$count = fixtureCount();
 ensure($count === 27, 'Incomplete acceptance self-test suite');
 echo "$count acceptance runner tests passed\n";

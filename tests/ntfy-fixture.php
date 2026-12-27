@@ -22,19 +22,31 @@ function notificationCertificate(): void
 function notificationClose($client, string $marker): void
 {
     stream_set_timeout($client, 15);
-    $read = @fread($client, 1);
+    try {
+        $read = fread($client, 1);
+    } catch (RuntimeException $error) {
+        if (!feof($client)) {
+            throw $error;
+        }
+        $read = false;
+    }
     if (($read === '' || $read === false) && !stream_get_meta_data($client)['timed_out'] && feof($client)) {
         touch($marker);
     }
 }
 
-function notificationRequest($client, int &$attempt, string $token): void
+function notificationRequest($client, int &$attempt, #[SensitiveParameter] string $token): void
 {
     stream_set_timeout($client, 4);
-    if (@stream_socket_enable_crypto($client, true, STREAM_CRYPTO_METHOD_TLS_SERVER) !== true) {
+    try {
+        if (stream_socket_enable_crypto($client, true, STREAM_CRYPTO_METHOD_TLS_SERVER) !== true) {
+            return;
+        }
+        $request = fgets($client, 2048);
+    } catch (RuntimeException) {
+        // The negative TLS case closes before sending HTTP headers.
         return;
     }
-    $request = @fgets($client, 2048);
     if (!$request || !preg_match('~^GET (\S+) HTTP/1\.[01]\r?\n$~D', $request, $match)) {
         return;
     }
@@ -108,7 +120,12 @@ $attempt = 0;
 $deadline = hrtime(true) + 75e9;
 file_put_contents('port', explode(':', stream_socket_get_name($server, false))[1]);
 while (hrtime(true) < $deadline && !is_file('closed')) {
-    $client = @stream_socket_accept($server, 1);
+    $read = [$server];
+    $write = $except = null;
+    if (stream_select($read, $write, $except, 1) === 0) {
+        continue;
+    }
+    $client = stream_socket_accept($server, 1);
     if ($client) {
         try {
             notificationRequest($client, $attempt, $token);

@@ -99,7 +99,7 @@ function acceptanceArgs(array $args): array
     $result['platform'] = array_values(array_unique($result['platform'] ?: ['linux']));
     $result['profile'] = array_values(array_unique($result['profile']));
     ensure(!array_diff($result['platform'], ['linux', 'android', 'ios', 'windows', 'macos']), 'Unknown target');
-    ensure(!empty($result['release']) && isset($result['report']) && !file_exists($result['report']) && !is_link($result['report']),
+    ensure(($result['release'] ?? false) && isset($result['report']) && !file_exists($result['report']) && !is_link($result['report']),
         'Supply a release and a fresh --report directory');
     ensure(!$result['group'] || (!$result['profile'] && !isset($result['combined-only'])), 'Invalid group filter');
     ensure(!isset($result['profiles-only']) || ($result['profile'] && !isset($result['combined-only']) && !isset($result['check-only'])),
@@ -136,7 +136,7 @@ class Acceptance
             'XDG_CACHE_HOME' => "$home/.cache", 'XDG_DATA_HOME' => "$home/.local/share", 'XDG_CONFIG_HOME' => "$home/.config",
             'SURFACE_INSTALL_DIR' => $this->sdk, 'COMPOSER_HOME' => "$home/composer", 'COMPOSER_DISABLE_NETWORK' => '1'];
         $this->fixtures = isset($args['fixtures']) ? json_decode(file_get_contents($args['fixtures']), true, flags: JSON_THROW_ON_ERROR) : [];
-        $this->report = ['schema' => 1, 'command' => $GLOBALS['argv'], 'runnerSha256' => hash_file('sha256', __FILE__),
+        $this->report = ['schema' => 1, 'command' => $_SERVER['argv'], 'runnerSha256' => hash_file('sha256', __FILE__),
             'processRunnerSha256' => hash_file('sha256', __DIR__ . '/acceptance-process.php'),
             'androidBuildSha256' => hash_file('sha256', __DIR__ . '/android-libraries.php'),
             'packageAbiSha256' => hash_file('sha256', __DIR__ . '/package-abi.php'),

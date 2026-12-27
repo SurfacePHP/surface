@@ -4,6 +4,20 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../scripts/build.php';
 
+function testCommandLine(int $pid): string|false
+{
+    $file = "/proc/$pid/cmdline";
+    try {
+        return file_get_contents($file);
+    } catch (RuntimeException $error) {
+        clearstatcache(true, $file);
+        if (is_file($file)) {
+            throw $error;
+        }
+        return false;
+    }
+}
+
 /** Keep stdout and diagnostics separate, including on Windows where pipes can block. */
 function testProcess(array $cmd, int $seconds, ?string $cwd = null, ?array $env = null, bool $check = true): array
 {

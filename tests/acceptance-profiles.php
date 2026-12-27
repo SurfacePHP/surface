@@ -483,7 +483,7 @@ final class Profiles
             if ($failed) {
                 throw $failed;
             }
-            if (empty($counts['PASS'])) {
+            if (($counts['PASS'] ?? 0) === 0) {
                 throw new AcceptanceNA('No applicable supplemental tests');
             }
         }, $packages, 'integration');

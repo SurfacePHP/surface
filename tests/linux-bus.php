@@ -5,9 +5,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/process.php';
 require_once __DIR__ . '/support.php';
 
-function busFixture(string $fixture, array $packages, Closure $exercise): void
+function busFixture(array &$argv, string $fixture, array $packages, Closure $exercise): void
 {
-    global $argv;
     umask(0077);
     $portal = $fixture === 'portals';
     $report = $portal ? array_splice($argv, 2, 1)[0] : null;

@@ -14,6 +14,7 @@ function abiCommand(string $script, string $file, string $name): array
 function nativeLibrary(string $file, string $name): Closure
 {
     ensure(is_file($file) && !is_link($file), "Missing library: $name");
+    // @mago-expect lint:no-ffi -- The isolated ABI test loads the library under test.
     $lib = FFI::cdef(<<<'C'
         const char *surface_plugin_id(void);
         unsigned int surface_plugin_abi_version(void);
@@ -23,8 +24,10 @@ function nativeLibrary(string $file, string $name): Closure
     ensure($lib->surface_plugin_id() === $name && $lib->surface_plugin_abi_version() === 1, "Mismatched plugin: $name");
     return static function (string $op, string $payload) use ($lib): array {
         $ptr = $lib->surface_plugin_call($op, $payload);
+        // @mago-expect lint:no-ffi -- Check the returned native pointer before reading it.
         ensure($ptr !== null && !FFI::isNull($ptr), 'Missing ABI response');
         try {
+            // @mago-expect lint:no-ffi -- Copy the response before releasing the native buffer.
             return json_decode(FFI::string($ptr), true, flags: JSON_THROW_ON_ERROR);
         } finally {
             $lib->surface_plugin_free($ptr);

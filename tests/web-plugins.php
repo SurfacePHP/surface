@@ -10,7 +10,7 @@ const WEB_PLUGIN_ROUTES = ['device.info', 'text_to_speech.speak', 'text_to_speec
 function webChild(int $pid, string $tool): bool
 {
     ensure($pid > 1, 'Invalid helper PID');
-    $bytes = @file_get_contents("/proc/$pid/cmdline");
+    $bytes = testCommandLine($pid);
     return $bytes !== false && in_array($tool, explode("\0", $bytes), true);
 }
 
@@ -126,7 +126,7 @@ function webPlugins(string $sdk, string $home, string $out): int
         copy(__DIR__ . '/web-plugin-helper.php', "$home/bin/$tool");
         chmod("$home/bin/$tool", 0700);
     }
-    $report = ['host' => php_uname(), 'command' => $GLOBALS['argv'], 'tests' => []];
+    $report = ['host' => php_uname(), 'command' => $_SERVER['argv'], 'tests' => []];
     foreach (['web/surface-web.bin', 'web/app/public/index.php', 'hybrid/surface.bin', 'web/lib/libphp.so', 'hybrid/lib/libphp.so',
         ...array_map(fn($name) => "web/lib/plugins/$name", $libraries), 'bin/espeak-ng', 'bin/zenity'] as $path) {
         $report['input'][$path] = hash_file('sha256', "$home/$path");

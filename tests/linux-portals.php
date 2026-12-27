@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/linux-bus.php';
 
-busFixture('portals', ['screenshots', 'location'], function ($work, $bundle, $env, $hashes, $timeout, $folder) {
+busFixture($argv, 'portals', ['screenshots', 'location'], function ($work, $bundle, $env, $hashes, $timeout, $folder) {
     $original = "$work/Portal Ω.png";
     copy(ROOT . '/plugins/qr-scanner/native/desktop/code.png', $original);
     chmod($original, 0644);

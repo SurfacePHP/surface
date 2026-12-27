@@ -21,9 +21,9 @@ function checkAndroidProject(Acceptance $session, string $project, string $group
             continue;
         }
         $registry[$meta->plugin] = $meta->android->class;
-        $deps = $deps || !empty($meta->android->maven);
+        $deps = $deps || ($meta->android->maven ?? false);
         array_push($expected, ...($meta->android->permissions ?? []));
-        if (!empty($meta->android->generatedLibraries)) {
+        if ($meta->android->generatedLibraries ?? false) {
             $fixture = $session->fixtures['android'][$name] ?? null;
             if (!$fixture) {
                 throw new AcceptanceBlocked("Supply synthetic $name resources via --fixtures");

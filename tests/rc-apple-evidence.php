@@ -114,11 +114,11 @@ function rcTestIos(): void
     foreach (['deleted' => 'different', 'runtime' => 'com.apple.CoreSimulator.SimRuntime.iOS-18-6', 'level' => 'analysis'] as $key => $value) {
         rcRefuse(fn() => rcApple(rcChange($ios, [$key => $value]), 'ios'));
     }
-    foreach (['revoke', '__ents_der', '__entitlements', '--sign'] as $token) {
+    foreach (['revoke', '__ents_der', '__entitlements', '--sign'] as $argument) {
         $changed = clone $ios;
-        $i = array_find_key($changed->commands, fn($cmd) => in_array($token, $cmd, true));
-        $j = array_search($token, $changed->commands[$i], true);
-        if ($token === '--sign') {
+        $i = array_find_key($changed->commands, fn($cmd) => in_array($argument, $cmd, true));
+        $j = array_search($argument, $changed->commands[$i], true);
+        if ($argument === '--sign') {
             array_splice($changed->commands[$i], -1, 0, ['--entitlements', '/scratch/probe.plist']);
         } else {
             $changed->commands[$i][$j] = 'grant';

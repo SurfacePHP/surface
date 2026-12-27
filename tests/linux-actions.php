@@ -49,7 +49,7 @@ function actionShortcut(string $home, string $bundle, array $env, string $out): 
 
 function actionEngine(string $home, int $pid): bool
 {
-    return $pid > 1 && in_array("$home/bin/espeak-ng", explode("\0", (string) @file_get_contents("/proc/$pid/cmdline")), true);
+    return $pid > 1 && in_array("$home/bin/espeak-ng", explode("\0", (string) testCommandLine($pid)), true);
 }
 
 function actionEngines(string $home): array
@@ -95,7 +95,7 @@ function actionCrash(string $home, string $bundle, array $env): void
 
 function actionCamera(): bool
 {
-    return array_any(range(0, 31), fn($i) => @filetype("/dev/video$i") === 'char');
+    return array_any(range(0, 31), fn($i) => file_exists("/dev/video$i") && filetype("/dev/video$i") === 'char');
 }
 
 function actionVerify(string $name, array $calls, string $home): void

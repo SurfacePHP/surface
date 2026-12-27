@@ -86,7 +86,7 @@ function appleProbe(array $args, array $names, string $level, Closure $action): 
     umask(0077);
     $path = $args['report'] ?? null;
     ensure($path === null || (!is_link($path) && !file_exists($path)), 'Supply a new report');
-    $report = ['host' => php_uname(), 'argv' => $GLOBALS['argv'], 'commands' => [], 'status' => 'NOT_RUN',
+    $report = ['host' => php_uname(), 'argv' => $_SERVER['argv'], 'commands' => [], 'status' => 'NOT_RUN',
         'level' => isset($args['check-sources']) ? 'analysis' : $level];
     $work = temporary(realpath(sys_get_temp_dir()), 'Surface Apple inputs ');
     if (function_exists('pcntl_async_signals')) {

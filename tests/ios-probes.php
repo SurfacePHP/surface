@@ -129,7 +129,7 @@ function iosPhone(array $runtimes, string $sdk): array
     $phones = [];
     foreach ($runtimes as $runtime) {
         foreach ($runtime->supportedDeviceTypes ?? [] as $model) {
-            if (!empty($runtime->isAvailable) && str_starts_with($model->name, 'iPhone ')) {
+            if (($runtime->isAvailable ?? false) && str_starts_with($model->name, 'iPhone ')) {
                 $phones[$runtime->identifier] ??= $model->identifier;
             }
         }

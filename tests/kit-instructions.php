@@ -36,7 +36,7 @@ function kitInstructions(string $work, string $kit, string $previous, ?string $e
     $old = preg_split('/\s+/', trim(file_get_contents("$previous/install-linux-x64.txt")))[0];
     $guide = "$kit/START-HERE.md";
     $migration = "$kit/docs/migration-1.0.md";
-    $report = ['command' => $GLOBALS['argv'], 'runnerSha256' => hash_file('sha256', __FILE__), 'version' => $version, 'previous' => $old];
+    $report = ['command' => $_SERVER['argv'], 'runnerSha256' => hash_file('sha256', __FILE__), 'version' => $version, 'previous' => $old];
     foreach ([$guide, $migration, "$kit/SHA256SUMS", "$previous/install-linux-x64.txt"] as $file) {
         $report['sources'][$file] = hash_file('sha256', $file);
     }
