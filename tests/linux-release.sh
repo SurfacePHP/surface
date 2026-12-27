@@ -8,7 +8,7 @@ trap 'gpgconf --kill gpg-agent || true; rm -rf -- "$work"' EXIT
 echo '<?php' > "$work/demo/app.php"
 format="${2:-pacman}"
 case "$format" in
-    deb) suffix=deb ;;
+    deb|rpm) suffix="$format" ;;
     pacman) suffix=pkg.tar.zst ;;
     *) exit 2 ;;
 esac

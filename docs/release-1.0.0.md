@@ -23,6 +23,37 @@ kit. Use a new SDK prefix and keep the kit at its original path.
   registers its functions before optimization. Local updates verify the
   replacement directory and preserve the previous SDK for rollback.
 
+## Changes for RC.3
+
+Run `surface build hello` with the SDK on the build host. Give each
+build a fresh destination. These are application packages; `surface
+update` continues to update the SDK.
+
+| Target | Build host | `--format` |
+| --- | --- | --- |
+| `windows` | Windows x64 | `bundle` (default), `exe`, `msi`, `msix` |
+| `macos` | macOS | `app` (default), `dmg`, `pkg` |
+| `linux` | Linux | `bundle` (default), `appimage`, `flatpak`, `pacman`, `deb`, `rpm` |
+| `android` | Linux + Android SDK | `apk`, `aab` (requires `--release`) |
+| `ios` | macOS + Xcode | `app` for development, `ipa` with `--release` |
+
+```text
+surface build hello Hello-Setup.exe --platform windows --format exe
+surface build hello Hello.msi --platform windows --format msi
+surface build hello Hello.msix --platform windows --format msix
+surface build hello Hello.dmg --platform macos --format dmg
+surface build hello Hello.pkg --platform macos --format pkg
+surface build hello hello.deb --platform linux --format deb
+surface build hello hello.apk --platform android --format apk
+surface build hello --platform ios --format ipa --release
+```
+
+Studio's **New build → This computer → Package format** keeps ZIP as
+the default. Choose a format available on your machine. Production
+packages use `--release`; supply the signing configuration before
+starting Studio. On Linux keep the adjacent `.sig` with the downloaded
+package. Remote builds still use their existing workflow formats.
+
 ## Changes for RC.2
 
 - NSH 0.11.1 adds `ShortcutInput`, system media controls, unified file

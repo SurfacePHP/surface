@@ -10,6 +10,7 @@ if [[ "${1:-}" == check || "${1:-}" == build ]]; then
     release=0
     dev_client=0
     platform_set=0
+    format=
     paths=()
     while [[ $# -gt 0 ]]; do
         case "$1" in
@@ -19,8 +20,14 @@ if [[ "${1:-}" == check || "${1:-}" == build ]]; then
             --release)
                 [[ "$command" == build && "$release" == 0 ]] || { echo "Expected build --release" >&2; exit 2; }
                 release=1 ;;
-            --platform) platform="${2:?Specify a platform}"; platform_set=1; shift ;;
-            --platform=*) platform="${1#*=}"; platform_set=1 ;;
+            --platform|--platform=*)
+                [[ "$platform_set" == 0 ]] || { echo 'Supply one platform' >&2; exit 2; }
+                if [[ "$1" == --platform ]]; then platform="${2:?Specify a platform}"; shift; else platform="${1#*=}"; fi
+                platform_set=1 ;;
+            --format|--format=*)
+                [[ "$command" == build && -z "$format" ]] || { echo 'Supply one build format' >&2; exit 2; }
+                if [[ "$1" == --format ]]; then format="${2:?Specify a format}"; shift; else format="${1#*=}"; fi
+                [[ -n "$format" ]] || exit 2 ;;
             --*) echo "Unknown option: $1" >&2; exit 2 ;;
             *) paths+=("$1") ;;
         esac
@@ -31,6 +38,12 @@ if [[ "${1:-}" == check || "${1:-}" == build ]]; then
         [[ "$platform" == ios && "$release" == 0 ]] || { echo "--dev requires a non-release iOS build" >&2; exit 2; }
         export SURFACE_DEV_CLIENT=1
     fi
+    case "$platform:$format" in
+        macos:|macos:app|macos:dmg|macos:pkg|ios:|android:) ;;
+        ios:ipa) [[ "$release" == 1 ]] || { echo 'IPA requires --release' >&2; exit 2; } ;;
+        ios:app) [[ "$release" == 0 ]] || { echo 'Use --format ipa for iOS release' >&2; exit 2; } ;;
+        *) echo "Unsupported platform or format: $platform $format" >&2; exit 2 ;;
+    esac
     if [[ "$release" == 1 ]]; then
         export SURFACE_APPLE_RELEASE=1
         : "${SURFACE_APP_VERSION:?Set SURFACE_APP_VERSION}"
@@ -87,7 +100,8 @@ case "${1:-help}" in
         ;;
     build)
         [[ $# -le 3 ]] || exit 2
-        exec "$php" "$root/package.php" "$root/Surface.app" "${2:-.}" "${3:-Surface.app}"
+        format="${format:-app}"
+        exec "$php" "$root/package.php" "$root/Surface.app" "${2:-.}" "${3:-Surface.$format}" "$format"
         ;;
     new)
         [[ $# == 2 && ! -e "$2" ]] || { echo "Usage: surface new <new-directory>" >&2; exit 2; }
@@ -116,5 +130,5 @@ case "${1:-help}" in
         [[ $# -eq 1 ]] || exit 2
         exec "$root/Surface.app/Contents/MacOS/surface.bin" "$1"
         ;;
-    *) echo "Usage: surface {new|run|check|build|plugin|studio|upgrade|go|dev} [project] [output.app]; check --platform android|ios; build --platform ios [--dev]; run --no-reload disables live reload" ;;
+    *) echo "Usage: surface {new|run|check|build|plugin|studio|upgrade|go|dev} [project] [output]; build --platform macos [--format app|dmg|pkg]; check --platform android|ios; build --platform ios [--dev | --release --format ipa]; run --no-reload disables live reload" ;;
 esac

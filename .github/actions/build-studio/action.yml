@@ -23,6 +23,7 @@ runs:
         mkdir -p apps
         mkdir apps/studio
         tar -xzf "$archive" --strip-components=1 -C apps/studio
+        git apply --directory=apps/studio scripts/studio-formats.patch
         python=python3
         if [[ "$RUNNER_OS" == Windows ]]; then python=python; fi
         "$python" -B tests/studio-checkout.py apps/studio
@@ -40,4 +41,5 @@ runs:
         composer install --no-dev --no-plugins --no-scripts --no-interaction --no-progress
         bun install --frozen-lockfile
         bun run verify
+        php tests/studio.php
         echo 'SURFACE_PACKAGE_MODE=--with-studio' >> "$GITHUB_ENV"

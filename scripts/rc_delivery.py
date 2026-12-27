@@ -14,7 +14,7 @@ import rc_installed
 
 TARGETS = {"linux-x64": "linux-sdk", "windows-x64": "windows-sdk", "macos-arm64": "macos-native-smoke"}
 COMPOSER = "04f8b003da4e3a2459056591fbfebd02b4dc3e5adeb158616b90cf55a65113ec"
-STUDIO_WORKER = "9ae1fcc00ea0302f112bc34db826627d3944ef8e227a2bb496a5380f75e2d427"
+STUDIO_WORKER = "e4ed9e9743ce64e1ec55d4c03935b50a1a604d20bc39eed10d632499f91940a0"
 # The template comes from the separately pinned Studio revision. The SDK
 # packager changes only the release URL; retain the original signature check.
 STUDIO_TEMPLATE = "d49f19b89ac027e76d1448e1cca3cb8c86cda05f4a26c275ded85bdd61650da8"
@@ -83,7 +83,7 @@ def source_map(target):
             result[name] = "scripts/" + name
         result["sdk/web-router.php"] = "runtime/web-router.php"
     elif target == "windows-x64":
-        for name in ("surface.cmd", "surface.ps1", "windows-php.ps1", "php.ini", "windows-build.php", "sign.ps1"):
+        for name in ("surface.cmd", "surface.ps1", "windows-php.ps1", "php.ini", "windows-build.php", "sign.ps1", "package.ps1"):
             result[name] = "platform/windows/" + name
     elif target == "macos-arm64":
         result.update({"surface": "platform/macos/surface.sh", "package.php": "platform/macos/package.php"})
@@ -112,11 +112,13 @@ def sdk_contents(sdk, target, pins, catalog):
             require((z.getinfo(name).external_attr >> 16) & 0o100, "Missing executable permission: " + name)
         if target == "windows-x64":
             for name in ("surface-core.exe", "surface-native.exe", "surface-app.exe", "php.exe", "php8.dll",
-                         "ext/php_mbstring.dll", "ext/php_pdo_sqlite.dll"):
+                          "surface-pack.exe", "surface-setup.exe", "ext/php_mbstring.dll", "ext/php_pdo_sqlite.dll"):
                 with z.open(name) as exe:
                     require(exe.read(2) == b"MZ", "Missing Windows executable: " + name)
         require(entries["composer.phar"] == COMPOSER and entries["studio/src/Release.php"] == STUDIO_WORKER,
                 "Different Composer or Studio worker")
+        require(entries["studio/src/Workspace.php"] == "abac02326fed0cc0872f9a98254cb4785125bccb224eebbf1bcd0590995a34a6"
+                and b"desktop-format" in z.read("studio/public/build/app.js"), "Missing Studio package selection")
         template(z.read("studio/templates/surface-build.yml"), pins["sdk"])
         for name in ("start.php", "mcp.php", "public/index.php", "public/build/app.js",
                      "public/build/app.css", "vendor/autoload.php"):

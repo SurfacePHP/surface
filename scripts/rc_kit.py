@@ -164,7 +164,7 @@ def prepare(snapshot, source, target, run, roots):
     docs = documents(target)
     sources = set(docs.values()) | set(source_map(target).values()) | {
         "scripts/component-versions.json", "scripts/studio-revision", "scripts/package-sdk-release.php",
-        "scripts/studio-catalog.php", "installer/install.sh", "tests/desktop-probes.py", "tests/package-abi.py",
+        "scripts/studio-catalog.php", "scripts/studio-formats.patch", "installer/install.sh", "tests/desktop-probes.py", "tests/package-abi.py",
     }
     if target == "windows-x64":
         sources.add("installer/install.ps1")

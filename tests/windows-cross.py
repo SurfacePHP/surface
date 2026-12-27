@@ -77,7 +77,8 @@ def main():
         raise ValueError("Missing NSH overlay")
     run([*cmd, "--config", "paths=" + config.strip(), "--no-default-features", "--bin", "surface-app"], env)
     shutil.copy2(out / "surface-app.exe", out / "surface-core.exe")
-    for name in ("surface", "surface-full", "surface-core"):
+    sp.run([*cmd, "--target-dir", target], env=env, cwd=WINDOWS / "installer", check=True)
+    for name in ("surface", "surface-full", "surface-core", "surface-pack", "surface-setup"):
         path = out / (name + ".exe")
         print(path, hashlib.sha256(path.read_bytes()).hexdigest())
 

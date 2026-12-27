@@ -10,16 +10,25 @@ ensure(
     $project && is_file("$project/app.php") && !file_exists("$project/surface.web.json"),
     'Expected a native project containing app.php',
 );
-ensure(str_ends_with($output, '.app') && !file_exists($output) && !is_link($output), 'Output must be a new .app path');
+$format = $argv[4] ?? 'app';
+ensure(in_array($format, ['app', 'dmg', 'pkg'], true) && str_ends_with($output, ".$format")
+    && !file_exists($output) && !is_link($output), "Output must be a new .$format path");
 $identifier = getenv('SURFACE_MACOS_APP_ID') ?: 'dev.surfacephp.app';
 ensure((bool) preg_match('/^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/D', $identifier), 'Invalid SURFACE_MACOS_APP_ID');
-$label = getenv('SURFACE_MACOS_LABEL') ?: basename($output, '.app');
+$label = getenv('SURFACE_MACOS_LABEL') ?: (getenv('SURFACE_APP_LABEL') ?: basename($output, ".$format"));
+ensure(!preg_match('/[\/:\x00-\x1f]/D', $label) && trim($label, ' .') !== '', 'Invalid macOS app name');
+$version = getenv('SURFACE_APP_VERSION') ?: '0.1.0';
+$number = getenv('SURFACE_APP_BUILD') ?: '1';
+ensure(preg_match('/^\d+\.\d+\.\d+$/D', $version) && preg_match('/^[1-9]\d*$/D', $number), 'Invalid app version or build');
+$installer = getenv('SURFACE_MACOS_INSTALLER_IDENTITY');
 $release = getenv('SURFACE_APPLE_RELEASE') === '1';
 $identity = $release ? getenv('SURFACE_MACOS_SIGN_IDENTITY') : '-';
 if ($release) {
     ensure((bool) getenv('SURFACE_MACOS_APP_ID'), 'Set SURFACE_MACOS_APP_ID');
     ensure(is_string($identity) && str_starts_with($identity, 'Developer ID Application: '),
         'Set SURFACE_MACOS_SIGN_IDENTITY to your Developer ID Application identity');
+    ensure($format !== 'pkg' || ($installer && str_starts_with($installer, 'Developer ID Installer: ')),
+        'Set SURFACE_MACOS_INSTALLER_IDENTITY to your Developer ID Installer identity');
 }
 $sign = ['codesign', '--force', '--sign', $identity];
 if ($release) {
@@ -28,7 +37,9 @@ if ($release) {
 directory(dirname($output));
 $temp = temporary(realpath(dirname($output)), '.surface-build-');
 try {
-    $build = $temp . '/' . basename($output);
+    $payload = "$temp/payload";
+    mkdir($payload);
+    $build = $payload . '/' . ($format === 'app' ? basename($output) : "$label.app");
     copyTree($template, $build);
     $core = __DIR__ . '/surface-core.bin';
     $features = array_fill_keys(nativeFeatures($project), true);
@@ -46,9 +57,16 @@ try {
     copyTree($project, $app, static function (SplFileInfo $item) use ($temp, $project): bool {
         return $item->getPathname() !== $temp
             && !str_ends_with($item->getFilename(), '.app')
+            && !in_array(strtolower($item->getExtension()), ['dmg', 'pkg', 'ipa'], true)
             && bundleFile($project, $item);
     });
     $plist = "$build/Contents/Info.plist";
+    if ($icon = getenv('SURFACE_MACOS_ICON')) {
+        ensure(is_file($icon) && !is_link($icon) && file_get_contents($icon, false, null, 0, 4) === 'icns',
+            'SURFACE_MACOS_ICON must be an ICNS file');
+        copy($icon, "$build/Contents/Resources/Application.icns");
+        run(['plutil', '-insert', 'CFBundleIconFile', '-string', 'Application.icns', $plist]);
+    }
     if (is_file("$plugins/libsurface_plugin_firebase.dylib")) {
         run(['plutil', '-insert', 'FirebaseAppDelegateProxyEnabled', '-bool', 'NO', $plist]);
         run(['plutil', '-insert', 'FirebaseMessagingAutoInitEnabled', '-bool', 'NO', $plist]);
@@ -103,13 +121,12 @@ try {
         'CFBundleIdentifier' => $identifier,
         'CFBundleName' => $label,
         'CFBundleDisplayName' => $label,
+        'CFBundleVersion' => $number,
+        'CFBundleShortVersionString' => $version,
     ] as $key => $value) {
         run(['plutil', $key === 'CFBundleDisplayName' ? '-insert' : '-replace', $key, '-string', $value, $plist]);
     }
     if ($release) {
-        foreach (['CFBundleVersion' => 'SURFACE_APP_BUILD', 'CFBundleShortVersionString' => 'SURFACE_APP_VERSION'] as $key => $env) {
-            run(['plutil', '-replace', $key, '-string', getenv($env), $plist]);
-        }
         foreach (['Frameworks/libphp.dylib', 'MacOS/php', 'MacOS/surface.bin'] as $binary) {
             run([...$sign, "$build/Contents/$binary"]);
         }
@@ -119,7 +136,31 @@ try {
     if ($release) {
         run(['codesign', '--verify', '-R=anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists', $build]);
     }
-    rename($build, $output);
+    $artifact = $build;
+    if ($format === 'dmg') {
+        $artifact = "$temp/image.dmg";
+        symlink('/Applications', "$payload/Applications");
+        run(['hdiutil', 'create', '-format', 'UDZO', '-fs', 'HFS+', '-volname', $label, '-srcfolder', $payload, $artifact]);
+        if ($release) {
+            run(['codesign', '--timestamp', '--sign', $identity, $artifact]);
+            run(['codesign', '--verify', '--strict', $artifact]);
+        }
+        run(['hdiutil', 'verify', $artifact]);
+    } elseif ($format === 'pkg') {
+        $artifact = "$temp/installer.pkg";
+        $args = ['pkgbuild', '--component', $build, '--install-location', '/Applications',
+            '--identifier', $identifier, '--version', "$version.$number"];
+        if ($release) {
+            array_push($args, '--sign', $installer, '--timestamp');
+        }
+        run([...$args, $artifact]);
+        run(['pkgutil', '--payload-files', $artifact]);
+        if ($release) {
+            run(['pkgutil', '--check-signature', $artifact]);
+        }
+    }
+    ensure(!file_exists($output) && !is_link($output), 'Output already exists');
+    rename($artifact, $output);
     echo "$output\n";
 } finally {
     removeTree($temp);

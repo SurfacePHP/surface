@@ -5,8 +5,9 @@ declare(strict_types=1);
 // The standalone Studio repository at scripts/studio-revision calls Composer
 // directly. The offline SDK needs the same worker as the local Studio checkout.
 // Keep both sides pinned and only change the copy written to the SDK ZIP.
-const STUDIO_BASE_WORKER = '29dba51861ea8ec9287931a33a4f5c2e78e13be1d5fd5371d1e8d3b74b1ebe2b';
-const STUDIO_CATALOG_WORKER = '9ae1fcc00ea0302f112bc34db826627d3944ef8e227a2bb496a5380f75e2d427';
+// The SDK build first applies scripts/studio-formats.patch to the pinned archive.
+const STUDIO_BASE_WORKER = '08053f7c02415dea8bf67185a5ebacfe075096b8c48a0a9a4e0914b8b507259d';
+const STUDIO_CATALOG_WORKER = 'e4ed9e9743ce64e1ec55d4c03935b50a1a604d20bc39eed10d632499f91940a0';
 
 function studioCatalogWorker(string $source): string
 {

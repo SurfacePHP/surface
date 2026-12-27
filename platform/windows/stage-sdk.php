@@ -38,14 +38,16 @@ try {
         ensure(file_put_contents("$stage/$name", $bytes) === strlen($bytes), "Cannot stage $name");
     }
     $runtime->close();
-    foreach (['surface' => 'surface-native', 'surface-full' => 'surface-app', 'surface-core' => 'surface-core'] as $from => $to) {
+    $tools = ['surface' => 'surface-native', 'surface-full' => 'surface-app', 'surface-core' => 'surface-core',
+        'surface-pack' => 'surface-pack', 'surface-setup' => 'surface-setup'];
+    foreach ($tools as $from => $to) {
         $exe = "$bin/$from.exe";
         ensure(file_get_contents($exe, length: 2) === 'MZ' && copy($exe, "$stage/$to.exe"), "Invalid $exe");
     }
     foreach (['cli', 'plugins', 'watch-project', 'update-sdk', 'mobile', 'studio', 'local-plugins', 'preview-server', 'preview-worker'] as $file) {
         copy(ROOT . "/scripts/$file.php", "$stage/$file.php");
     }
-    foreach (['php.ini', 'surface.ps1', 'surface.cmd', 'windows-php.ps1', 'windows-build.php', 'sign.ps1'] as $file) {
+    foreach (['php.ini', 'surface.ps1', 'surface.cmd', 'windows-php.ps1', 'windows-build.php', 'sign.ps1', 'package.ps1'] as $file) {
         copy(__DIR__ . "/$file", "$stage/$file");
     }
     if ($composer = getenv('SURFACE_COMPOSER_PHAR')) {

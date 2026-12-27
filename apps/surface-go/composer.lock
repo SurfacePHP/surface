@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "2f6d0fbe77a46895d970e625f2f03752",
+    "content-hash": "2ad3f1d4176f829e909c56f0e1e68053",
     "packages": [
         {
             "name": "surfacephp/background-tasks",

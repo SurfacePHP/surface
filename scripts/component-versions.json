@@ -1,6 +1,6 @@
 {
-    "sdk": "1.0.0-rc.2",
-    "studio": "1.0.0-rc.1",
+    "sdk": "1.0.0-rc.3",
+    "studio": "1.0.0-rc.3",
     "go": "1.0.0-rc.2",
     "dev-client": "1.0.0-rc.2",
     "plugin-skeleton": "1.0.0-rc.1",

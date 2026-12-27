@@ -31,7 +31,8 @@ echo SurfacePHP for Windows x64
 echo   surface new ^<directory^>
 echo   surface check [project] [--platform android^|ios]
 echo   surface run [project] [-NoReload]
-echo   surface build [project] [output] [--platform windows] [--release]
+echo   surface build [project] [output] [--platform windows] [--format bundle^|exe^|msi^|msix] [--release]
+echo   --installer is an alias for --format exe
 echo   surface plugin list ^| sync ^| update [--dry-run] ^| add ^<name^>... ^| remove ^<name^>...
 echo   surface plugin new ^<name^> --android ^| --feature ^<name^>
 echo   surface dev [project] [--port ^<port^>]

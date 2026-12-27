@@ -5,11 +5,14 @@ param(
     [Parameter(Position=2)][string]$Output,
     [switch]$NoReload,
     [switch]$Release,
+    [switch]$Installer,
+    [ValidateSet('bundle','exe','msi','msix')][string]$Format,
     [switch]$Check,
     [switch]$Rollback
 )
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
+if (($Installer -or $Format) -and $Command -ne 'build') { throw 'Package options require build.' }
 
 if ($Command -in @('update', 'upgrade')) {
     $options = @('--sdk', $root)
@@ -36,5 +39,7 @@ $options = @($Command, $Project)
 if ($Output) { $options += $Output }
 if ($NoReload) { $options += '--no-reload' }
 if ($Release) { $options += '--release' }
+if ($Installer) { $options += '--installer' }
+if ($Format) { $options += '--format', $Format }
 & "$root/windows-php.ps1" "$root/windows-build.php" @options
 exit $LASTEXITCODE

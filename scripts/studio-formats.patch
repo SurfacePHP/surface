@@ -1,0 +1,131 @@
+diff --git i/assets/app.tsx w/assets/app.tsx
+index 5de6b15..ff9e8c1 100644
+--- i/assets/app.tsx
++++ w/assets/app.tsx
+@@ -1248,2 +1248,8 @@ function BuildPanel({
+   const [target, setTarget] = useState(host)
++  const [format, setFormat] = useState('')
++  const packages: Record<string, string[]> = {
++    linux: ['appimage', 'flatpak', 'pacman', 'deb', 'rpm'],
++    macos: ['dmg', 'pkg'],
++    windows: ['exe', 'msi', 'msix'],
++  }
+   const [provider, setProvider] = useState('local')
+@@ -1257,3 +1263,3 @@ function BuildPanel({
+         <label htmlFor="build-target">
+-          Platform and format
++          Platform
+           <select
+@@ -1268,3 +1274,3 @@ function BuildPanel({
+               <option key={id} value={id}>
+-                {name}
++                {!remote && id === host ? platform : name}
+               </option>
+@@ -1287,2 +1293,20 @@ function BuildPanel({
+         </label>
++        {!remote && target === host && (
++          <label htmlFor="desktop-format">
++            Package format
++            <select
++              id="desktop-format"
++              name="format"
++              value={format}
++              onChange={(event) => setFormat(event.target.value)}
++            >
++              <option value="">ZIP</option>
++              {packages[host]?.map((item) => (
++                <option key={item} value={item}>
++                  {item === 'appimage' ? 'AppImage' : item.toUpperCase()}
++                </option>
++              ))}
++            </select>
++          </label>
++        )}
+       </div>
+@@ -1313,3 +1337,3 @@ function BuildPanel({
+           onClick={() => {
+-            if (!remote) start(local[target])
++            if (!remote) start(local[target], target === host ? format : '')
+             else if (
+diff --git i/src/Release.php w/src/Release.php
+index c283c38..5d5739c 100644
+--- i/src/Release.php
++++ w/src/Release.php
+@@ -93,2 +93,19 @@ final class Release
+ 
++    public static function extension(string $format): string
++    {
++        if ($format === '') {
++            return 'zip';
++        }
++        $allowed = match (PHP_OS_FAMILY) {
++            'Windows' => ['exe', 'msi', 'msix'],
++            'Darwin' => ['dmg', 'pkg'],
++            'Linux' => ['appimage', 'flatpak', 'pacman', 'deb', 'rpm'],
++            default => [],
++        };
++        if (!in_array($format, $allowed, true)) {
++            throw new \InvalidArgumentException('Unsupported desktop package format.');
++        }
++        return ['appimage'=>'AppImage', 'pacman'=>'pkg.tar.zst'][$format] ?? $format;
++    }
++
+     private function desktop(): void
+@@ -99,2 +116,19 @@ final class Release
+             : ["$this->sdk/surface"];
++        $format = $this->job['argument'] ?? '';
++        if ($format !== '') {
++            $extension = self::extension($format);
++            if (!str_ends_with($this->output, '.'.$extension)) {
++                throw new RuntimeException('Unexpected package extension.');
++            }
++            $windows = PHP_OS_FAMILY === 'Windows';
++            $args = [...$command, 'build', $this->project, $this->output, $windows ? '-Format' : '--format', $format];
++            if ($this->config['mode'] === 'production') {
++                $args[] = $windows ? '-Release' : '--release';
++            }
++            $this->call($args, [
++                'SURFACE_MACOS_APP_ID'=>$this->config['appId'], 'SURFACE_MACOS_LABEL'=>$this->config['label'],
++                'SURFACE_APP_BUILD'=>$this->config['code'],
++            ]);
++            return;
++        }
+         $this->call([...$command, 'build', $this->project, $target]);
+diff --git i/src/Workspace.php w/src/Workspace.php
+index af2d2fd..c42292d 100644
+--- i/src/Workspace.php
++++ w/src/Workspace.php
+@@ -328,2 +328,5 @@ final class Workspace
+                 $argument = (string) ($input['argument'] ?? '');
++                if ($task === 'build') {
++                    Release::extension($argument);
++                }
+                 if ($task === 'remote') {
+@@ -385,3 +388,4 @@ final class Workspace
+             } else {
+-                $ext = ['build'=>'zip', 'android'=>'apk', 'aab'=>'aab', 'ipa'=>'ipa', 'ota'=>'zip'][$task] ?? null;
++                $ext = $task === 'build' ? Release::extension($job['argument'] ?? '')
++                    : (['android'=>'apk', 'aab'=>'aab', 'ipa'=>'ipa', 'ota'=>'zip'][$task] ?? null);
+                 if ($task === 'remote') {
+diff --git i/tests/studio.php w/tests/studio.php
+index f0e0ce1..6a01923 100644
+--- i/tests/studio.php
++++ w/tests/studio.php
+@@ -32,2 +32,17 @@ try {
+     $queue = ['action' => 'queue', 'id' => $id];
++    foreach (['../app', '--release', 'ipa', 'apk'] as $format) {
++        try {
++            $studio->action($queue + ['task' => 'build', 'argument' => $format]);
++            throw new RuntimeException('Unexpected desktop format accepted');
++        } catch (InvalidArgumentException) {
++        }
++    }
++    $expected = match (PHP_OS_FAMILY) {
++        'Linux' => ['appimage'=>'AppImage', 'flatpak'=>'flatpak', 'pacman'=>'pkg.tar.zst', 'deb'=>'deb', 'rpm'=>'rpm'],
++        'Darwin' => ['dmg'=>'dmg', 'pkg'=>'pkg'],
++        'Windows' => ['exe'=>'exe', 'msi'=>'msi', 'msix'=>'msix'],
++    };
++    foreach ([''=>'zip'] + $expected as $format => $extension) {
++        ensure(Studio\Release::extension($format) === $extension, 'Wrong artifact extension');
++    }
+     try {

@@ -21,6 +21,22 @@ case "$mode" in
         grep -F APPLE_SIGN_IDENTITY "$work/log"
         "$sdk/surface" build templates "$app" --platform macos
         codesign --verify --deep --strict "$app"
+        export SURFACE_MACOS_LABEL='Test App'
+        "$sdk/surface" build templates "$work/Install.dmg" --platform macos --format dmg
+        hdiutil attach -readonly -nobrowse -mountpoint "$work/mount" "$work/Install.dmg"
+        trap 'hdiutil detach "$work/mount" || exit 1; rm -rf -- "$work"' EXIT
+        codesign --verify --deep --strict "$work/mount/Test App.app"
+        check_version "$work/mount/Test App.app/Contents/Info.plist"
+        [[ "$(readlink "$work/mount/Applications")" == /Applications ]]
+        hdiutil detach "$work/mount"
+        trap 'rm -rf -- "$work"' EXIT
+        "$sdk/surface" build templates "$work/Install.pkg" --platform=macos --format=pkg
+        pkgutil --payload-files "$work/Install.pkg" >"$work/files"
+        grep -F 'Test App.app/Contents/MacOS/surface.bin' "$work/files"
+        if "$sdk/surface" build templates "$work/Install.pkg" --format pkg; then exit 1; fi
+        if "$sdk/surface" build templates --platform ios --format ipa; then exit 1; fi
+        if "$sdk/surface" build templates --platform macos --format ipa; then exit 1; fi
+        unset SURFACE_MACOS_LABEL
         root="$(cd "$(dirname "$0")/.." && pwd -P)"
         mkdir -p "$work/project/vendor/composer"
         touch "$work/project/app.php"

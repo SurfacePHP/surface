@@ -62,6 +62,17 @@ try {
     Pop-Location
 }
 
+Push-Location "$PSScriptRoot/installer"
+try {
+    # Build from the crate directory to pick up the static CRT setting.
+    cargo build --locked --target $target --profile $Profile --target-dir "$root/target/windows-installer"
+    if ($LASTEXITCODE -ne 0) { throw 'Windows installer build failed.' }
+    foreach ($tool in 'surface-setup.exe', 'surface-pack.exe') {
+        Copy-Item "$root/target/windows-installer/$target/$buildProfile/$tool" "$root/target/$target/$buildProfile/$tool"
+    }
+} finally {
+    Pop-Location
+}
 php "$PSScriptRoot/stage-sdk.php" $php "$root/target/$target/$buildProfile" $destination
 if ($LASTEXITCODE -ne 0) { throw 'Could not stage the Windows SDK.' }
 Write-Host "Windows SDK installed at $destination"

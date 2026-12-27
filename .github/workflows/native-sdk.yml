@@ -282,7 +282,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libsecret-1-0 libgtk-4-1 libwebkitgtk-6.0-4 libasound2t64 \
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good xvfb xauth at-spi2-core mesa-vulkan-drivers \
-            libzip4t64 libonig5 libsodium23 libcurl4t64 libicu74
+            libzip4t64 libonig5 libsodium23 libcurl4t64 libicu74 rpm
       - name: Test the Linux binaries from the release build
         if: inputs.candidate
         run: |
@@ -327,6 +327,8 @@ jobs:
         run: |
           SURFACE_TEST_CORE=1 bash tests/cli.sh dist/surface-sdk-release/surface
           bash tests/linux-release.sh dist/surface-sdk-release/surface deb
+          bash tests/linux-release.sh dist/surface-sdk-release/surface rpm
+          bash tests/linux-versions.sh deb rpm
           php tests/preview-protocol.php dist/surface-sdk-release/surface
           php tests/update-sdk.php
       - name: Test native runtime in Xvfb
@@ -505,6 +507,9 @@ jobs:
       - name: Verify cached archives and recovery before compiling the SDK
         if: inputs.candidate
         run: ./tests/windows-runtime-cache.ps1 -Archives .surface/windows/php-8.5.12
+      - name: Test per-user setup, recovery, shortcuts and uninstall
+        working-directory: platform/windows/installer
+        run: cargo test --locked --target x86_64-pc-windows-msvc
       - name: Validate Core metadata before compiling the full SDK
         run: php scripts/prepare-nsh.php --features=
       - uses: ./.github/actions/rc-catalog
@@ -531,6 +536,9 @@ jobs:
           $sdk = "$PWD/dist/surface-sdk-windows-x64-release"
           & "$sdk/surface.cmd" check templates
           if ($LASTEXITCODE -ne 0) { throw 'Native CLI check failed' }
+      - name: Package, install and remove a Windows application
+        timeout-minutes: 8
+        run: ./tests/windows-installer.ps1 dist/surface-sdk-windows-x64-release
       - name: Verify Authenticode with an ephemeral certificate
         run: ./tests/windows-release.ps1 dist/surface-sdk-windows-x64-release
       - name: Package SDK and verify ZIP update and rollback

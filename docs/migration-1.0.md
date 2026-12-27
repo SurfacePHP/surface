@@ -4,6 +4,37 @@ Use a copy of your app and a new SDK directory first. The local channel
 contains prerelease packages. Keep the old SDK, its release folder and
 the previous app build until you have verified your data and rollback.
 
+## Packaging an existing project with RC.3
+
+- Keep writable files outside the installation directory. Save an app
+  data backup before the first upgrade. Use a stable reverse-DNS ID,
+  increment the version, and keep using the same package type and signer.
+  Switching between EXE, MSI and MSIX can produce separate installations.
+- Windows: set `SURFACE_APP_ID`, `SURFACE_APP_LABEL`, `SURFACE_APP_VERSION`
+  (`X.Y.Z`), `SURFACE_APP_PUBLISHER` and optionally `SURFACE_WINDOWS_ICON`
+  (ICO for Setup shortcuts and MSIX tiles). `--installer` means `--format exe`.
+  Close the running app before updating. If Setup detects a conflicting
+  user file or an ambiguous `.surface-old` directory, back up both versions
+  and move the conflict aside before retrying. Uninstall through Settings.
+  MSI needs WiX 3.14 (`WIX`); MSIX needs the Windows SDK and a publisher
+  matching the signing certificate subject (`SURFACE_MSIX_PUBLISHER`).
+  `--release` uses `SURFACE_WINDOWS_CERT_THUMBPRINT`. Unsigned MSIX files
+  are for inspection. End users need a trusted signature and the x64 VC++
+  runtime. MSIX application data can be removed during uninstall.
+- macOS: set `SURFACE_MACOS_APP_ID`, `SURFACE_MACOS_LABEL`,
+  `SURFACE_APP_VERSION`, `SURFACE_APP_BUILD` and optionally `SURFACE_MACOS_ICON`
+  (ICNS). Drag the signed app from the DMG to Applications or use Installer
+  for the PKG. Keep the app name and bundle ID stable on updates. Remove
+  the app from Applications to uninstall. Release builds need
+  `SURFACE_MACOS_SIGN_IDENTITY` (Developer ID Application); PKG also needs
+  `SURFACE_MACOS_INSTALLER_IDENTITY` (Developer ID Installer). Notarization
+  and stapling remain separate steps before public distribution.
+- Linux packages keep their existing dependencies and GPG signing flow.
+  For Android retain the upload key and increase the version code. For iOS,
+  keep your provisioning profile outside the project; `--format ipa` uses
+  the existing device signing flow and writes `SurfacePHP.ipa` under the
+  device build directory. No store submission is performed.
+
 ## Try the new SDK alongside 0.6.1
 
 On Windows and macOS, follow `START-HERE.md` in the matching kit for

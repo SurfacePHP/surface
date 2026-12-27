@@ -8,6 +8,18 @@ $cert = Get-Item -LiteralPath "Cert:\CurrentUser\My\$thumb"
 if (-not $cert.HasPrivateKey) { throw 'The signing certificate has no private key.' }
 $sign = @{Certificate=$cert; HashAlgorithm='SHA256'}
 if ($env:SURFACE_WINDOWS_TIMESTAMP_URL) { $sign.TimestampServer = $env:SURFACE_WINDOWS_TIMESTAMP_URL }
+if ($Executable -like '*.msix') {
+    $tool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\signtool.exe" |
+        Sort-Object FullName -Descending | Select-Object -First 1
+    if (!$tool) { throw 'MSIX signing requires SignTool in the Windows SDK.' }
+    $options = @('sign','/sha1',$thumb,'/fd','SHA256')
+    if ($env:SURFACE_WINDOWS_TIMESTAMP_URL) { $options += '/tr',$env:SURFACE_WINDOWS_TIMESTAMP_URL,'/td','SHA256' }
+    & $tool.FullName @options $Executable
+    if ($LASTEXITCODE) { throw 'MSIX signing failed; check SURFACE_MSIX_PUBLISHER against the certificate subject.' }
+    & $tool.FullName verify /pa $Executable
+    if ($LASTEXITCODE) { throw 'MSIX verification failed.' }
+    exit 0
+}
 $result = Set-AuthenticodeSignature -LiteralPath $Executable @sign
 $checked = Get-AuthenticodeSignature -LiteralPath $Executable
 if ($result.Status -ne 'Valid' -or $checked.Status -ne 'Valid' -or $checked.SignerCertificate.Thumbprint -ne $thumb) {
