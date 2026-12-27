@@ -186,13 +186,14 @@ function tapNode(array $node): void
 
 function findAppButton(array $tree, string $label): ?array
 {
-    return array_find($tree, static fn($node) => (
-        $node['package'] === PACKAGE
+    return array_find(
+        $tree,
+        static fn($node) => $node['package'] === PACKAGE
         && $node['class'] === 'android.widget.Button'
         && $node['enabled'] === 'true'
         && $node['clickable'] === 'true'
-        && in_array($label, [$node['text'], $node['content-desc']], true)
-    ));
+        && in_array($label, [$node['text'], $node['content-desc']], true),
+    );
 }
 
 function appButton(string $label): array
