@@ -25,10 +25,14 @@ jobs:
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
         with:
           php-version: '8.5'
-          extensions: ffi
+          extensions: ffi, zip
           tools: composer:v2
       - run: |
+          composer install --no-dev --no-interaction --prefer-dist
           composer validate --strict packages/battery/composer.json
+          composer validate --strict packages/preferences/composer.json
+          php packages/check.php
+          php packages/preferences/tests/api.php
           php packages/battery/tests/api.php
       - if: runner.os == 'Linux'
         run: |
