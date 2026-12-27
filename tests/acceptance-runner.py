@@ -56,6 +56,30 @@ class Runner(unittest.TestCase):
                 self.assertNotIn("WEBKIT_DISABLE_DMABUF_RENDERER", call.kwargs)
                 self.assertNotIn("GSK_RENDERER", call.kwargs)
 
+    def test_android_features_and_actions_use_separate_emulators(self):
+        self.args.keep_apks = False
+        profiles = Profiles(self.session, Blocked, NotApplicable)
+        profiles.public = {"editor", "clipboard"}
+        apps = profiles.work / "android-plugins"
+        provider = profiles.work / "android-plugins-provider.apk"
+
+        def prepare(name, *args, **options):
+            if name == "android-plugins-provider":
+                args[-1].touch()
+            if name == "android-plugins-build":
+                apps.mkdir()
+                (apps / "results.json").write_text("{}")
+
+        with patch.object(profiles, "command", side_effect=prepare) as command:
+            profiles.native_apps("plugins")
+        runs = [c for c in command.call_args_list if "--case" in c.args]
+        self.assertEqual(len(runs), 2)
+        for call, case in zip(runs, ("features", "actions")):
+            self.assertEqual(call.args[call.args.index("--case"):], ("--case", case))
+            self.assertEqual(call.kwargs["SURFACE_ANDROID_SMALL_DISPLAY"], "1")
+            self.assertEqual(call.kwargs["SURFACE_ANDROID_TEST_WORK"], str(self.root / f"avd-android-plugins-{case}"))
+            self.assertEqual(call.args[call.args.index("--provider") + 1], provider)
+
     def test_wine_release_assets(self):
         assets = runpy.run_path(str(Path(__file__).with_name("windows-wine.py")))["release_assets"]
         sdk = self.root / "Installed SDK"

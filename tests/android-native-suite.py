@@ -74,6 +74,14 @@ def run(case, directory, builds, args):
         if passed:
             installed = verify_installed(adb("shell", "dumpsys", "package", app).decode(), build)
         if not passed:
+            if case == "features":
+                # Hosted reports retain only digests of the screenshots and
+                # raw logs. Emit the failing sections without any event data.
+                summary = directory / "observations.json"
+                if summary.is_file():
+                    failed = [name for name, row in json.loads(summary.read_bytes()).items()
+                              if row["status"] == "FAIL"]
+                    print("Failed NSH sections:", failed, flush=True)
             (directory / "failure.png").write_bytes(adb("exec-out", "screencap", "-p"))
         return {"status": "PASS" if passed else "FAIL", "command": cmd, "seconds": round(time.monotonic() - start, 2),
                 "exit": result.returncode, "apkSha256": build["apkSha256"], "testSha256": digest(runner),

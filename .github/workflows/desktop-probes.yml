@@ -93,7 +93,7 @@ jobs:
             zbar-tools qrencode fonts-dejavu-core dbus-x11 python3-dbus python3-gi gnome-keyring xclip
           # surface-web.bin uses GTK 3; NSH's embedded WebView uses GTK 4.
           if [[ '${{ matrix.suite }}' == web || '${{ matrix.suite }}' == frameworks ]]; then
-            sudo apt-get install -y libwebkit2gtk-4.1-0 poppler-utils bubblewrap
+            sudo apt-get install -y libwebkit2gtk-4.1-0 bubblewrap
           fi
           if [[ '${{ matrix.suite }}' == plugins ]]; then
             sudo apt-get install -y desktop-file-utils libglib2.0-bin zenity file
@@ -102,7 +102,11 @@ jobs:
           cargo build --locked --manifest-path tests/x11/Cargo.toml --target-dir tests/x11/target
       - name: Prepare locked framework fixtures
         if: endsWith(matrix.suite, 'frameworks')
-        run: PHP_BIN="$(command -v php)" SURFACE_WEB_FIXTURES="$RUNNER_TEMP/frameworks" bash tests/web-frameworks/prepare.sh
+        run: |
+          # Both the desktop and Android probes verify downloaded PDFs on the host.
+          sudo apt-get install -y poppler-utils
+          command -v pdftotext
+          PHP_BIN="$(command -v php)" SURFACE_WEB_FIXTURES="$RUNNER_TEMP/frameworks" bash tests/web-frameworks/prepare.sh
       - name: Install the Android build tools for both runtime architectures
         if: matrix.suite == 'apks' || startsWith(matrix.suite, 'android-')
         run: |

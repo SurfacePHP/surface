@@ -307,9 +307,11 @@ class Profiles:
                     shutil.copyfile(path, folder / path.name)
         if not self.case(prefix + "-build", "build", "Build and inspect " + ", ".join(wanted), build):
             return
-        batches = [("main", [k for k in names if k not in ("features", "actions", "scan", "radio")]),
-                   ("actions", [k for k in ("actions", "features") if k in names]),
-                   ("scan", ["scan"] if "scan" in names else [])]
+        # The actions fixture changes radios, location providers and the TTS
+        # service. Give the NSH keyboard and speech probes a fresh system.
+        isolated = ("features", "actions", "scan")
+        batches = [("main", [k for k in names if k != "radio" and k not in isolated])]
+        batches.extend((case, [case]) for case in isolated if case in names)
         for label, batch in batches:
             if not batch:
                 continue

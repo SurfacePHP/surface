@@ -184,26 +184,20 @@ function tapNode(array $node): void
     tap(($x + $right) / 2, ($y + $bottom) / 2);
 }
 
+function findAppButton(array $tree, string $label): ?array
+{
+    return array_find($tree, static fn($node) => (
+        $node['package'] === PACKAGE
+        && $node['class'] === 'android.widget.Button'
+        && $node['enabled'] === 'true'
+        && $node['clickable'] === 'true'
+        && in_array($label, [$node['text'], $node['content-desc']], true)
+    ));
+}
+
 function appButton(string $label): array
 {
-    return until(
-        static function () use ($label) {
-            foreach (nodes() as $node) {
-                if (
-                    $node['package'] === PACKAGE
-                    && $node['class'] === 'android.widget.Button'
-                    && $node['enabled'] === 'true'
-                    && $node['clickable'] === 'true'
-                    && in_array($label, [$node['text'], $node['content-desc']], true)
-                ) {
-                    return $node;
-                }
-            }
-            return null;
-        },
-        'Missing app button: ' . $label,
-        20,
-    );
+    return until(static fn() => findAppButton(nodes(), $label), 'Missing app button: ' . $label, 20);
 }
 
 function bands(string $image, int $x, int $min, callable $test): array

@@ -67,7 +67,8 @@ function inspectEditors(): void
         'Initial ref writes',
     );
     $image = capture('editors');
-    $tree = nodes();
+    // UIAutomator can briefly have no hierarchy while Android moves focus.
+    $tree = until(static fn() => nodes(), 'Editor hierarchy', 8);
     writeJson(ARTIFACTS . '/editors.json', $tree);
     $isInput = static fn($node) => (
         $node['package'] === PACKAGE
@@ -75,9 +76,9 @@ function inspectEditors(): void
         && $node['class'] === 'android.widget.EditText'
     );
     $inputs = array_values(array_filter($tree, $isInput));
-    ensure(count($inputs) === 3, 'Expected three text input connections');
-    $inspect = array_find($tree, static fn($n) => $n['package'] === PACKAGE && $n['content-desc'] === 'Inspect');
-    $focus = array_find($tree, static fn($n) => $n['package'] === PACKAGE && $n['content-desc'] === 'Focus');
+    ensure(count($inputs) === 3, 'Expected three text input connections, got ' . count($inputs));
+    $inspect = findAppButton($tree, 'Inspect');
+    $focus = findAppButton($tree, 'Focus');
     ensure($inspect !== null && $focus !== null, 'Inspect and Focus controls');
     $size = observed('term-size');
     ensure($size['cols'] > 10 && $size['rows'] >= 3, 'Terminal dimensions');
@@ -331,6 +332,8 @@ foreach (['editors', 'plots', 'services', 'speech'] as $section) {
         $results[$section] = ['status' => 'PASS'];
     } catch (Throwable $e) {
         $results[$section] = ['status' => 'FAIL', 'reason' => $e->getMessage()];
+        // Preserve the first failure even if the device goes away during capture.
+        writeJson(ARTIFACTS . '/observations.json', $results);
         capture("failed-$section");
     }
     $results[$section]['events'] = observations($section);
