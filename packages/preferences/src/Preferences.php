@@ -41,7 +41,7 @@ final readonly class Preferences
     public function set(string $key, bool|int|float|string|array $value): void
     {
         $path = $this->path($key);
-        if (is_array($value) && (!array_is_list($value) || !array_all($value, 'is_string'))) {
+        if (is_array($value) && (!array_is_list($value) || !array_all($value, static fn($item) => is_string($item)))) {
             throw new InvalidArgumentException('Preferences accept only lists of strings as arrays.');
         }
         $this->storage->writeJson($path, $value);
@@ -57,7 +57,7 @@ final readonly class Preferences
         if (is_scalar($value) && (!is_float($value) || is_finite($value))) {
             return $value;
         }
-        if (is_array($value) && array_all($value, 'is_string')) {
+        if (is_array($value) && array_all($value, static fn($item) => is_string($item))) {
             return $value;
         }
         throw new UnexpectedValueException('Invalid stored preference.');
