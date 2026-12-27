@@ -32,6 +32,38 @@ fn catalog_components_mount_in_headless_engine() {
 }
 
 #[test]
+fn shortcut_input_records_and_clears_through_the_php_event_bridge() {
+    use nsh_core::platform::{Idiom, Os};
+    use serde_json::json;
+    use std::sync::{Arc, Mutex};
+    use surface_nsh_backend::{root_with_dispatcher, Dispatcher};
+
+    let node = Node::from_json(&json!({
+        "id":"recorder","type":"nsh","props":{"component":"ShortcutInput",
+        "attributes":{"placeholder":"Record shortcut"},"events":["change"],"class":"h-12"}
+    })).unwrap();
+    let changes = Arc::new(Mutex::new(Vec::new()));
+    let events = changes.clone();
+    let frame = node.clone();
+    let dispatcher = Dispatcher(Arc::new(move |event| {
+        assert_eq!((event.id.as_str(), event.name), ("recorder", "change"));
+        events.lock().unwrap().push(event.value.unwrap());
+        Ok(frame.clone())
+    }));
+    let mut config = EngineConfig::new(root_with_dispatcher(node, Some(dispatcher)));
+    config.environment.os = Os::Linux;
+    config.environment.idiom = Idiom::Desktop;
+    let mut app = nsh_testing::Headless::start(config).unwrap();
+    app.wait_for("Record shortcut").unwrap();
+    app.press_key("tab").unwrap();
+    app.press_key("ctrl+k").unwrap();
+    app.wait_for("Ctrl+K").unwrap();
+    app.press_key("backspace").unwrap();
+    app.wait_for("Record shortcut").unwrap();
+    assert_eq!(*changes.lock().unwrap(), [json!({"value":"ctrl+k"}), json!({"value":""})]);
+}
+
+#[test]
 fn nsh_unknown_component_errors_visibly() {
     let node = Node::from_json(&serde_json::json!({
         "id": "x", "type": "nsh",

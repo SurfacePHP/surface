@@ -3,6 +3,56 @@ use nsh_engine::EngineConfig;
 use surface_nsh_backend::{Dispatcher, Node, root_with_dispatcher};
 use serde_json::json;
 
+#[cfg(feature = "files")]
+#[test]
+fn file_dialog_preserves_php_selection_and_cancellation_shapes() {
+    use nsh_core::file_dialog::{FileRequest, OpenDialogKind};
+    for (folders, multiple, paths) in [
+        (false, false, vec!["one.txt"]),
+        (false, true, vec!["one.txt", "two.txt"]),
+        (true, false, vec!["docs"]),
+        (true, true, vec!["docs", "photos"]),
+        (false, false, vec![]),
+        (true, true, vec![]),
+    ] {
+        let initial = Node::from_json(&json!({
+            "id":"choose","type":"button","props":{"text":"Choose"}
+        })).unwrap();
+        let expected = if paths.is_empty() { json!(null) } else { json!(paths) };
+        let button = initial.clone();
+        let dispatcher = Dispatcher(Arc::new(move |event| {
+            if event.name == "click" {
+                let mut pending = button.clone();
+                pending.props.insert("_surfaceCalls".into(), json!([{
+                    "id":"open","method":"FileDialog.open",
+                    "arguments":[{"multiple":multiple,"folders":folders,"title":"Pick"}]
+                }]));
+                return Ok(pending);
+            }
+            assert_eq!(event.name, "__service_result");
+            let result = event.value.unwrap();
+            assert_eq!(result["ok"], true, "{result}");
+            assert_eq!(result["value"], expected);
+            Ok(Node::from_json(&json!({
+                "id":"status","type":"text","props":{"text":"Dialog answered"}
+            })).unwrap())
+        }));
+        let mut app = nsh_testing::Headless::start(EngineConfig::new(
+            root_with_dispatcher(initial, Some(dispatcher))
+        )).unwrap();
+        app.wait_for("Choose").unwrap();
+        app.on_open_dialog(paths.into_iter().map(Into::into).collect()).unwrap();
+        app.press("Choose").unwrap();
+        app.wait_for("Dialog answered").unwrap();
+        let [FileRequest::OpenDialog(dialog)] = app.screen().file_requests() else {
+            panic!("Expected one open dialog");
+        };
+        assert_eq!(dialog.title.as_deref(), Some("Pick"));
+        assert_eq!(dialog.multiple, multiple);
+        assert_eq!(dialog.kind, if folders { OpenDialogKind::Folders } else { OpenDialogKind::Files });
+    }
+}
+
 #[test]
 fn first_screen_update_preserves_startup_calls() {
     let snapshot = |text: &str| Node::from_snapshot(&json!({

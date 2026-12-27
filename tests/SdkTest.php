@@ -386,6 +386,16 @@ final class SdkTest extends TestCase
         self::assertSame('Count: 2', self::root(App::dispatch('increment', 'click'))['children'][0]['props']['text']);
     }
 
+    public function testShortcutExample(): void
+    {
+        require dirname(__DIR__) . '/examples/nsh-shortcut.php';
+        self::assertSame('ShortcutInput', self::root(App::snapshot())['children'][1]['props']['component']);
+        $frame = self::root(App::dispatch('recorder', 'change', ['value' => 'ctrl+k']));
+        self::assertSame('Recorded: ctrl+k', $frame['children'][2]['props']['text']);
+        $frame = self::root(App::dispatch('recorder', 'change', ['value' => '']));
+        self::assertSame('Unassigned', $frame['children'][2]['props']['text']);
+    }
+
     public function testFormsExample(): void
     {
         require dirname(__DIR__) . '/examples/forms.php';

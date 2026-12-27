@@ -106,7 +106,7 @@ The [SDK](https://github.com/SurfacePHP/surface), [Surface Go](https://github.co
 
 ## 0.6.0 — Native API, performance and signed builds
 
-- [x] Pin NSH 0.11.1 across runtime and backend.
+- [x] Pin NSH 0.10.1 across runtime and backend.
 - [ ] Compare the live catalog against upstream and test dispatch, events, slots and refs.
 - [ ] Exercise signed APK and AAB builds with the new Android runtime.
 - [ ] Verify Authenticode, Developer ID and device IPA builds on their target hosts.

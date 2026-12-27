@@ -419,8 +419,10 @@
     "NshRef::blur()": "public(?Closure $then=null): string",
     "NshRef::call()": "public(string $method, array $arguments=[], ?Closure $then=null): string",
     "NshRef::focus()": "public(?Closure $then=null): string",
+    "NshRef::focusInPlace()": "public(?Closure $then=null): string",
     "NshRef::handle()": "public(): array",
     "NshRef::measure()": "public(Closure $then): string",
+    "NshRef::scrollBy()": "public(float $x, float $y, ?Closure $then=null): string",
     "NshRef::scrollTo()": "public(float $x, float $y, bool $animated=true, ?Closure $then=null): string",
     "Path2D": [
         "final",
