@@ -31,6 +31,7 @@ impl Test {
                 std::process::id()
             ),
         };
+        CURRENT_USER.create(&places.registry).unwrap();
         Self {
             _work: work,
             places,
@@ -156,6 +157,78 @@ fn a_rename_cannot_replace_a_foreign_desktop_shortcut() {
     for folder in [&test.places.start_menu, &test.places.desktop] {
         assert!(folder.join("Hello.lnk").exists());
     }
+}
+
+#[test]
+fn locked_desktop_link_restores_the_start_menu_on_update_and_uninstall() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let test = Test::new("locked");
+    test.places.register(&app(), None, &test.dir, true).unwrap();
+    let start = test.places.start_menu.join("Hello.lnk");
+    let desktop = test.places.desktop.join("Hello.lnk");
+    let bytes = std::fs::read(&start).unwrap();
+    let lock = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(1)
+        .open(&desktop)
+        .unwrap();
+    let mut updated = app();
+    updated.name = "New name".into();
+    assert!(
+        test.places
+            .register(&updated, Some(&app()), &test.dir, false)
+            .is_err()
+    );
+    assert_eq!(std::fs::read(&start).unwrap(), bytes);
+    assert!(!test.places.start_menu.join("New name.lnk").exists());
+    assert!(test.places.unregister_from(&app(), &test.dir).is_err());
+    assert_eq!(std::fs::read(&start).unwrap(), bytes);
+    assert_eq!(test.value("DisplayName"), "Hello");
+    drop(lock);
+    test.places.unregister_from(&app(), &test.dir).unwrap();
+    assert!(!start.exists() && !desktop.exists());
+}
+
+#[test]
+fn late_size_error_rolls_back_registry_writes_and_new_links() {
+    let test = Test::new("late");
+    test.places.register(&app(), None, &test.dir, true).unwrap();
+    let start = test.places.start_menu.join("Hello.lnk");
+    let before = std::fs::read(&start).unwrap();
+    let mut updated = app();
+    updated.name = "Replacement".into();
+    updated.version = "2.0.0".into();
+    // EstimatedSize is written after the display name, version and link hashes.
+    std::fs::rename(&test.dir, test.dir.with_extension("moved")).unwrap();
+    assert!(
+        test.places
+            .register(&updated, Some(&app()), &test.dir, true)
+            .is_err()
+    );
+    assert_eq!(test.value("DisplayName"), "Hello");
+    assert_eq!(test.value("DisplayVersion"), "1.2.3");
+    assert_eq!(std::fs::read(&start).unwrap(), before);
+    for folder in [&test.places.start_menu, &test.places.desktop] {
+        assert!(!folder.join("Replacement.lnk").exists());
+    }
+    test.places.unregister_from(&app(), &test.dir).unwrap();
+    assert!(!start.exists());
+}
+
+#[test]
+fn a_foreign_registry_subkey_prevents_deletion_and_restores_both_shortcuts() {
+    let test = Test::new("subkey");
+    test.places.register(&app(), None, &test.dir, true).unwrap();
+    let other = format!("{}\\{}\\Other", test.places.registry, app().id);
+    CURRENT_USER.create(&other).unwrap();
+    assert!(test.places.unregister_from(&app(), &test.dir).is_err());
+    assert!(CURRENT_USER.open(&other).is_ok());
+    assert_eq!(test.value("DisplayName"), "Hello");
+    for folder in [&test.places.start_menu, &test.places.desktop] {
+        assert!(folder.join("Hello.lnk").exists());
+    }
+    CURRENT_USER.remove_tree(&other).unwrap();
+    test.places.unregister_from(&app(), &test.dir).unwrap();
 }
 
 #[test]

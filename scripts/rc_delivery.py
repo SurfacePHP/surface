@@ -139,8 +139,10 @@ def sdk_contents(sdk, target, pins, catalog):
                     require(exe.read(2) == b"MZ", "Missing Windows executable: " + name)
         require(entries["composer.phar"] == COMPOSER and entries["studio/src/Release.php"] == STUDIO_WORKER,
                 "Different Composer or Studio worker")
-        require(entries["studio/src/Workspace.php"] == "abac02326fed0cc0872f9a98254cb4785125bccb224eebbf1bcd0590995a34a6"
-                and b"desktop-format" in z.read("studio/public/build/app.js"), "Missing Studio package selection")
+        ui = z.read("studio/public/build/app.js")
+        require(entries["studio/src/Workspace.php"] == "0f75fa8037b770eb54af1fa0aee104e61ce256c03ab6c95b21a87e82a8719b4a"
+                and entries["studio/src/Home.php"] == "d4888ece596f335bbac71a8f1e17d5be96d9baa8c39c34ca4c6e155091b579c0"
+                and b"desktop-format" in ui and b"Download signature" in ui, "Missing Studio package controls")
         template(z.read("studio/templates/surface-build.yml"), pins["sdk"])
         for name in ("start.php", "mcp.php", "public/index.php", "public/build/app.js",
                      "public/build/app.css", "vendor/autoload.php"):

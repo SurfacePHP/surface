@@ -51,8 +51,11 @@ surface build hello --platform ios --format ipa --release
 Studio's **New build → This computer → Package format** keeps ZIP as
 the default. Choose a format available on your machine. Production
 packages use `--release`; supply the signing configuration before
-starting Studio. On Linux keep the adjacent `.sig` with the downloaded
-package. Remote builds still use their existing workflow formats.
+starting Studio. For signed Linux packages, use **Download** and
+**Download signature** in the completed job. Keep the `.sig` next to
+the package and verify it with `gpg --verify build-7.deb.sig build-7.deb`
+(substitute your filenames and check the signing key fingerprint).
+Remote builds still use their existing workflow formats.
 
 ## Changes for RC.2
 

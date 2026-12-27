@@ -513,6 +513,8 @@ jobs:
       - name: Test per-user setup, recovery, shortcuts and uninstall
         working-directory: platform/windows/installer
         run: cargo test --locked --target x86_64-pc-windows-msvc
+      - name: Verify SDK rollback with persistent and transient Windows locks
+        run: ./tests/windows-rollback.ps1
       - name: Validate Core metadata before compiling the full SDK
         run: php scripts/prepare-nsh.php --features=
       - uses: ./.github/actions/rc-catalog

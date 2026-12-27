@@ -42,6 +42,7 @@ class RequiredJobs(unittest.TestCase):
 
     def test_installer_steps_are_mandatory(self):
         for name in ("Test per-user setup, recovery, shortcuts and uninstall",
+                     "Verify SDK rollback with persistent and transient Windows locks",
                      "Package, install and remove a Windows application",
                      "Verify Authenticode with an ephemeral certificate"):
             windows = next(job for job in self.jobs if job["name"] == "sdk / windows")

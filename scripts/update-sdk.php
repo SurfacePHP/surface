@@ -207,23 +207,51 @@ function extractSdk(string $archive, string $root): string
     return count($items) === 1 && is_dir("$root/$items[0]") ? "$root/$items[0]" : $root;
 }
 
+function moveSdkDirectory(string $from, string $to): void
+{
+    // A Windows process can briefly hold a file without FILE_SHARE_DELETE.
+    // Retry only the individual move, never the entire swap or the download.
+    $deadline = hrtime(true) + 8_000_000_000;
+    $waiting = false;
+    while (true) {
+        clearstatcache(true);
+        ensure(is_dir($from) && !is_link($from), "Missing SDK directory: $from");
+        ensure(!file_exists($to) && !is_link($to), "SDK destination already exists: $to");
+        try {
+            rename($from, $to);
+            clearstatcache(true);
+            return;
+        } catch (RuntimeException $error) {
+            if (PHP_OS_FAMILY !== 'Windows' || hrtime(true) >= $deadline
+                || !preg_match('/\(code: (5|32|33)\)/', $error->getMessage())) {
+                throw $error;
+            }
+            if (!$waiting) {
+                fwrite(STDERR, "Waiting for Windows to release the SDK directory: $from\n");
+                $waiting = true;
+            }
+            usleep(200000);
+        }
+    }
+}
+
 function replaceSdk(string $root, string $replacement, string $backup, string $work): void
 {
     try {
         if (file_exists($backup)) {
             validateSdk($backup);
-            rename($backup, "$work/older");
+            moveSdkDirectory($backup, "$work/older");
         }
-        rename($root, $backup);
+        moveSdkDirectory($root, $backup);
         try {
-            rename($replacement, $root);
+            moveSdkDirectory($replacement, $root);
         } catch (Throwable $error) {
-            rename($backup, $root);
+            moveSdkDirectory($backup, $root);
             throw $error;
         }
     } catch (Throwable $error) {
         if (is_dir("$work/older") && !file_exists($backup)) {
-            rename("$work/older", $backup);
+            moveSdkDirectory("$work/older", $backup);
         }
         throw $error;
     }
@@ -262,11 +290,11 @@ try {
     if ($rollback) {
         ensure(is_dir($backup), 'No previous SDK version is available');
         $restored = validateSdk($backup);
-        rename($backup, "$work/restore");
+        moveSdkDirectory($backup, "$work/restore");
         try {
             replaceSdk($root, "$work/restore", $backup, $work);
         } catch (Throwable $error) {
-            rename("$work/restore", $backup);
+            moveSdkDirectory("$work/restore", $backup);
             throw $error;
         }
         echo "SurfacePHP $installed -> $restored\n";

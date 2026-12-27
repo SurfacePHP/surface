@@ -10,12 +10,15 @@ use std::{
     fs, io,
     path::{Path, PathBuf},
 };
+use tempfile::TempDir;
 use windows::{
     Win32::{
+        Storage::FileSystem::MoveFileW,
         System::Com::{
             CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
             CoTaskMemFree, IPersistFile,
         },
+        System::Registry::{HKEY_CURRENT_USER, RegDeleteKeyW},
         UI::Shell::{
             FOLDERID_Desktop, FOLDERID_Programs, FOLDERID_UserProgramFiles, IShellLinkW,
             KF_FLAG_CREATE, SHGetKnownFolderPath, ShellLink,
@@ -23,7 +26,63 @@ use windows::{
     },
     core::{GUID, HSTRING, Interface},
 };
-use windows_registry::{CURRENT_USER, LOCAL_MACHINE};
+use windows_registry::{CURRENT_USER, LOCAL_MACHINE, Transaction};
+
+// Keep each original link on its own volume until the registry change succeeds.
+// MoveFileW refuses to overwrite a link created by somebody else in the meantime.
+#[derive(Default)]
+struct Shortcuts {
+    saved: Vec<(PathBuf, TempDir)>,
+    created: Vec<(PathBuf, String)>,
+}
+
+fn move_link(from: &Path, to: &Path) -> Result<()> {
+    unsafe { MoveFileW(&HSTRING::from(from), &HSTRING::from(to)) }
+        .with_context(|| format!("Cannot move {} to {}", from.display(), to.display()))
+}
+
+impl Shortcuts {
+    fn change(action: impl FnOnce(&mut Self) -> Result<()>) -> Result<()> {
+        let mut links = Self::default();
+        if let Err(error) = action(&mut links) {
+            let mut failures = Vec::new();
+            for (path, hash) in links.created {
+                if link_hash(&path).is_ok_and(|current| current == hash)
+                    && let Err(e) = fs::remove_file(&path)
+                {
+                    failures.push(format!("{}: {e}", path.display()));
+                }
+            }
+            for (path, backup) in links.saved {
+                if let Err(e) = move_link(&backup.path().join("previous"), &path) {
+                    failures.push(format!("{e}; backup: {}", backup.keep().display()));
+                }
+            }
+            if !failures.is_empty() {
+                return Err(error.context(failures.join("; ")));
+            }
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    fn save(&mut self, path: PathBuf) -> Result<()> {
+        let backup = tempfile::tempdir_in(path.parent().context("Missing shortcut folder")?)?;
+        move_link(&path, &backup.path().join("previous"))?;
+        self.saved.push((path, backup));
+        Ok(())
+    }
+
+    fn create(&mut self, path: PathBuf, dir: &Path) -> Result<String> {
+        let stage = tempfile::tempdir_in(path.parent().context("Missing shortcut folder")?)?;
+        let link = stage.path().join("new.lnk");
+        create_shortcut(&link, dir)?;
+        let hash = link_hash(&link)?;
+        move_link(&link, &path)?;
+        self.created.push((path, hash.clone()));
+        Ok(hash)
+    }
+}
 
 /// Where applications are installed and announced for the current user.
 pub struct Places {
@@ -52,27 +111,36 @@ impl Places {
         dir: &Path,
         desktop: bool,
     ) -> Result<()> {
-        let had_desktop =
-            previous.is_some_and(|previous| self.owns_link(previous, &self.desktop, "DesktopLink"));
-        self.check_registration(app, dir, desktop || had_desktop)?;
-        if let Some(previous) = previous.filter(|previous| previous.name != app.name) {
-            self.remove_shortcuts(previous)?;
-        }
-        create_shortcut(&shortcut(&self.start_menu, app), dir)?;
-        if desktop || had_desktop {
-            create_shortcut(&shortcut(&self.desktop, app), dir)?;
-        }
+        let old = previous.unwrap_or(app);
+        ensure!(old.id == app.id, "Application ID mismatch");
+        let desktop = desktop || self.owns_link(old, &self.desktop, "DesktopLink");
+        self.check_registration(app, dir, desktop)?;
+        Shortcuts::change(|links| {
+            self.save_shortcuts(old, links)?;
+            let start = links.create(shortcut(&self.start_menu, app), dir)?;
+            let desktop = desktop
+                .then(|| links.create(shortcut(&self.desktop, app), dir))
+                .transpose()?;
+            self.write_entry(app, dir, &start, desktop.as_deref())
+        })
+    }
 
+    fn write_entry(&self, app: &App, dir: &Path, start: &str, desktop: Option<&str>) -> Result<()> {
+        let transaction = Transaction::new()?;
         let uninstaller = format!("\"{}\"", dir.join(UNINSTALLER).display());
-        let key = CURRENT_USER.create(self.key(app))?;
+        let key = CURRENT_USER
+            .options()
+            .transaction(&transaction)
+            .read()
+            .write()
+            .create()
+            .open(self.key(app))?;
         key.set_string("DisplayName", &app.name)?;
         key.set_string("DisplayVersion", &app.version)?;
         key.set_string("Publisher", app.publisher.as_deref().unwrap_or_default())?;
         key.set_string("DisplayIcon", icon(dir).display().to_string())?;
-        key.set_string("StartLink", link_hash(&shortcut(&self.start_menu, app))?)?;
-        if desktop || had_desktop {
-            key.set_string("DesktopLink", link_hash(&shortcut(&self.desktop, app))?)?;
-        }
+        key.set_string("StartLink", start)?;
+        key.set_string("DesktopLink", desktop.unwrap_or_default())?;
         key.set_string("InstallLocation", dir.display().to_string())?;
         key.set_string("UninstallString", &uninstaller)?;
         key.set_string("QuietUninstallString", format!("{uninstaller} --silent"))?;
@@ -82,6 +150,8 @@ impl Places {
         )?;
         key.set_u32("NoModify", 1)?;
         key.set_u32("NoRepair", 1)?;
+        drop(key);
+        transaction.commit()?;
         Ok(())
     }
 
@@ -113,30 +183,37 @@ impl Places {
             .is_ok_and(|saved| saved == hash)
     }
 
-    fn check_location(&self, app: &App, dir: &Path) -> Result<()> {
-        if let Ok(key) = CURRENT_USER.open(self.key(app)) {
-            ensure!(
-                Path::new(&key.get_string("InstallLocation")?) == dir,
-                "Application ID already registered elsewhere"
-            );
-        }
-        Ok(())
+    fn check_location(&self, app: &App, dir: &Path) -> Result<bool> {
+        let key = match CURRENT_USER.open(self.key(app)) {
+            Ok(key) => key,
+            // HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND). Access errors must propagate.
+            Err(e) if e.code().0 as u32 == 0x80070002 => return Ok(false),
+            Err(e) => return Err(e.into()),
+        };
+        ensure!(
+            Path::new(&key.get_string("InstallLocation")?) == dir,
+            "Application ID already registered elsewhere"
+        );
+        Ok(true)
     }
 
     pub fn unregister_from(&self, app: &App, dir: &Path) -> Result<()> {
-        self.check_location(app, dir)?;
-        self.remove_shortcuts(app)?;
-        if CURRENT_USER.open(self.key(app)).is_ok() {
-            CURRENT_USER.remove_tree(self.key(app))?;
+        if !self.check_location(app, dir)? {
+            return Ok(());
         }
-        Ok(())
+        Shortcuts::change(|links| {
+            self.save_shortcuts(app, links)?;
+            // Never recursively delete third-party keys under our entry.
+            unsafe { RegDeleteKeyW(HKEY_CURRENT_USER, &HSTRING::from(self.key(app))).ok()? };
+            Ok(())
+        })
     }
 
     fn key(&self, app: &App) -> String {
         format!("{}\\{}", self.registry, app.id)
     }
 
-    fn remove_shortcuts(&self, app: &App) -> Result<()> {
+    fn save_shortcuts(&self, app: &App, links: &mut Shortcuts) -> Result<()> {
         for (folder, value) in [
             (&self.start_menu, "StartLink"),
             (&self.desktop, "DesktopLink"),
@@ -144,10 +221,7 @@ impl Places {
             if !self.owns_link(app, folder, value) {
                 continue;
             }
-            match fs::remove_file(shortcut(folder, app)) {
-                Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error.into()),
-                _ => {}
-            }
+            links.save(shortcut(folder, app))?;
         }
         Ok(())
     }

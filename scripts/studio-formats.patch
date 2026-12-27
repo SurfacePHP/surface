@@ -1,8 +1,30 @@
 diff --git i/assets/app.tsx w/assets/app.tsx
-index 5de6b15..ff9e8c1 100644
+index 5de6b15..07e5df2 100644
 --- i/assets/app.tsx
 +++ w/assets/app.tsx
-@@ -1248,2 +1248,8 @@ function BuildPanel({
+@@ -58,2 +58,3 @@ type Job = {
+   output: string | null
++  signedPackage: boolean
+ }
+@@ -1160,3 +1161,3 @@ function Home(initial: State & { token: string }) {
+                     <input type="hidden" name="token" value={initial.token} />
+-                    <button className="button primary">
++                    <button type="submit" className="button primary">
+                       <Download />
+@@ -1164,2 +1165,12 @@ function Home(initial: State & { token: string }) {
+                     </button>
++                    {job.signedPackage && (
++                      <button
++                        type="submit"
++                        className="button"
++                        name="signature"
++                        value="1"
++                      >
++                        Download signature
++                      </button>
++                    )}
+                   </form>
+@@ -1248,2 +1259,8 @@ function BuildPanel({
    const [target, setTarget] = useState(host)
 +  const [format, setFormat] = useState('')
 +  const packages: Record<string, string[]> = {
@@ -11,17 +33,17 @@ index 5de6b15..ff9e8c1 100644
 +    windows: ['exe', 'msi', 'msix'],
 +  }
    const [provider, setProvider] = useState('local')
-@@ -1257,3 +1263,3 @@ function BuildPanel({
+@@ -1257,3 +1274,3 @@ function BuildPanel({
          <label htmlFor="build-target">
 -          Platform and format
 +          Platform
            <select
-@@ -1268,3 +1274,3 @@ function BuildPanel({
+@@ -1268,3 +1285,3 @@ function BuildPanel({
                <option key={id} value={id}>
 -                {name}
 +                {!remote && id === host ? platform : name}
                </option>
-@@ -1287,2 +1293,20 @@ function BuildPanel({
+@@ -1287,2 +1304,20 @@ function BuildPanel({
          </label>
 +        {!remote && target === host && (
 +          <label htmlFor="desktop-format">
@@ -42,11 +64,20 @@ index 5de6b15..ff9e8c1 100644
 +          </label>
 +        )}
        </div>
-@@ -1313,3 +1337,3 @@ function BuildPanel({
+@@ -1313,3 +1348,3 @@ function BuildPanel({
            onClick={() => {
 -            if (!remote) start(local[target])
 +            if (!remote) start(local[target], target === host ? format : '')
              else if (
+diff --git i/src/Home.php w/src/Home.php
+index e314cff..e98ee9b 100644
+--- i/src/Home.php
++++ w/src/Home.php
+@@ -39,3 +39,3 @@ final class Home
+         try {
+-            $file = $workspace->artifact($id);
++            $file = $workspace->artifact($id, $request->request->get('signature') === '1');
+             $response = new BinaryFileResponse($file, headers: ['Content-Type'=>'application/octet-stream'], public: false);
 diff --git i/src/Release.php w/src/Release.php
 index c283c38..5d5739c 100644
 --- i/src/Release.php
@@ -92,23 +123,65 @@ index c283c38..5d5739c 100644
 +        }
          $this->call([...$command, 'build', $this->project, $target]);
 diff --git i/src/Workspace.php w/src/Workspace.php
-index af2d2fd..c42292d 100644
+index af2d2fd..4888dc9 100644
 --- i/src/Workspace.php
 +++ w/src/Workspace.php
-@@ -328,2 +328,5 @@ final class Workspace
+@@ -53,7 +53,11 @@ final class Workspace
+         }
++        $jobs = $this->db->fetchAllAssociative("SELECT jobs.*, json_extract(config,'$.mode') AS mode,
++                CASE WHEN jobs.task='remote' THEN requests.argument END AS remote,
++                json_extract(config,'$.version') AS version FROM jobs LEFT JOIN requests ON requests.job=jobs.id ORDER BY id DESC");
++        foreach ($jobs as $index => $job) {
++            $jobs[$index]['signedPackage'] = $this->hasSignature($job);
++        }
+         return [
+             'projects' => $projects,
+-            'jobs' => $this->db->fetchAllAssociative("SELECT jobs.*, json_extract(config,'$.mode') AS mode,
+-                CASE WHEN jobs.task='remote' THEN requests.argument END AS remote,
+-                json_extract(config,'$.version') AS version FROM jobs LEFT JOIN requests ON requests.job=jobs.id ORDER BY id DESC"),
++            'jobs' => $jobs,
+             'platform' => PHP_OS_FAMILY === 'Darwin' ? 'macOS' : PHP_OS_FAMILY,
+@@ -165,5 +169,15 @@ final class Workspace
+ 
+-    public function artifact(int $id): string
++    private function hasSignature(array $job): bool
+     {
+-        $path = $this->db->fetchOne("SELECT output FROM jobs WHERE id=? AND status='succeeded'", [$id]);
++        return PHP_OS_FAMILY === 'Linux' && $job['task'] === 'build' && $job['mode'] === 'production'
++            && $job['status'] === 'succeeded' && is_string($job['output'])
++            && preg_match('/\.(AppImage|flatpak|pkg\.tar\.zst|deb|rpm)$/D', $job['output'])
++            && is_file($job['output'].'.sig') && !is_link($job['output'].'.sig');
++    }
++
++    public function artifact(int $id, bool $signature = false): string
++    {
++        $job = $this->db->fetchAssociative("SELECT jobs.*, json_extract(config,'$.mode') AS mode
++            FROM jobs LEFT JOIN requests ON requests.job=jobs.id WHERE id=? AND status='succeeded'", [$id]);
++        $path = $job['output'] ?? null;
+         if (!is_string($path) || !is_file($path) || is_link($path) || dirname(realpath($path)) !== $this->data) {
+@@ -171,2 +185,8 @@ final class Workspace
+         }
++        if ($signature) {
++            if (!$this->hasSignature($job)) {
++                throw new InvalidArgumentException('Signature unavailable.');
++            }
++            return $path.'.sig';
++        }
+         return $path;
+@@ -328,2 +348,5 @@ final class Workspace
                  $argument = (string) ($input['argument'] ?? '');
 +                if ($task === 'build') {
 +                    Release::extension($argument);
 +                }
                  if ($task === 'remote') {
-@@ -385,3 +388,4 @@ final class Workspace
+@@ -385,3 +408,4 @@ final class Workspace
              } else {
 -                $ext = ['build'=>'zip', 'android'=>'apk', 'aab'=>'aab', 'ipa'=>'ipa', 'ota'=>'zip'][$task] ?? null;
 +                $ext = $task === 'build' ? Release::extension($job['argument'] ?? '')
 +                    : (['android'=>'apk', 'aab'=>'aab', 'ipa'=>'ipa', 'ota'=>'zip'][$task] ?? null);
                  if ($task === 'remote') {
 diff --git i/tests/studio.php w/tests/studio.php
-index f0e0ce1..6a01923 100644
+index f0e0ce1..0ce82af 100644
 --- i/tests/studio.php
 +++ w/tests/studio.php
 @@ -32,2 +32,17 @@ try {
@@ -129,3 +202,26 @@ index f0e0ce1..6a01923 100644
 +        ensure(Studio\Release::extension($format) === $extension, 'Wrong artifact extension');
 +    }
      try {
+@@ -56,2 +71,22 @@ try {
+     }
++    if (PHP_OS_FAMILY === 'Linux') {
++        $build = $studio->action($queue + ['task'=>'build', 'argument'=>'deb'])['jobId'];
++        $file = realpath($root)."/build-$build.deb";
++        file_put_contents($file, 'package');
++        $db = new PDO("sqlite:$root/studio.sqlite");
++        $db->prepare("UPDATE jobs SET status='succeeded', output=? WHERE id=?")->execute([$file, $build]);
++        $db->prepare("UPDATE requests SET config=? WHERE job=?")->execute(['{"mode":"production"}', $build]);
++        unset($db);
++        ensure($studio->artifact($build) === $file, 'Wrong package');
++        symlink($file, "$file.sig");
++        try {
++            $studio->artifact($build, true);
++            throw new RuntimeException('Accepted linked signature');
++        } catch (InvalidArgumentException) {
++        }
++        unlink("$file.sig");
++        file_put_contents("$file.sig", 'signature');
++        ensure($studio->artifact($build, true) === "$file.sig", 'Missing signature');
++        ensure($studio->state()['jobs'][0]['signedPackage'], 'No signature download');
++    }
+     $studio->action(['action' => 'remove', 'id' => $id]);

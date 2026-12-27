@@ -35,6 +35,7 @@ CHECKS = {
                     "Verify public plugins and build Android launchers", "Verify all public project commands and artifacts"),
     "sdk / windows": ("Verify cached archives and recovery before compiling the SDK",
                       "Test per-user setup, recovery, shortcuts and uninstall",
+                      "Verify SDK rollback with persistent and transient Windows locks",
                       "Test Windows release DLLs", "Build SDK", "Preserve compiled SDK before packaging",
                       "Test embedded PHP CLI", "Package, install and remove a Windows application",
                       "Verify Authenticode with an ephemeral certificate",
