@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 require __DIR__ . '/build-qr.php';
 
-ensure($argc === 2 && str_ends_with($argv[1], '.png') && !file_exists($argv[1]) && !is_link($argv[1]), 'Supply a new PNG path');
+ensure(
+    $argc === 2 && str_ends_with($argv[1], '.png') && !file_exists($argv[1]) && !is_link($argv[1]),
+    'Supply a new PNG path',
+);
 $text = 'SurfacePHP-fixture-123';
 $work = temporary(sys_get_temp_dir(), 'camera-');
 try {

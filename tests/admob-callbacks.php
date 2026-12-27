@@ -55,9 +55,29 @@ try {
         JAVA, $extras);
     ensure(count($stubs) === 24, 'Incomplete AdMob fixtures');
     javaInputs([$plugin, $host, $test, __FILE__, __DIR__ . '/jvm-fixtures.php', $fixtures]);
-    javaTest(['javac', '-J-Xmx192m', '-J-XX:ActiveProcessorCount=1', '-J-XX:+UseSerialGC', '--release', '8',
-        '-d', $work, $plugin, $host, $test, ...$stubs], 45, $work);
-    javaTest(['java', '-Xmx128m', '-XX:ActiveProcessorCount=1', '-XX:+UseSerialGC', '-ea', '-cp', $work, 'AdMobCallbacks'], 15, $work);
+    javaTest(
+        [
+            'javac',
+            '-J-Xmx192m',
+            '-J-XX:ActiveProcessorCount=1',
+            '-J-XX:+UseSerialGC',
+            '--release',
+            '8',
+            '-d',
+            $work,
+            $plugin,
+            $host,
+            $test,
+            ...$stubs,
+        ],
+        45,
+        $work,
+    );
+    javaTest(
+        ['java', '-Xmx128m', '-XX:ActiveProcessorCount=1', '-XX:+UseSerialGC', '-ea', '-cp', $work, 'AdMobCallbacks'],
+        15,
+        $work,
+    );
 } finally {
     removeTree($work);
 }

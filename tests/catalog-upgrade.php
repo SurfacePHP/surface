@@ -7,8 +7,14 @@ require_once __DIR__ . '/local-release.php';
 function upgradeContext(string $cli, string $kit, ?string $extra, string $home): array
 {
     $version = trim(file_get_contents(dirname($cli) . '/sdk-version'));
-    $env = ['HOME' => $home, 'TMPDIR' => $home, 'LANG' => 'C.UTF-8', 'PATH' => '/usr/bin:/bin',
-        'COMPOSER_DISABLE_NETWORK' => '1', 'SURFACE_LOCAL_RELEASE' => $kit];
+    $env = [
+        'HOME' => $home,
+        'TMPDIR' => $home,
+        'LANG' => 'C.UTF-8',
+        'PATH' => '/usr/bin:/bin',
+        'COMPOSER_DISABLE_NETWORK' => '1',
+        'SURFACE_LOCAL_RELEASE' => $kit,
+    ];
     if ($extra !== null) {
         $env['SURFACE_PLUGIN_CATALOG'] = $extra;
         $env['SURFACE_PLUGIN_CATALOG_SHA256'] = hash_file('sha256', "$extra/catalog.json");
@@ -24,11 +30,17 @@ function upgradeContext(string $cli, string $kit, ?string $extra, string $home):
     ensure(isset($packages['surfacephp/dev-client']), 'Missing Dev Client');
     unset($packages['surfacephp/dev-client']);
     ksort($packages);
-    $run = static function (array $args, ?string $cwd = null, ?string $fail = null, array $override = []) use ($cli, $home, $env): string {
+    $run = static function (array $args, ?string $cwd = null, ?string $fail = null, array $override = []) use (
+        $cli,
+        $home,
+        $env,
+    ): string {
         $cmd = ['argv' => [$cli, ...$args], 'cwd' => $cwd ?? $home];
         $text = captureAcceptance($cmd, $home, $override + $env, 180);
-        ensure($fail === null ? $cmd['exit'] === 0 : ($cmd['exit'] > 0 && str_contains($text, $fail)),
-            'Expected ' . ($fail ?? 'success') . ': ' . substr($text, -750));
+        ensure(
+            $fail === null ? $cmd['exit'] === 0 : $cmd['exit'] > 0 && str_contains($text, $fail),
+            'Expected ' . ($fail ?? 'success') . ': ' . substr($text, -750),
+        );
         return $text;
     };
     return [$version, $packages, $run];
@@ -69,8 +81,14 @@ function verifyUpgrade(string $project, string $version, array $entries, RcStrea
     unset($actual['state.json']);
     ksort($expected);
     ensure($actual === $expected, 'Missing or stale package files or native libraries');
-    echo "$version ", count($entries), " packages, $files matching files, ", count($expected) - count($entries),
-        ' native assets, ', json_encode(array_count_values($pins), JSON_THROW_ON_ERROR), "\n";
+    echo
+        "$version ",
+        count($entries),
+        " packages, $files matching files, ",
+        count($expected) - count($entries),
+        ' native assets, ',
+        json_encode(array_count_values($pins), JSON_THROW_ON_ERROR),
+        "\n";
 }
 
 function exerciseUpgrade(string $home, array $paths, array $args): void
@@ -78,7 +96,10 @@ function exerciseUpgrade(string $home, array $paths, array $args): void
     [$previousCli, $oldKit, $cli, $kit] = $paths;
     [$oldVersion, $old, $previous] = upgradeContext($previousCli, $oldKit, $args['old-extra'] ?? null, $home);
     [$version, $new, $current] = upgradeContext($cli, $kit, $args['extra'] ?? null, $home);
-    ensure(count($old) === (isset($args['extra']) ? 50 : 34) && array_keys($old) === array_keys($new), 'Different plugin sets');
+    ensure(
+        count($old) === (isset($args['extra']) ? 50 : 34) && array_keys($old) === array_keys($new),
+        'Different plugin sets',
+    );
     $budget = new RcStream();
     $project = "$home/Upgrade Ω";
     $previous(['new', $project]);
@@ -117,8 +138,9 @@ function exerciseUpgrade(string $home, array $paths, array $args): void
             ensure(!is_link($file) && realpath($file) === $file, 'Unexpected artifact link');
             file_put_contents($file, 'truncated-download-test', FILE_APPEND);
             foreach ([['--dry-run'], []] as $flags) {
-                $current(['plugin', 'update', ...$flags], $project, 'SHA-256 mismatch: ' . basename($file),
-                    ['SURFACE_PLUGIN_CATALOG' => $bad]);
+                $current(['plugin', 'update', ...$flags], $project, 'SHA-256 mismatch: ' . basename($file), [
+                    'SURFACE_PLUGIN_CATALOG' => $bad,
+                ]);
                 ensure(localSnapshot($project) === $saved, 'Failed update modified files');
             }
             copy($extra . substr($file, strlen($bad)), $file);
@@ -131,7 +153,10 @@ function exerciseUpgrade(string $home, array $paths, array $args): void
     foreach (['app.php', '.gitignore', '.surface/keep.txt'] as $name) {
         ensure($after[$name] === $saved[$name], "Unrelated file changed: $name");
     }
-    ensure(!str_contains($current(['plugin', 'update', '--dry-run'], $project), ' -> '), 'Repeated plan includes changes');
+    ensure(
+        !str_contains($current(['plugin', 'update', '--dry-run'], $project), ' -> '),
+        'Repeated plan includes changes',
+    );
     ensure(localSnapshot($project) === $after, 'Second dry run changed files');
     $moved = "$home/Relocated project";
     mkdir($moved, 0700);
@@ -147,8 +172,13 @@ umask(0077);
 interruptAcceptance();
 $paths = array_map('realpath', array_splice($argv, 1, 4));
 $args = options(['old-extra', 'extra']);
-ensure(count($paths) === 4 && !in_array(false, $paths, true) && !isset($args[0])
-    && isset($args['extra']) === isset($args['old-extra']), 'Supply previous CLI, old kit, CLI, kit and optionally both extra catalogs');
+ensure(
+    count($paths) === 4
+    && !in_array(false, $paths, true)
+    && !isset($args[0])
+    && isset($args['extra']) === isset($args['old-extra']),
+    'Supply previous CLI, old kit, CLI, kit and optionally both extra catalogs',
+);
 foreach ($args as $key => $path) {
     ensure(is_dir($path), 'Missing extra catalog');
     $args[$key] = realpath($path);

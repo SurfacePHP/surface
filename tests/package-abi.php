@@ -37,9 +37,14 @@ function nativeLibrary(string $file, string $name): Closure
 
 function abiError(array $result): void
 {
-    ensure(count($result) === 2 && $result['ok'] === false && is_string($result['error'])
-        && trim($result['error']) !== '' && !preg_match('/panic|busy|timed out|interrupted/i', $result['error']),
-        'Expected a structured error');
+    ensure(
+        count($result) === 2
+        && $result['ok'] === false
+        && is_string($result['error'])
+        && trim($result['error']) !== ''
+        && !preg_match('/panic|busy|timed out|interrupted/i', $result['error']),
+        'Expected a structured error',
+    );
 }
 
 if (realpath($argv[0]) === __FILE__) {

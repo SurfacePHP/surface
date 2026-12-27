@@ -21,7 +21,10 @@ function localPins(string $project, string $sdk, array $pins): void
     $manifest = readJson("$project/composer.json");
     $required = array_filter((array) $manifest->require, fn($name) => str_contains($name, '/'), ARRAY_FILTER_USE_KEY);
     ksort($required);
-    ensure($manifest->provide->{'surfacephp/surface'} === $sdk && $required === $pins, 'Different SDK or package selection');
+    ensure(
+        $manifest->provide->{'surfacephp/surface'} === $sdk && $required === $pins,
+        'Different SDK or package selection',
+    );
     foreach (['composer.lock', 'vendor/composer/installed.json'] as $name) {
         $rows = readJson("$project/$name")->packages;
         $packages = array_column($rows, 'version', 'name');
@@ -37,8 +40,13 @@ function localMetadata(string $dir, RcStream $budget): string
     ensure($file->url === 'surface-sdk-linux-x64.zip', 'Expected a local artifact');
     $path = "$dir/$file->url";
     ensure($budget->digest($path) === $file->sha256, 'SDK SHA-256 mismatch');
-    ensure(preg_split('/\s+/', trim(file_get_contents("$dir/install-linux-x64.txt"))) === [$release->version, $file->sha256],
-        'Installer metadata does not match release index');
+    ensure(
+        preg_split('/\s+/', trim(file_get_contents("$dir/install-linux-x64.txt"))) === [
+            $release->version,
+            $file->sha256,
+        ],
+        'Installer metadata does not match release index',
+    );
     $zip = new ZipArchive();
     ensure($zip->open($path, ZipArchive::RDONLY | ZipArchive::CHECKCONS) === true, 'Corrupt archive');
     try {
@@ -55,8 +63,15 @@ function localMetadata(string $dir, RcStream $budget): string
     return $release->version;
 }
 
-function localUpgrade(string $work, string $kit, string $previous, array &$env, Closure $run, string $version, RcStream $budget): void
-{
+function localUpgrade(
+    string $work,
+    string $kit,
+    string $previous,
+    array &$env,
+    Closure $run,
+    string $version,
+    RcStream $budget,
+): void {
     $oldVersion = localMetadata($previous, $budget);
     $home = $env['HOME'];
     $sdk = $env['SURFACE_INSTALL_DIR'] = "$home/Обновление SDK";
@@ -83,10 +98,16 @@ function localUpgrade(string $work, string $kit, string $previous, array &$env, 
         $saved = localSnapshot($project);
     }
     $verify = static function (string $pin) use ($run, $cli, $sdk, $project, $marker, $before) {
-        ensure($run([$cli, '--version']) === "SurfacePHP $pin" && trim(file_get_contents("$sdk/studio/studio-version")) === $pin,
-            'SDK or Studio version mismatch');
+        ensure(
+            $run([$cli, '--version']) === "SurfacePHP $pin"
+            && trim(file_get_contents("$sdk/studio/studio-version")) === $pin,
+            'SDK or Studio version mismatch',
+        );
         ensure(str_contains($run([$cli, 'check', $project]), 'Count: 2'), 'Existing application failed');
-        ensure(file_get_contents($marker) === 'retained' && hash_file('sha256', "$project/app.php") === $before, 'User data changed');
+        ensure(
+            file_get_contents($marker) === 'retained' && hash_file('sha256', "$project/app.php") === $before,
+            'User data changed',
+        );
     };
     $verify($oldVersion);
     $channel = "$work/channel";
@@ -115,7 +136,10 @@ function localUpgrade(string $work, string $kit, string $previous, array &$env, 
         ensure(str_contains($plan, 'No changes made.') && localSnapshot($copy) === $saved, 'Dry run edited the app');
         foreach ($expected + ['surfacephp/surface' => $version] as $name => $target) {
             $prior = $installed[$name] ?? $oldVersion;
-            ensure(str_contains($plan, "$name: $prior -> $target") === ($target !== $prior), "Invalid update plan: $name");
+            ensure(
+                str_contains($plan, "$name: $prior -> $target") === ($target !== $prior),
+                "Invalid update plan: $name",
+            );
         }
         $zip = "$channel/catalog/packages/device-{$expected['surfacephp/device']}.zip";
         $data = file_get_contents($zip);
@@ -127,16 +151,26 @@ function localUpgrade(string $work, string $kit, string $previous, array &$env, 
         file_put_contents($zip, $data);
         $run($update, $copy);
         localPins($copy, $version, $expected);
-        ensure(str_contains($run([$cli, 'check', $copy]), 'Count: 2') && file_get_contents("$copy/.surface/user-notes") === 'preserve'
-            && hash_file('sha256', "$copy/app.php") === $before, 'Updated app failed or lost files');
+        ensure(
+            str_contains($run([$cli, 'check', $copy]), 'Count: 2')
+            && file_get_contents("$copy/.surface/user-notes") === 'preserve'
+            && hash_file('sha256', "$copy/app.php") === $before,
+            'Updated app failed or lost files',
+        );
         $updated = localSnapshot($copy);
-        ensure(!str_contains($run($dry, $copy), ' -> ') && localSnapshot($copy) === $updated, 'Non-idempotent dependency update');
+        ensure(
+            !str_contains($run($dry, $copy), ' -> ') && localSnapshot($copy) === $updated,
+            'Non-idempotent dependency update',
+        );
         echo 'Managed dependencies: ', json_encode($installed), ' -> ', json_encode($expected), "\n";
     }
     $run([$cli, 'update', '--rollback']);
     $verify($oldVersion);
     if ($managed) {
-        ensure(localSnapshot($project) === $saved && localSnapshot($copy) === $updated, 'Rollback overwrote project data');
+        ensure(
+            localSnapshot($project) === $saved && localSnapshot($copy) === $updated,
+            'Rollback overwrote project data',
+        );
         localPins($project, $oldVersion, $installed);
         $run([$cli, 'plugin', 'sync'], $project);
         localPins($project, $oldVersion, $installed);
@@ -161,17 +195,31 @@ function localReleaseTest(string $work, string $release, ?string $previous): voi
         chmod("$blocked/$name", 0700);
     }
     $sdk = "$home/Установка SDK";
-    $env = ['HOME' => $home, 'XDG_CACHE_HOME' => "$home/.cache", 'TMPDIR' => $work, 'LANG' => 'C.UTF-8',
-        'COMPOSER_DISABLE_NETWORK' => '1', 'COMPOSER_HOME' => "$home/composer", 'PATH' => "$blocked:/usr/bin:/bin",
-        'SURFACE_STUDIO_DATA' => "$home/Studio", 'SURFACE_INSTALL_DIR' => $sdk];
+    $env = [
+        'HOME' => $home,
+        'XDG_CACHE_HOME' => "$home/.cache",
+        'TMPDIR' => $work,
+        'LANG' => 'C.UTF-8',
+        'COMPOSER_DISABLE_NETWORK' => '1',
+        'COMPOSER_HOME' => "$home/composer",
+        'PATH' => "$blocked:/usr/bin:/bin",
+        'SURFACE_STUDIO_DATA' => "$home/Studio",
+        'SURFACE_INSTALL_DIR' => $sdk,
+    ];
     $kit = "$work/Поставка %1 # Local";
     mkdir($kit, 0700);
     $budget = new RcStream();
     copyTree("$release/catalog", "$kit/catalog");
     foreach (new FilesystemIterator($release) as $item) {
         $name = $item->getFilename();
-        if (str_starts_with($name, 'linux-libsurface_plugin_') || in_array($name, ['install.sh', 'install-linux-x64.txt',
-            'release-index.json', 'surface-sdk-linux-x64.zip'], true)) {
+        if (
+            str_starts_with($name, 'linux-libsurface_plugin_')
+            || in_array(
+                $name,
+                ['install.sh', 'install-linux-x64.txt', 'release-index.json', 'surface-sdk-linux-x64.zip'],
+                true,
+            )
+        ) {
             ensure($item->isFile() && !$item->isLink(), "Unexpected release file: $name");
             $stream = fopen($item->getPathname(), 'rb');
             try {
@@ -187,15 +235,20 @@ function localReleaseTest(string $work, string $release, ?string $previous): voi
         $text = captureAcceptance($command, $work, $env, 180);
         $exit = $command['exit'];
         echo basename($argv[0]), ' ', implode(' ', array_slice($argv, 1, 2)), " exit $exit\n";
-        ensure($expect === null ? $exit === 0 : $exit > 0 && str_contains($text, $expect),
-            'Unexpected result: ' . substr($text, -1200));
+        ensure(
+            $expect === null ? $exit === 0 : $exit > 0 && str_contains($text, $expect),
+            'Unexpected result: ' . substr($text, -1200),
+        );
         return $text;
     };
     $cli = "$sdk/surface";
     $install = ['sh', "$kit/install.sh", '--from', $kit];
     $run($install);
     $run($install, expect: 'already exists');
-    ensure(str_contains($run([$cli, '--version']), $version) && str_contains($run([$cli, '--help']), 'plugin add'), 'Version/help mismatch');
+    ensure(
+        str_contains($run([$cli, '--version']), $version) && str_contains($run([$cli, '--help']), 'plugin add'),
+        'Version/help mismatch',
+    );
     ensure(str_contains($run([$cli, 'update', '--check', $version]), "available: $version"), 'Local channel mismatch');
     $app = "$work/Проект # Ω";
     $run([$cli, 'new', $app]);
@@ -240,7 +293,10 @@ function localReleaseTest(string $work, string $release, ?string $previous): voi
     if (is_dir("$home/.cache")) {
         removeTree("$home/.cache");
     }
-    ensure(str_contains(strtolower($run(["$bundle/surface", '--check'])), 'device result: linux'), 'Standalone needs SDK or source');
+    ensure(
+        str_contains(strtolower($run(["$bundle/surface", '--check'])), 'device result: linux'),
+        'Standalone needs SDK or source',
+    );
     removeTree($bundle);
     removeTree("$work/hidden-sdk");
     rename("$work/hidden-release", $kit);
@@ -257,7 +313,10 @@ function localReleaseTest(string $work, string $release, ?string $previous): voi
 if (realpath($argv[0]) === __FILE__) {
     umask(0077);
     $args = options(['previous']);
-    ensure(isset($args[0]) && is_dir($args[0]) && (!isset($args['previous']) || is_dir($args['previous'])), 'Expected local release directories');
+    ensure(
+        isset($args[0]) && is_dir($args[0]) && (!isset($args['previous']) || is_dir($args['previous'])),
+        'Expected local release directories',
+    );
     interruptAcceptance();
     $work = temporary(realpath(sys_get_temp_dir()), 'surface-release-');
     try {

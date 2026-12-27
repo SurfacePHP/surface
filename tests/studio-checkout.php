@@ -7,9 +7,14 @@ require __DIR__ . '/../scripts/build.php';
 $source = file_get_contents($argv[1] === '-' ? 'php://stdin' : $argv[1] . '/src/Release.php');
 $work = temporary(sys_get_temp_dir(), 'studio-checkout-');
 try {
-    $git = static fn(string ...$args) => output(['git', '-c', 'core.autocrlf=true', ...$args], $work, array_replace(getenv(), [
-        'GIT_CONFIG_NOSYSTEM' => '1', 'GIT_CONFIG_GLOBAL' => PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null',
-    ]));
+    $git = static fn(string ...$args) => output(
+        ['git', '-c', 'core.autocrlf=true', ...$args],
+        $work,
+        array_replace(getenv(), [
+            'GIT_CONFIG_NOSYSTEM' => '1',
+            'GIT_CONFIG_GLOBAL' => PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null',
+        ]),
+    );
     $git('init', '-q');
     directory("$work/scripts");
     if (is_file(ROOT . '/.gitattributes')) {
@@ -26,10 +31,22 @@ try {
     require "$work/$file";
     ensure(hash('sha256', $source) === STUDIO_BASE_WORKER, 'Unexpected Studio revision');
     $worker = studioCatalogWorker($source);
-    ensure(hash('sha256', $worker) === STUDIO_CATALOG_WORKER
+    ensure(
+        hash('sha256', $worker) === STUDIO_CATALOG_WORKER
         && studioCatalogWorker(str_replace("\n", "\r\n", $source)) === $worker
-        && studioCatalogWorker($worker) === $worker, 'Invalid Studio transformation');
-    echo STUDIO_CATALOG_WORKER, "\nVerified Studio transformation with core.autocrlf=true and both source line endings\n";
+        && studioCatalogWorker($worker) === $worker,
+        'Invalid Studio transformation',
+    );
+    echo
+        STUDIO_CATALOG_WORKER,
+        "\nVerified Studio transformation with core.autocrlf=true and both source line endings\n";
 } finally {
+    // Git for Windows marks loose objects read-only, preventing unlink during cleanup.
+    $objects = "$work/.git/objects";
+    if (PHP_OS_FAMILY === 'Windows' && is_dir($objects)) {
+        foreach (filesIn($objects) as $object) {
+            chmod($object, 0600);
+        }
+    }
     removeTree($work);
 }

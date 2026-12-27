@@ -14,7 +14,10 @@ if (basename(__FILE__) === 'zenity') {
     }
     file_put_contents("$home/picker-pid", (string) getmypid());
 } elseif (basename(__FILE__) === 'espeak-ng') {
-    if (array_slice($argv, 1) !== ['--stdin', '-s', '210', '-v', 'en-US'] || stream_get_contents(STDIN) !== 'Fixture Ω') {
+    if (
+        array_slice($argv, 1) !== ['--stdin', '-s', '210', '-v', 'en-US']
+        || stream_get_contents(STDIN) !== 'Fixture Ω'
+    ) {
         exit(2);
     }
     file_put_contents("$home/tts-pids", getmypid() . " Fixture Ω\n", FILE_APPEND);

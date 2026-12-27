@@ -17,23 +17,54 @@ function verifyBuilder(string $root, string $stage, string $work): array
         ensure(!preg_match('~\.git|fixture|vendor/|target/~', $name), "Unexpected source: $name");
         $files[$name] = hash_file('sha256', "$root/$name");
     }
-    foreach (['Cargo.toml', 'Cargo.lock', 'nsh-backend/Cargo.toml', 'nsh-backend/src/lib.rs', 'runtime/php_bridge.c',
-        'runtime/build.rs', 'runtime/ios_screen.m', 'src/DevClient.php', 'src/PreviewPlugins.php', 'platform/apple/prepare-app.php',
-        'platform/apple/plugins/SurfaceApplePlugin.h', 'platform/apple/plugins/SurfaceApplePlugin.m', 'platform/apple/plugins/select.php',
-        'platform/apple/plugins/generate-registry.php', 'scripts/mobile.php', 'scripts/prepare-nsh.php', 'scripts/build.php',
-        'scripts/cli.php', 'scripts/plugins.php', 'examples/counter.php', 'composer.json', 'composer.lock', 'autoload.php',
-        'LICENSE', 'NSH-LICENSE'] as $name) {
+    foreach ([
+        'Cargo.toml',
+        'Cargo.lock',
+        'nsh-backend/Cargo.toml',
+        'nsh-backend/src/lib.rs',
+        'runtime/php_bridge.c',
+        'runtime/build.rs',
+        'runtime/ios_screen.m',
+        'src/DevClient.php',
+        'src/PreviewPlugins.php',
+        'platform/apple/prepare-app.php',
+        'platform/apple/plugins/SurfaceApplePlugin.h',
+        'platform/apple/plugins/SurfaceApplePlugin.m',
+        'platform/apple/plugins/select.php',
+        'platform/apple/plugins/generate-registry.php',
+        'scripts/mobile.php',
+        'scripts/prepare-nsh.php',
+        'scripts/build.php',
+        'scripts/cli.php',
+        'scripts/plugins.php',
+        'examples/counter.php',
+        'composer.json',
+        'composer.lock',
+        'autoload.php',
+        'LICENSE',
+        'NSH-LICENSE',
+    ] as $name) {
         ensure(isset($files[$name]), "Missing source: $name");
     }
     $tree = "$stage/source";
     restorePart($archive, $tree, (object) ['sha256' => $hash, 'files' => $files]);
-    $cargo = output(['cargo', 'metadata', '--format-version', '1', '--no-deps', '--locked'], $tree,
-        array_replace(getenv(), ['CARGO_NET_OFFLINE' => 'true', 'CARGO_TARGET_DIR' => "$work/target"]));
-    ensure(json_decode($cargo, flags: JSON_THROW_ON_ERROR)->packages[0]->version === readJson(ROOT . '/scripts/component-versions.json')->sdk,
-        'Wrong SDK version');
+    $cargo = output(
+        ['cargo', 'metadata', '--format-version', '1', '--no-deps', '--locked'],
+        $tree,
+        array_replace(getenv(), ['CARGO_NET_OFFLINE' => 'true', 'CARGO_TARGET_DIR' => "$work/target"]),
+    );
+    ensure(
+        json_decode($cargo, flags: JSON_THROW_ON_ERROR)->packages[0]->version
+        === readJson(ROOT . '/scripts/component-versions.json')->sdk,
+        'Wrong SDK version',
+    );
     $registry = output([PHP_BINARY, 'platform/apple/plugins/generate-registry.php', 'files', 'device'], $tree);
-    ensure(str_contains($registry, 'surface_plugin_files_call') && str_contains($registry, 'surface_plugin_device_call')
-        && is_executable("$stage/build-ios.sh"), 'Missing registry or launcher');
+    ensure(
+        str_contains($registry, 'surface_plugin_files_call')
+        && str_contains($registry, 'surface_plugin_device_call')
+        && is_executable("$stage/build-ios.sh"),
+        'Missing registry or launcher',
+    );
     echo count($files), " files, SHA-256 $hash\n";
     return [$tree, $hash];
 }
@@ -42,8 +73,14 @@ $work = temporary(sys_get_temp_dir(), 'apple-builder-');
 try {
     [$tree, $first] = verifyBuilder(ROOT, "$work/SDK one", $work);
     copyTree(ROOT . '/platform/macos', "$tree/platform/macos", fn($file) => $file->getFilename() !== 'target');
-    foreach (['scripts/auth.json', 'platform/apple/.env.fixture', 'nsh-backend/target/fixture.rs',
-        'platform/apple/plugins/fixture.key', 'src/.fixture.php', 'runtime/cache/fixture.bin'] as $name) {
+    foreach ([
+        'scripts/auth.json',
+        'platform/apple/.env.fixture',
+        'nsh-backend/target/fixture.rs',
+        'platform/apple/plugins/fixture.key',
+        'src/.fixture.php',
+        'runtime/cache/fixture.bin',
+    ] as $name) {
         directory(dirname("$tree/$name"));
         file_put_contents("$tree/$name", 'synthetic, exclude');
     }

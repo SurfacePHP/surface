@@ -29,7 +29,13 @@ rcRefuse(fn() => wineRuntime("$base/runtime-8.5.12.zip", $work, $env), 'Expected
 
 $symbols = "COFF-x86-64\nName: surface_plugin_id\nName: surface_plugin_abi_version\nName: surface_plugin_call\nName: surface_plugin_free\n";
 ensure(count(crossExports($symbols)) === 4, 'Missing PE export');
-foreach (['COFF-x86-64', 'surface_plugin_id', 'surface_plugin_abi_version', 'surface_plugin_call', 'surface_plugin_free'] as $symbol) {
+foreach ([
+    'COFF-x86-64',
+    'surface_plugin_id',
+    'surface_plugin_abi_version',
+    'surface_plugin_call',
+    'surface_plugin_free',
+] as $symbol) {
     rcRefuse(fn() => crossExports(str_replace($symbol, 'other', $symbols)), 'Wrong PE');
 }
 $package = "$work/fixture";
@@ -41,8 +47,11 @@ file_put_contents("$package/native/macos/target/cache.rs", 'ignored');
 ensure($hash === crossSourceHash($package, 'macos'), 'Included Cargo target');
 file_put_contents("$package/native/macos/plugin.m", 'source');
 ensure($hash !== crossSourceHash($package, 'macos'), 'Missed native source');
-ensure(crossPlugin($package, 'macos', $work, $work, [])['status'] === 'BLOCKED'
-    && crossPlugin($package, 'linux', $work, $work, [])['status'] === 'N/A', 'Cross-platform status mismatch');
+ensure(
+    crossPlugin($package, 'macos', $work, $work, [])['status'] === 'BLOCKED'
+    && crossPlugin($package, 'linux', $work, $work, [])['status'] === 'N/A',
+    'Cross-platform status mismatch',
+);
 
 $catalog = "$work/catalog";
 directory("$catalog/packages");
@@ -59,8 +68,14 @@ $add = static function (string $slug, array $maven) use ($catalog, &$packages) {
 $add('first', ['a:b:1.2']);
 $add('same', ['a:b:1.2']);
 $add('last', ['c:d:2.0']);
-ensure(dependencyGraphs([$catalog]) === ['first,same' => ['a:b:1.2'], 'last' => ['c:d:2.0'],
-    'combined' => ['a:b:1.2', 'c:d:2.0']], 'Wrong individual or combined dependency graphs');
+ensure(
+    dependencyGraphs([$catalog]) === [
+        'first,same' => ['a:b:1.2'],
+        'last' => ['c:d:2.0'],
+        'combined' => ['a:b:1.2', 'c:d:2.0'],
+    ],
+    'Wrong individual or combined dependency graphs',
+);
 rcRefuse(fn() => dependencyGraphs([$catalog, $catalog]), 'duplicate package');
 foreach (['a:b:+', 'a:b:latest', 'a:b:1..2', 'a:b:1/path'] as $invalid) {
     $add('first', [$invalid]);

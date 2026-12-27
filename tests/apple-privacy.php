@@ -10,7 +10,10 @@ function privacyValue(DOMElement $node): mixed
         $result = new stdClass();
         for ($key = $node->firstElementChild; $key; $key = $value->nextElementSibling) {
             $value = $key->nextElementSibling;
-            ensure($key->tagName === 'key' && $value && !property_exists($result, $key->textContent), 'Malformed plist entry');
+            ensure(
+                $key->tagName === 'key' && $value && !property_exists($result, $key->textContent),
+                'Malformed plist entry',
+            );
             $result->{$key->textContent} = privacyValue($value);
         }
         return $result;
@@ -23,7 +26,10 @@ function privacyValue(DOMElement $node): mixed
         return $list;
     }
     return match ($node->tagName) {
-        'string' => $node->textContent, 'integer' => (int) $node->textContent, 'true' => true, 'false' => false,
+        'string' => $node->textContent,
+        'integer' => (int) $node->textContent,
+        'true' => true,
+        'false' => false,
         default => throw new RuntimeException('Unsupported plist value'),
     };
 }
@@ -39,9 +45,22 @@ function privacyTool(string $name, array $args): void
 {
     $root = getenv('FIXTURE');
     $file = realpath(array_pop($args));
-    ensure($root && $file && is_file("$root/.fixture") && str_starts_with($file, "$root/"), 'Invalid synthetic SDK path');
+    ensure(
+        $root && $file && is_file("$root/.fixture") && str_starts_with($file, "$root/"),
+        'Invalid synthetic SDK path',
+    );
     if ($name === 'codesign') {
-        ensure(in_array($args, [['--force', '--sign', '-'], ['--verify', '--deep', '--strict']], true), 'Unexpected signing request');
+        ensure(
+            in_array(
+                $args,
+                [
+                    ['--force',  '--sign', '-'],
+                    ['--verify', '--deep', '--strict'],
+                ],
+                true,
+            ),
+            'Unexpected signing request',
+        );
         return;
     }
     ensure($name === 'plutil' && basename($file) === 'Info.plist', 'Expected plist tool');
@@ -54,10 +73,16 @@ function privacyTool(string $name, array $args): void
             ensure(count($args) === 2 && property_exists($info, $key), 'Missing plist key');
             unset($info->$key);
         } else {
-            ensure(in_array($op, ['-insert', '-replace'], true) && count($args) === 4
-                && property_exists($info, $key) === ($op === '-replace'), 'Unexpected plist operation');
+            ensure(
+                in_array($op, ['-insert', '-replace'], true)
+                && count($args) === 4
+                && property_exists($info, $key) === ($op === '-replace'),
+                'Unexpected plist operation',
+            );
             $info->$key = match ($args[2]) {
-                '-string' => $args[3], '-json' => json_decode($args[3], flags: JSON_THROW_ON_ERROR), '-bool' => $args[3] === 'YES',
+                '-string' => $args[3],
+                '-json' => json_decode($args[3], flags: JSON_THROW_ON_ERROR),
+                '-bool' => $args[3] === 'YES',
             };
         }
     }
@@ -81,8 +106,14 @@ function privacyPackaging(string $work, ?string $runtime): void
     file_put_contents("$sdk/surface-core.bin", 'core');
     file_put_contents("$app/MacOS/surface.bin", 'full');
     foreach (['plutil', 'codesign'] as $tool) {
-        file_put_contents("$sdk/$tool", "#!/bin/sh\nexec " . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__FILE__)
-            . " --tool $tool \"\$@\"\n");
+        file_put_contents(
+            "$sdk/$tool",
+            "#!/bin/sh\nexec "
+            . escapeshellarg(PHP_BINARY)
+            . ' '
+            . escapeshellarg(__FILE__)
+            . " --tool $tool \"\$@\"\n",
+        );
         chmod("$sdk/$tool", 0700);
     }
     file_put_contents("$sdk/composer", "#!/bin/sh\ntouch \"\$FIXTURE/composer-invoked\"\nexit 90\n");
@@ -107,11 +138,21 @@ function privacyPackaging(string $work, ?string $runtime): void
     directory("$project/vendor/composer");
     file_put_contents("$project/app.php", '<?php');
     file_put_contents("$project/.env.local", 'fixture');
-    $env = ['HOME' => $work, 'TMPDIR' => $work, 'FIXTURE' => $work, 'COMPOSER_DISABLE_NETWORK' => '1',
-        'PATH' => "$sdk:" . getenv('PATH')];
+    $env = [
+        'HOME' => $work,
+        'TMPDIR' => $work,
+        'FIXTURE' => $work,
+        'COMPOSER_DISABLE_NETWORK' => '1',
+        'PATH' => "$sdk:" . getenv('PATH'),
+    ];
     $count = 0;
-    $package = static function (string $target, array $plugins, array $settings, array $expected, ?string $forbidden = null)
-        use (&$count, $cache, $project, $work, $sdk, $template, $runtime, $env, $inputs): void {
+    $package = static function (
+        string $target,
+        array $plugins,
+        array $settings,
+        array $expected,
+        ?string $forbidden = null,
+    ) use (&$count, $cache, $project, $work, $sdk, $template, $runtime, $env, $inputs): void {
         ++$count;
         $packages = $libs = [];
         foreach ($plugins as $slug) {
@@ -128,23 +169,45 @@ function privacyPackaging(string $work, ?string $runtime): void
             $plist = "$bundle/Contents/Info.plist";
         } else {
             mkdir($bundle, 0700);
-            $cmd = [PHP_BINARY, ROOT . '/platform/apple/prepare-app.php', ROOT, $bundle, $project,
-                'iPhoneSimulator', '17.0', '18.0', $runtime];
+            $cmd = [
+                PHP_BINARY,
+                ROOT . '/platform/apple/prepare-app.php',
+                ROOT,
+                $bundle,
+                $project,
+                'iPhoneSimulator',
+                '17.0',
+                '18.0',
+                $runtime,
+            ];
             $plist = "$bundle/Info.plist";
         }
         [$code, , $err] = testProcess($cmd, 60, $work, $settings + $env, false);
         ensure(!file_exists("$work/composer-invoked"), 'Installed SDK invoked Composer');
         if ($forbidden !== null) {
-            ensure($code > 0 && str_contains($err, $forbidden) && !file_exists($plist), "Expected rejection: $target $forbidden: $err");
+            ensure(
+                $code > 0 && str_contains($err, $forbidden) && !file_exists($plist),
+                "Expected rejection: $target $forbidden: $err",
+            );
             echo "$target rejected $forbidden\n";
             return;
         }
         ensure($code === 0, "$target case $count: $err");
         $info = privacyInfo($plist);
-        $reasons = array_filter((array) $info, fn($key) => str_ends_with($key, 'UsageDescription'), ARRAY_FILTER_USE_KEY);
-        ensure(!array_diff_key($expected, $reasons) && !array_diff_key($reasons, $expected), "Unexpected usage descriptions: $target $count");
+        $reasons = array_filter(
+            (array) $info,
+            fn($key) => str_ends_with($key, 'UsageDescription'),
+            ARRAY_FILTER_USE_KEY,
+        );
+        ensure(
+            !array_diff_key($expected, $reasons) && !array_diff_key($reasons, $expected),
+            "Unexpected usage descriptions: $target $count",
+        );
         foreach ($reasons as $key => $text) {
-            ensure(trim($text) !== '' && ($expected[$key] === null || $text === $expected[$key]), "Unexpected description: $key");
+            ensure(
+                trim($text) !== '' && ($expected[$key] === null || $text === $expected[$key]),
+                "Unexpected description: $key",
+            );
         }
         $actual = [];
         foreach (filesIn($bundle) as $name => $file) {
@@ -158,18 +221,24 @@ function privacyPackaging(string $work, ?string $runtime): void
             sort($libs);
             ensure($actual === $libs, 'Unexpected plugins');
             $full = array_intersect($plugins, ['speech', 'charts']);
-            ensure(file_get_contents("$bundle/Contents/MacOS/surface.bin") === ($full ? 'full' : 'core'), 'Wrong runtime');
+            ensure(
+                file_get_contents("$bundle/Contents/MacOS/surface.bin") === ($full ? 'full' : 'core'),
+                'Wrong runtime',
+            );
         } else {
             foreach ($inputs as $name => $digest) {
                 ensure(hash_file('sha256', "$bundle/surface-app/$name") === $digest, 'Wrong staged PHP runtime');
             }
             ensure(!file_exists("$bundle/surface-app/composer.lock"), 'Staged Composer build inputs');
-            $store = in_array('force-update', $plugins, true) ? ($settings['SURFACE_APP_STORE_ID'] ?? null) : null;
+            $store = in_array('force-update', $plugins, true) ? $settings['SURFACE_APP_STORE_ID'] ?? null : null;
             ensure(($info->SurfaceAppStoreID ?? null) === $store, 'Unexpected App Store ID');
             $refresh = in_array('background-tasks', $plugins, true);
-            ensure(in_array('fetch', $info->UIBackgroundModes ?? [], true) === $refresh
-                && ($info->BGTaskSchedulerPermittedIdentifiers ?? []) === ($refresh ? ["$info->CFBundleIdentifier.refresh"] : []),
-                'Unexpected background task registration');
+            ensure(
+                in_array('fetch', $info->UIBackgroundModes ?? [], true) === $refresh
+                && ($info->BGTaskSchedulerPermittedIdentifiers ?? [])
+                    === ($refresh ? ["$info->CFBundleIdentifier.refresh"] : []),
+                'Unexpected background task registration',
+            );
         }
         echo "$target ", implode(',', $plugins), ': ', implode(',', array_keys($reasons)), "\n";
     };
@@ -180,8 +249,11 @@ function privacyPackaging(string $work, ?string $runtime): void
     $speech = 'NSSpeechRecognitionUsageDescription';
     $bt = 'NSBluetoothAlwaysUsageDescription';
     $nfc = 'NFCReaderUsageDescription';
-    $reasons = ['SURFACE_MACOS_CAMERA_REASON' => 'Scan Ω', 'SURFACE_MACOS_LOCATION_REASON' => 'Find me',
-        'SURFACE_MACOS_MICROPHONE_REASON' => 'Record note'];
+    $reasons = [
+        'SURFACE_MACOS_CAMERA_REASON' => 'Scan Ω',
+        'SURFACE_MACOS_LOCATION_REASON' => 'Find me',
+        'SURFACE_MACOS_MICROPHONE_REASON' => 'Record note',
+    ];
     $all = [$camera => 'Scan Ω', $loc => 'Find me', $when => 'Find me', $mic => 'Record note'];
     foreach ([[], ['charts'], ['device']] as $plugins) {
         $package('macos', $plugins, $reasons, []);
@@ -196,7 +268,10 @@ function privacyPackaging(string $work, ?string $runtime): void
         $package('macos', ['permissions'], [$name => " \n "], [], $name);
     }
     $ios = [$camera => 'Scan Ω', $mic => 'Record note', 'NSContactsUsageDescription' => 'Choose'];
-    $settings = static fn($values) => array_combine(array_map(fn($key) => "SURFACE_APPLE_$key", array_keys($values)), $values);
+    $settings = static fn($values) => array_combine(
+        array_map(fn($key) => "SURFACE_APPLE_$key", array_keys($values)),
+        $values,
+    );
     $package('ios', [], $settings($ios), []);
     $package('ios', ['permissions'], [], []);
     $package('ios', ['permissions'], $settings($ios), $ios);

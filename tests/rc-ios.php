@@ -8,8 +8,11 @@ require_once ROOT . '/scripts/rc-ios.php';
 // Synthetic Mach-O and PNG headers test the verifier only. No simulator is started.
 function iosHeader(int $number, int $platform = 7): string
 {
-    return pack('V*', 0xfeedfacf, 0x0100000c, 0, 2, 2, 48, 0, 0, 0x1b, 24) . pack('N4', 0, 0, 0, $number)
-        . pack('V*', 0x32, 24, $platform, 0, 0, 0);
+    return (
+        pack('V*', 0xfeedfacf, 0x0100000c, 0, 2, 2, 48, 0, 0, 0x1b, 24)
+        . pack('N4', 0, 0, 0, $number)
+        . pack('V*', 0x32, 24, $platform, 0, 0, 0)
+    );
 }
 
 function iosArchiveFixture(string $out, object $pins, bool $go): string
@@ -75,31 +78,65 @@ function iosReportFixture(string $out, object $pins, array $go): object
     foreach (['app.php', 'Servers.php'] as $key) {
         $original[$key] = hash_file('sha256', ROOT . "/apps/surface-go/$key");
     }
-    $installed = ['surface' => str_repeat('f', 64), 'uuid' => $go['uuid'], RC_IOS_TRANSPORT => $original['PreviewTransport.php']];
+    $installed = [
+        'surface' => str_repeat('f', 64),
+        'uuid' => $go['uuid'],
+        RC_IOS_TRANSPORT => $original['PreviewTransport.php'],
+    ];
     $results = [
         'device' => ['platform' => 'ios', 'family' => 'unix', 'architecture' => 'aarch64'],
-        'camera' => false, 'biometrics' => false, 'nfc' => false, 'text_to_speech' => false, 'screenshots' => false,
-        'network' => ['connected' => true, 'transports' => [], 'internet' => null, 'validated' => null, 'expensive' => false],
+        'camera' => false,
+        'biometrics' => false,
+        'nfc' => false,
+        'text_to_speech' => false,
+        'screenshots' => false,
+        'network' => [
+            'connected' => true,
+            'transports' => [],
+            'internet' => null,
+            'validated' => null,
+            'expensive' => false,
+        ],
         'force_update' => ['installed' => $build, 'minimum' => 1, 'required' => false],
         'permissions' => ['permission' => 'camera', 'granted' => false, 'shouldShowRationale' => false],
-        'ble' => 'disconnected', 'shortcuts' => [], 'background_tasks' => [],
+        'ble' => 'disconnected',
+        'shortcuts' => [],
+        'background_tasks' => [],
     ];
-    $plugins = compact('results', 'build') + ['pid' => 42, 'operations' => RC_IOS_OPS, 'classes' => rcIosClasses(),
-        'installed' => $installed + [RC_IOS_PROBE => hash_file('sha256', ROOT . '/tests/runtime/ios-go/plugins.php'),
-            RC_IOS_LAUNCHER => rcProbeLauncher()]];
+    $plugins = compact('results', 'build')
+    + [
+        'pid' => 42,
+        'operations' => RC_IOS_OPS,
+        'classes' => rcIosClasses(),
+        'installed' => $installed
+            + [
+                RC_IOS_PROBE => hash_file('sha256', ROOT . '/tests/runtime/ios-go/plugins.php'),
+                RC_IOS_LAUNCHER => rcProbeLauncher(),
+            ],
+    ];
     foreach (['iPhone' => 'compact', 'iPad' => 'medium'] as $model => $size) {
         $device = '10000000-0000-0000-0000-' . bin2hex(random_bytes(6));
         $devices[] = ['udid' => $device, 'name' => "$model 16", 'isAvailable' => true];
         foreach (['connected' => 'Connected 1 ', 'reload' => 'Reloaded 2 '] as $stage => $text) {
             $screens[$stage] = ['text' => $text . $size, 'sha256' => iosScreenshotFixture($out, "$model-$stage")];
         }
-        $pairing[$model] = compact('device', 'screens') + ['unauthorized' => 401, 'pid' => 46,
-            'installed' => $installed + [RC_IOS_LAUNCHER => str_repeat('2', 64)]];
+        $pairing[$model] = compact('device', 'screens')
+        + ['unauthorized' => 401, 'pid' => 46, 'installed' => $installed + [RC_IOS_LAUNCHER => str_repeat('2', 64)]];
     }
     writeJson("$out/simulators.json", ['devices' => ['com.apple.CoreSimulator.SimRuntime.iOS-18-5' => $devices]]);
-    writeJson("$out/ios-go.json", compact('plugins', 'original', 'pairing') + ['archive' => $go['archive'],
-        'test' => hash_file('sha256', __DIR__ . '/ios-go.php'), 'simulator' => hash_file('sha256', __DIR__ . '/simulator.php'),
-        'launch' => hash_file('sha256', __DIR__ . '/ios-simulator.php'), 'level' => 'emulator', 'status' => 'PASS', 'version' => $pins->go]);
+    writeJson(
+        "$out/ios-go.json",
+        compact('plugins', 'original', 'pairing')
+        + [
+            'archive' => $go['archive'],
+            'test' => hash_file('sha256', __DIR__ . '/ios-go.php'),
+            'simulator' => hash_file('sha256', __DIR__ . '/simulator.php'),
+            'launch' => hash_file('sha256', __DIR__ . '/ios-simulator.php'),
+            'level' => 'emulator',
+            'status' => 'PASS',
+            'version' => $pins->go,
+        ],
+    );
     return readJson("$out/ios-go.json");
 }
 
@@ -107,36 +144,59 @@ $out = workspace('ios-evidence');
 $pins = readJson(ROOT . '/scripts/component-versions.json');
 $uuid = '00000000-0000-0000-0000-000000000001';
 ensure(rcIosUuid(iosHeader(1)) === $uuid, 'Unexpected binary identity');
-foreach (['', substr(iosHeader(1), 0, -1), iosHeader(1, 2), str_replace("\x1b", "\x1a", iosHeader(1)),
-    str_replace(pack('V', 24), pack('V', 0), iosHeader(1))] as $bad) {
+foreach ([
+    '',
+    substr(iosHeader(1), 0, -1),
+    iosHeader(1, 2),
+    str_replace("\x1b", "\x1a", iosHeader(1)),
+    str_replace(pack('V', 24), pack('V', 0), iosHeader(1)),
+] as $bad) {
     rcRefuse(fn() => rcIosUuid($bad));
 }
 iosArchiveFixture($out, $pins, false);
 $go = ['uuid' => $uuid, 'sdk' => '18.5', 'archive' => iosArchiveFixture($out, $pins, true)];
 $report = iosReportFixture($out, $pins, $go);
-$smoke = ['ok' => true, 'platform' => 'ios', 'classCount' => 1, 'animation' => true,
-    'safeArea' => ['top' => 45, 'right' => 0, 'bottom' => 35, 'left' => 0]];
+$smoke = [
+    'ok' => true,
+    'platform' => 'ios',
+    'classCount' => 1,
+    'animation' => true,
+    'safeArea' => ['top' => 45, 'right' => 0, 'bottom' => 35, 'left' => 0],
+];
 writeJson("$out/ios-result.json", $smoke);
 iosScreenshotFixture($out, 'ios');
 iosScreenshotFixture($out, 'surface-go');
 $result = rcIosCheck($out);
-ensure(count($result['go']['packages']) === 33 && $result['go']['files'] > 500 && count($result['operations']) === 12,
-    'Incomplete simulator verification');
+ensure(
+    count($result['go']['packages']) === 33 && $result['go']['files'] > 500 && count($result['operations']) === 12,
+    'Incomplete simulator verification',
+);
 $zip = new ZipArchive();
 ensure($zip->open("$out/SurfaceGo.app.zip") === true, 'Cannot reopen fixture');
 $zip->addFromString('SurfacePHP.app/' . RC_IOS_PROJECT . 'vendor/surfacephp/admob/composer.json', '{}');
 ensure($zip->close(), 'Cannot change fixture');
 rcRefuse(fn() => rcIosCheck($out), 'plugin sources');
 foreach ([
-    'plugins.operations.device' => 'other', 'plugins.results.nfc' => 0, 'plugins.classes.device' => 'Surface\\Native',
+    'plugins.operations.device' => 'other',
+    'plugins.results.nfc' => 0,
+    'plugins.classes.device' => 'Surface\\Native',
     'plugins.results.force_update.installed' => (float) androidVersionCode($pins->go),
-    'plugins.installed.' . RC_IOS_PROBE => str_repeat('4', 64), 'plugins.installed.' . RC_IOS_LAUNCHER => str_repeat('4', 64),
-    'plugins.results.biometrics' => 0, 'plugins.results.permissions.granted' => 1, 'plugins.results.network.expensive' => 0,
-    'plugins.results.force_update.required' => 0, 'plugins.results.permissions.permission' => 'location',
-    'plugins.installed.uuid' => '00000000-0000-0000-0000-000000000002', 'plugins.results.network.connected' => 'true',
-    'plugins.pid' => 46, 'pairing.iPad.unauthorized' => 200, 'pairing.iPhone.pid' => false,
-    'pairing.iPad.device' => $report->pairing->iPhone->device, 'pairing.iPhone.screens.reload.text' => 'Reloaded 1 compact',
-    'pairing.iPad.screens.reload.sha256' => str_repeat('0', 64), 'archive' => str_repeat('4', 64),
+    'plugins.installed.' . RC_IOS_PROBE => str_repeat('4', 64),
+    'plugins.installed.' . RC_IOS_LAUNCHER => str_repeat('4', 64),
+    'plugins.results.biometrics' => 0,
+    'plugins.results.permissions.granted' => 1,
+    'plugins.results.network.expensive' => 0,
+    'plugins.results.force_update.required' => 0,
+    'plugins.results.permissions.permission' => 'location',
+    'plugins.installed.uuid' => '00000000-0000-0000-0000-000000000002',
+    'plugins.results.network.connected' => 'true',
+    'plugins.pid' => 46,
+    'pairing.iPad.unauthorized' => 200,
+    'pairing.iPhone.pid' => false,
+    'pairing.iPad.device' => $report->pairing->iPhone->device,
+    'pairing.iPhone.screens.reload.text' => 'Reloaded 1 compact',
+    'pairing.iPad.screens.reload.sha256' => str_repeat('0', 64),
+    'archive' => str_repeat('4', 64),
     'pairing.iPhone.installed.' . RC_IOS_TRANSPORT => str_repeat('0', 64),
 ] as $path => $value) {
     $altered = readJson("$out/ios-go.json");

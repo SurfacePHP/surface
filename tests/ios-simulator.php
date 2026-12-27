@@ -25,36 +25,86 @@ function iosRuntime(array $names, string $sdk): string
 
 function simulatorFixture(string $device, string $bundle): void
 {
-    ensure(preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iD', $device)
-        && in_array($bundle, ['dev.surfacephp.probes', 'dev.surfacephp.go', 'dev.surfacephp.smoke', 'dev.surfacephp.webprobe'], true),
-        'Expected a specific simulator and test bundle');
+    ensure(
+        preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iD', $device)
+        && in_array(
+            $bundle,
+            ['dev.surfacephp.probes', 'dev.surfacephp.go', 'dev.surfacephp.smoke', 'dev.surfacephp.webprobe'],
+            true,
+        ),
+        'Expected a specific simulator and test bundle',
+    );
 }
 
 function simulatorDiagnostics(string $device, string $bundle, ?callable $run = null): array
 {
     $run ??= testProcess(...);
     simulatorFixture($device, $bundle);
-    $predicate = '(process == "SpringBoard" OR process == "runningboardd" OR process == "CoreSimulatorBridge" '
-        . 'OR process == "launchd_sim") AND eventMessage CONTAINS "' . $bundle . '"';
+    $predicate =
+        '(process == "SpringBoard" OR process == "runningboardd" OR process == "CoreSimulatorBridge" '
+        . 'OR process == "launchd_sim") AND eventMessage CONTAINS "'
+        . $bundle
+        . '"';
     try {
-        [$code, $log] = $run(['xcrun', 'simctl', 'spawn', $device, 'log', 'show', '--last', '2m',
-            '--info', '--style', 'compact', '--predicate', $predicate], 40, check: false);
+        [$code, $log] = $run(
+            [
+                'xcrun',
+                'simctl',
+                'spawn',
+                $device,
+                'log',
+                'show',
+                '--last',
+                '2m',
+                '--info',
+                '--style',
+                'compact',
+                '--predicate',
+                $predicate,
+            ],
+            40,
+            check: false,
+        );
     } catch (Throwable) {
         return ['available' => false];
     }
-    $markers = ['denied', 'not found', 'not registered', 'invalid code signature', 'entitlement', 'security',
-        'launch failed', 'launch-failed', 'job spawn failed', 'unavailable', 'wrong architecture', 'exited',
-        'watchdog', 'timed out', 'locked', 'not booted', 'not ready'];
+    $markers = [
+        'denied',
+        'not found',
+        'not registered',
+        'invalid code signature',
+        'entitlement',
+        'security',
+        'launch failed',
+        'launch-failed',
+        'job spawn failed',
+        'unavailable',
+        'wrong architecture',
+        'exited',
+        'watchdog',
+        'timed out',
+        'locked',
+        'not booted',
+        'not ready',
+    ];
     preg_match_all('/\b[A-Za-z]{2,40}(?:ErrorDomain|ProcessExit)[: ,=]+\d{1,5}\b/', $log, $errors);
     $errors = array_unique($errors[0]);
     sort($errors);
-    return ['available' => $code === 0, 'categories' => array_values(array_filter($markers,
-        fn($marker) => stripos($log, $marker) !== false)), 'errors' => array_slice($errors, 0, 16)];
+    return [
+        'available' => $code === 0,
+        'categories' => array_values(array_filter($markers, fn($marker) => stripos($log, $marker) !== false)),
+        'errors' => array_slice($errors, 0, 16),
+    ];
 }
 
-function iosLaunch(string $device, string $bundle, array $args = [], array &$attempts = [],
-    ?callable $run = null, ?callable $wait = null): int
-{
+function iosLaunch(
+    string $device,
+    string $bundle,
+    array $args = [],
+    array &$attempts = [],
+    ?callable $run = null,
+    ?callable $wait = null,
+): int {
     $run ??= testProcess(...);
     $wait ??= sleep(...);
     simulatorFixture($device, $bundle);
@@ -62,11 +112,17 @@ function iosLaunch(string $device, string $bundle, array $args = [], array &$att
     foreach ([2, 4, 8, 16, 0] as $delay) {
         [$code, $out, $err] = $run(['xcrun', 'simctl', 'launch', $device, $bundle, ...$args], 300, check: false);
         if ($code === 0) {
-            ensure((bool) preg_match('/^' . preg_quote($bundle, '/') . ': ([1-9]\d*)$/D', trim($out), $match), 'Unexpected launch response');
+            ensure(
+                (bool) preg_match('/^' . preg_quote($bundle, '/') . ': ([1-9]\d*)$/D', trim($out), $match),
+                'Unexpected launch response',
+            );
             $attempts[] = ['exit' => 0, 'pid' => (int) $match[1]];
             return (int) $match[1];
         }
-        $denied = $code === 1 && trim($out) === '' && str_contains($err, 'The request was denied by service delegate (SBMainWorkspace)')
+        $denied =
+            $code === 1
+            && trim($out) === ''
+            && str_contains($err, 'The request was denied by service delegate (SBMainWorkspace)')
             && str_contains($err, '(domain=FBSOpenApplicationServiceErrorDomain, code=1)');
         $attempts[] = ['exit' => $code, 'denied' => $denied];
         ensure($denied && $delay > 0, "Launch failed: $code");

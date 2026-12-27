@@ -6,46 +6,108 @@ require_once __DIR__ . '/rc-support.php';
 
 [$pins, $source, $run] = rcFixture();
 $job = rcFixtureJobs($source)['source'];
-$item = (object) ['id' => 30, 'name' => 'rc-catalog', 'size_in_bytes' => 100, 'digest' => 'sha256:' . str_repeat('f', 64),
-    'expired' => false, 'created_at' => '2026-01-01T12:00:10Z', 'workflow_run' => (object) [
-        'head_branch' => $source->branch, 'head_sha' => $source->sha, 'repository_id' => RC_REPO_ID,
-        'head_repository_id' => RC_REPO_ID, 'id' => 42]];
-$receipt = fn($workflow = null, $jobs = null, $items = null) => rcMetadata(42, $source->sha, 'rc-catalog',
-    $workflow ?? $run, $jobs ?? [$job], $items ?? [$item], $pins);
+$item = (object) [
+    'id' => 30,
+    'name' => 'rc-catalog',
+    'size_in_bytes' => 100,
+    'digest' => 'sha256:' . str_repeat('f', 64),
+    'expired' => false,
+    'created_at' => '2026-01-01T12:00:10Z',
+    'workflow_run' => (object) [
+        'head_branch' => $source->branch,
+        'head_sha' => $source->sha,
+        'repository_id' => RC_REPO_ID,
+        'head_repository_id' => RC_REPO_ID,
+        'id' => 42,
+    ],
+];
+$receipt = fn($workflow = null, $jobs = null, $items = null) => rcMetadata(
+    42,
+    $source->sha,
+    'rc-catalog',
+    $workflow ?? $run,
+    $jobs ?? [$job],
+    $items ?? [$item],
+    $pins,
+);
 ensure($receipt()->version === $pins->sdk, 'Incorrect RC version');
 $roots = array_keys((array) $pins->plugins);
-foreach (['1.0.0', '1.0.1', '1.0.0-beta.2', '1.0.0-rc.0', '1.0.0-rc.01', "1.0.0-rc.1\n", '1.0.0-rc.100',
-    '1.0.0-rc.2+build', '1.0.0-rc.١'] as $version) {
-    rcRefuse(fn() => validateCandidate("ci/rc/$version", rcChange($pins, ['sdk' => $version]), $roots), 'exact RC branch');
+foreach ([
+    '1.0.0',
+    '1.0.1',
+    '1.0.0-beta.2',
+    '1.0.0-rc.0',
+    '1.0.0-rc.01',
+    "1.0.0-rc.1\n",
+    '1.0.0-rc.100',
+    '1.0.0-rc.2+build',
+    '1.0.0-rc.١',
+] as $version) {
+    rcRefuse(fn() => validateCandidate(
+        "ci/rc/$version",
+        rcChange($pins, ['sdk' => $version]),
+        $roots,
+    ), 'exact RC branch');
 }
 foreach (['main', 'refs/tags/v1.0.0', $source->branch . '3', $source->branch . '/foo'] as $ref) {
     rcRefuse(fn() => validateCandidate($ref, $pins, $roots), 'exact RC branch');
 }
 rcRefuse(fn() => validateCandidate($source->branch, $pins, array_slice($roots, 1)), 'plugin list');
-foreach ([['event' => 'pull_request'], ['id' => 16], ['head_branch' => 'main'], ['head_sha' => str_repeat('b', 40)],
-    ['path' => '.github/workflows/php-tests.yml'], ['workflow_id' => 0],
+foreach ([
+    ['event' => 'pull_request'],
+    ['id' => 16],
+    ['head_branch' => 'main'],
+    ['head_sha' => str_repeat('b', 40)],
+    ['path' => '.github/workflows/php-tests.yml'],
+    ['workflow_id' => 0],
     ['head_commit' => rcChange($run->head_commit, ['tree_id' => 'unknown'])],
     ['head_repository' => rcChange($run->head_repository, ['private' => true])],
-    ['repository' => rcChange($run->repository, ['full_name' => 'some/fork'])]] as $change) {
+    ['repository' => rcChange($run->repository, ['full_name' => 'some/fork'])],
+] as $change) {
     rcRefuse(fn() => $receipt(rcChange($run, $change)));
 }
-foreach ([['conclusion' => 'failure'], ['status' => 'in_progress'], ['labels' => ['self-hosted']], ['run_attempt' => 3],
-    ['runner_group_name' => 'custom'], ['runner_group_id' => 55], ['head_sha' => str_repeat('b', 40)], ['run_id' => 99],
-    ['name' => 'other']] as $change) {
+foreach ([
+    ['conclusion' => 'failure'],
+    ['status' => 'in_progress'],
+    ['labels' => ['self-hosted']],
+    ['run_attempt' => 3],
+    ['runner_group_name' => 'custom'],
+    ['runner_group_id' => 55],
+    ['head_sha' => str_repeat('b', 40)],
+    ['run_id' => 99],
+    ['name' => 'other'],
+] as $change) {
     rcRefuse(fn() => $receipt(jobs: [rcChange($job, $change)]));
 }
 rcRefuse(fn() => $receipt(jobs: [$job, $job]));
-foreach ([['expired' => true], ['size_in_bytes' => 0], ['size_in_bytes' => RC_LIMIT + 1], ['digest' => 'n/a'],
-    ['name' => 'other'], ['created_at' => '2026-01-01T12:01:01Z'], ['created_at' => '2026-01-01T11:59:59Z'],
-    ['workflow_run' => rcChange($item->workflow_run, ['head_repository_id' => 0])]] as $change) {
+foreach ([
+    ['expired' => true],
+    ['size_in_bytes' => 0],
+    ['size_in_bytes' => RC_LIMIT + 1],
+    ['digest' => 'n/a'],
+    ['name' => 'other'],
+    ['created_at' => '2026-01-01T12:01:01Z'],
+    ['created_at' => '2026-01-01T11:59:59Z'],
+    ['workflow_run' => rcChange($item->workflow_run, ['head_repository_id' => 0])],
+] as $change) {
     rcRefuse(fn() => $receipt(items: [rcChange($item, $change)]));
 }
-$log = 'T SHA256 digest of uploaded artifact is ' . str_repeat('f', 64) . "\nT Finalizing artifact upload\n"
+$log =
+    'T SHA256 digest of uploaded artifact is '
+    . str_repeat('f', 64)
+    . "\nT Finalizing artifact upload\n"
     . "T Artifact rc-catalog successfully finalized. Artifact ID 30\n"
     . "T Artifact download URL: https://github.com/SurfacePHP/surface/actions/runs/42/artifacts/30\n";
 ensure(rcVerifyUpload($receipt(), $log) === hash('sha256', $log), 'Unexpected log hash');
-foreach (['', $log . $log, str_replace('30', '31', $log), str_replace('42', '43', $log), str_replace('ff', 'ee', $log),
-    str_replace('rc-catalog', 'other', $log), str_replace('T Finalizing', str_repeat("T gap\n", 6) . 'T Finalizing', $log)] as $bad) {
+foreach ([
+    '',
+    $log . $log,
+    str_replace('30', '31', $log),
+    str_replace('42', '43', $log),
+    str_replace('ff', 'ee', $log),
+    str_replace('rc-catalog', 'other', $log),
+    str_replace('T Finalizing', str_repeat("T gap\n", 6) . 'T Finalizing', $log),
+] as $bad) {
     rcRefuse(fn() => rcVerifyUpload($receipt(), $bad));
 }
 $root = workspace('rc-artifacts');

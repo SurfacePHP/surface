@@ -16,15 +16,21 @@ function appleSource(string $path): string
 
 function applePackage(string $catalog, string $slug, object $entry, string $target): void
 {
-    ensure(preg_match('/^[a-z][a-z0-9-]+$/D', $slug) && preg_match('/^\d+\.\d+\.\d+(?:-(?:beta|rc)\.[1-9]\d*)?$/D', $entry->version),
-        "Invalid package or version: $slug");
+    ensure(
+        preg_match('/^[a-z][a-z0-9-]+$/D', $slug)
+        && preg_match('/^\d+\.\d+\.\d+(?:-(?:beta|rc)\.[1-9]\d*)?$/D', $entry->version),
+        "Invalid package or version: $slug",
+    );
     $file = "$catalog/packages/$slug-$entry->version.zip";
     ensure(realpath($file) === $file && appleSource($file) === $entry->sha256, "Unexpected package archive: $slug");
     $zip = new ZipArchive();
     ensure($zip->open($file, ZipArchive::RDONLY) === true, "Cannot read $slug");
     try {
         $manifest = json_decode($zip->getFromName('composer.json'), flags: JSON_THROW_ON_ERROR);
-        ensure($manifest->name === "surfacephp/$slug" && $manifest->version === $entry->version, "Mismatched package: $slug");
+        ensure(
+            $manifest->name === "surfacephp/$slug" && $manifest->version === $entry->version,
+            "Mismatched package: $slug",
+        );
         $size = 0;
         $seen = [];
         for ($i = 0; $i < $zip->numFiles; ++$i) {
@@ -36,10 +42,14 @@ function applePackage(string $catalog, string $slug, object $entry, string $targ
                 continue;
             }
             $size += $item['size'];
-            ensure($size <= 32 * 1024 * 1024 && !strpbrk($name, "\\:\0")
+            ensure(
+                $size <= (32 * 1024 * 1024)
+                && !strpbrk($name, "\\:\0")
                 && !array_intersect(explode('/', $name), ['', '.', '..'])
-                && $zip->getExternalAttributesIndex($i, $os, $attrs) && (($attrs >> 16) & 0170000) === 0100000,
-                "Unexpected native source entry: $slug/$name");
+                && $zip->getExternalAttributesIndex($i, $os, $attrs)
+                && (($attrs >> 16) & 0170000) === 0100000,
+                "Unexpected native source entry: $slug/$name",
+            );
             $path = "$target/$slug/$name";
             directory(dirname($path));
             $dest = fopen($path, 'xb');
@@ -68,7 +78,10 @@ function applePlugins(?string $plugins, array $names, array &$report, string $wo
     }
     $versions = readJson(ROOT . '/versions.json');
     $catalog = realpath(ROOT . '/catalog');
-    ensure($catalog && hash_file('sha256', "$catalog/catalog.json") === $versions->catalogSha256, 'Local catalog SHA-256 mismatch');
+    ensure(
+        $catalog && hash_file('sha256', "$catalog/catalog.json") === $versions->catalogSha256,
+        'Local catalog SHA-256 mismatch',
+    );
     $index = readJson("$catalog/catalog.json");
     ensure($index->schema === 1 && $index->sdk === $versions->sdk, 'Wrong local catalog version');
     $report['source'] = ['catalog' => "$catalog/catalog.json", 'sha256' => $versions->catalogSha256, 'packages' => []];
@@ -85,9 +98,14 @@ function appleProbe(array $args, array $names, string $level, Closure $action): 
 {
     umask(0077);
     $path = $args['report'] ?? null;
-    ensure($path === null || (!is_link($path) && !file_exists($path)), 'Supply a new report');
-    $report = ['host' => php_uname(), 'argv' => $_SERVER['argv'], 'commands' => [], 'status' => 'NOT_RUN',
-        'level' => isset($args['check-sources']) ? 'analysis' : $level];
+    ensure($path === null || !is_link($path) && !file_exists($path), 'Supply a new report');
+    $report = [
+        'host' => php_uname(),
+        'argv' => $_SERVER['argv'],
+        'commands' => [],
+        'status' => 'NOT_RUN',
+        'level' => isset($args['check-sources']) ? 'analysis' : $level,
+    ];
     $work = temporary(realpath(sys_get_temp_dir()), 'Surface Apple inputs ');
     if (function_exists('pcntl_async_signals')) {
         pcntl_async_signals(true);

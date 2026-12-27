@@ -17,7 +17,9 @@ function interruptAcceptance(): void
 }
 
 final class AcceptanceInterrupted extends RuntimeException {}
+
 final class AcceptanceBlocked extends RuntimeException {}
+
 final class AcceptanceNA extends RuntimeException {}
 
 function captureAcceptance(array &$command, string $out, array $env, int $timeout): string
@@ -34,15 +36,23 @@ function captureAcceptance(array &$command, string $out, array $env, int $timeou
     $writer = fopen($path, 'ab');
     $readerInfo = fstat($stream);
     $writerInfo = fstat($writer);
-    ensure($readerInfo['dev'] === $writerInfo['dev'] && $readerInfo['ino'] === $writerInfo['ino'], 'Command log changed');
-    $proc = proc_open(['setsid', '--', ...$command['argv']], [['file', '/dev/null', 'r'], $writer, $writer],
-        $pipes, $command['cwd'], $env);
+    ensure(
+        $readerInfo['dev'] === $writerInfo['dev'] && $readerInfo['ino'] === $writerInfo['ino'],
+        'Command log changed',
+    );
+    $proc = proc_open(
+        ['setsid', '--', ...$command['argv']],
+        [['file', '/dev/null', 'r'], $writer, $writer],
+        $pipes,
+        $command['cwd'],
+        $env,
+    );
     fclose($writer);
     ensure(is_resource($proc), 'Cannot launch child');
     $status = proc_get_status($proc);
     $pid = $status['pid'];
     try {
-        $deadline = hrtime(true) + $timeout * 1_000_000_000;
+        $deadline = hrtime(true) + ($timeout * 1_000_000_000);
         while ($status['running']) {
             ensure(hrtime(true) < $deadline, "Timeout after {$timeout}s");
             usleep(25000);
@@ -64,7 +74,9 @@ function captureAcceptance(array &$command, string $out, array $env, int $timeou
         throw $error;
     } finally {
         $closed = proc_close($proc);
-        $command['exit'] = $status['signaled'] ? -$status['termsig'] : ($status['exitcode'] >= 0 ? $status['exitcode'] : $closed);
+        $command['exit'] = $status['signaled']
+            ? -$status['termsig']
+            : ($status['exitcode'] >= 0 ? $status['exitcode'] : $closed);
         rewind($stream);
         $digest = hash_init('sha256');
         hash_update_stream($digest, $stream);

@@ -58,10 +58,14 @@ function deviceShell(string ...$args): string
 function installedAndroidBuild(string $apk): object
 {
     require_once __DIR__ . '/android-libraries.php';
-    ensure(ADB === ['adb', '-P', '5038', '-s', 'emulator-5560']
-        && getenv('SURFACE_ANDROID_EPHEMERAL') === '1' && getenv('SURFACE_ANDROID_TEST_WORK')
-        && getenv('ADB_SERVER_PORT') === '5038' && preg_match('/^dev\.surfacephp\.[a-z0-9.]+$/D', PACKAGE),
-        'Use the isolated emulator test runner');
+    ensure(
+        ADB === ['adb', '-P', '5038', '-s', 'emulator-5560']
+        && getenv('SURFACE_ANDROID_EPHEMERAL') === '1'
+        && getenv('SURFACE_ANDROID_TEST_WORK')
+        && getenv('ADB_SERVER_PORT') === '5038'
+        && preg_match('/^dev\.surfacephp\.[a-z0-9.]+$/D', PACKAGE),
+        'Use the isolated emulator test runner',
+    );
     $item = androidReceipt($apk, PACKAGE);
     ensure(deviceShell('getprop', 'ro.kernel.qemu') === '1', 'Expected test emulator');
     $dump = deviceShell('dumpsys', 'package', PACKAGE);

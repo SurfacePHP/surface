@@ -21,14 +21,25 @@ try {
     $out = "$work/new folder";
     $pins = androidDependencies(false);
     $json = androidDependencies(true);
-    ensure(str_contains(file_get_contents(__DIR__ . '/../scripts/build-android-sdk.sh'), $pins['core.jar'][0])
-        && ZXING_PIN === $pins['core.jar'][0] && ANDROID_JSON_PIN === $json['android-json.jar'][0], 'Pin drift');
+    ensure(
+        str_contains(file_get_contents(__DIR__ . '/../scripts/build-android-sdk.sh'), $pins['core.jar'][0])
+        && ZXING_PIN === $pins['core.jar'][0]
+        && ANDROID_JSON_PIN === $json['android-json.jar'][0],
+        'Pin drift',
+    );
     $expected = [];
     foreach ($pins + $json as $name => [$digest, $urls]) {
         ensure((bool) preg_match('/^[0-9a-f]{64}$/D', $digest), 'Wrong digest format');
         foreach ($urls as $url) {
-            ensure(str_starts_with($url, 'https://') && (isset($json[$name])
-                ? str_ends_with($url, 'android-json-0.0.20131108.vaadin1.jar') : str_contains($url, '3.5.3')), 'Wrong source');
+            ensure(
+                str_starts_with($url, 'https://')
+                && (
+                    isset($json[$name])
+                        ? str_ends_with($url, 'android-json-0.0.20131108.vaadin1.jar')
+                        : str_contains($url, '3.5.3')
+                ),
+                'Wrong source',
+            );
             $attempts = [];
             $one = [$name => [hash('sha256', $name), [$url]]];
             prepareDependencies($out, 'fixture', $one, function ($args) use (&$attempts, $name) {
@@ -36,10 +47,18 @@ try {
                 file_put_contents($args[count($args) - 2], $name);
             });
             $cmd = $attempts[0];
-            ensure(count($attempts) === 1 && array_slice($cmd, 0, 6) === ['curl', '-q', '--proto', '=https', '--proto-redir', '=https']
-                && end($cmd) === $url && in_array('-fsSL', $cmd, true)
-                && in_array('Accept: application/vnd.github.raw+json', $cmd, true) === str_contains($url, 'api.github.com')
-                && array_values(array_diff(scandir($out), ['.', '..'])) === [$name], 'Download policy or unexpected files');
+            ensure(
+                count($attempts) === 1
+                && array_slice($cmd, 0, 6) === ['curl', '-q', '--proto', '=https', '--proto-redir', '=https']
+                && end($cmd) === $url
+                && in_array('-fsSL', $cmd, true)
+                && in_array('Accept: application/vnd.github.raw+json', $cmd, true) === str_contains(
+                    $url,
+                    'api.github.com',
+                )
+                && array_values(array_diff(scandir($out), ['.', '..'])) === [$name],
+                'Download policy or unexpected files',
+            );
             removeTree($out);
         }
         if (isset($pins[$name])) {
@@ -77,7 +96,7 @@ try {
             file_put_contents($path, basename($path) === $name ? 'wrong' : basename($path));
         };
         expectDependencyFailure(fn() => prepareDependencies($out, 'fixture', $pins, $wrong), 'SHA-256 mismatch');
-        ensure(!file_exists($out) && $count === $i + 1, 'Digest failure must stop failover');
+        ensure(!file_exists($out) && $count === ($i + 1), 'Digest failure must stop failover');
     }
     $count = 0;
     $timeout = function () use (&$count) {
@@ -85,7 +104,10 @@ try {
         throw new RuntimeException('Timeout');
     };
     expectDependencyFailure(fn() => prepareDependencies($out, 'fixture', $pins, $timeout), 'core.jar');
-    ensure($count === count($pins['core.jar'][1]) && !array_diff(scandir($work), ['.', '..']), 'Incomplete cleanup or retry');
+    ensure(
+        $count === count($pins['core.jar'][1]) && !array_diff(scandir($work), ['.', '..']),
+        'Incomplete cleanup or retry',
+    );
     echo "PASS: Android dependency policy, independent JSON, partial download, checksum rejection, exhausted mirrors\n";
 } finally {
     removeTree($work);

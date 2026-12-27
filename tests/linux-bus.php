@@ -16,8 +16,14 @@ function busFixture(array &$argv, string $fixture, array $packages, Closure $exe
     if (!isset($args['session'])) {
         $work = workspace($fixture);
         touch("$work/.bus-fixture");
-        $env = ['HOME' => $work, 'TMPDIR' => $work, 'LANG' => 'C.UTF-8', 'PATH' => getenv('PATH'),
-            'COMPOSER_DISABLE_NETWORK' => '1'] + array_intersect_key(getenv(), ['SURFACE_LOCAL_RELEASE' => true]);
+        $env =
+            [
+                'HOME' => $work,
+                'TMPDIR' => $work,
+                'LANG' => 'C.UTF-8',
+                'PATH' => getenv('PATH'),
+                'COMPOSER_DISABLE_NETWORK' => '1',
+            ] + array_intersect_key(getenv(), ['SURFACE_LOCAL_RELEASE' => true]);
         if (isset($args['cache'])) {
             ensure(is_dir($args['cache']), 'Missing plugin cache');
             $env['SURFACE_PLUGIN_CACHE'] = realpath($args['cache']);
@@ -27,19 +33,38 @@ function busFixture(array &$argv, string $fixture, array $packages, Closure $exe
             mkdir($report, 0700, true);
             $cmd[] = realpath($report);
         }
-        $flags = preg_split('/\s+/', trim(testProcess(['pkg-config', '--cflags', '--libs', 'gio-2.0'], 10, $work, $env)[1]));
-        testProcess(['cc', '-Wall', '-Werror', __DIR__ . '/linux-bus.c', '-o', "$work/service", ...$flags], 45, $work, $env);
-        [$exit, $out, $err] = testProcess([...$cmd, '--session', $work, ...(isset($args['timeout']) ? ['--timeout'] : [])],
-            $portal ? 320 : 150, $work, $env, false);
+        $flags = preg_split(
+            '/\s+/',
+            trim(testProcess(['pkg-config', '--cflags', '--libs', 'gio-2.0'], 10, $work, $env)[1]),
+        );
+        testProcess(
+            ['cc', '-Wall', '-Werror', __DIR__ . '/linux-bus.c', '-o', "$work/service", ...$flags],
+            45,
+            $work,
+            $env,
+        );
+        [$exit, $out, $err] = testProcess(
+            [...$cmd, '--session', $work, ...(isset($args['timeout']) ? ['--timeout'] : [])],
+            $portal ? 320 : 150,
+            $work,
+            $env,
+            false,
+        );
         echo $out;
         fwrite(STDERR, $err);
         ensure($exit === 0, "$fixture session failed: $exit");
         return;
     }
     $work = $args['session'];
-    ensure($work === getcwd() && $work === getenv('HOME') && is_file("$work/.bus-fixture")
-        && getenv('DBUS_SESSION_BUS_ADDRESS'), 'Expected disposable home and session bus');
-    $env = ['DBUS_SYSTEM_BUS_ADDRESS' => getenv('DBUS_SESSION_BUS_ADDRESS'), 'XDG_DATA_HOME' => "$work/data"] + getenv();
+    ensure(
+        $work === getcwd()
+        && $work === getenv('HOME')
+        && is_file("$work/.bus-fixture")
+        && getenv('DBUS_SESSION_BUS_ADDRESS'),
+        'Expected disposable home and session bus',
+    );
+    $env =
+        ['DBUS_SYSTEM_BUS_ADDRESS' => getenv('DBUS_SESSION_BUS_ADDRESS'), 'XDG_DATA_HOME' => "$work/data"] + getenv();
     if ($portal) {
         $env['SURFACE_APP_ID'] = 'dev.surfacephp.portals';
     }
@@ -52,8 +77,15 @@ function busFixture(array &$argv, string $fixture, array $packages, Closure $exe
     testProcess([$sdk, 'build', $project, $bundle], 60, $work, $env);
     removeTree($project);
     $hashes = [];
-    foreach ([$argv[0], __FILE__, __DIR__ . '/linux-bus.c', "$bundle/app/app.php", "$bundle/app/operations.php",
-        "$bundle/surface.bin", ...glob("$bundle/lib/plugins/*.so")] as $file) {
+    foreach ([
+        $argv[0],
+        __FILE__,
+        __DIR__ . '/linux-bus.c',
+        "$bundle/app/app.php",
+        "$bundle/app/operations.php",
+        "$bundle/surface.bin",
+        ...glob("$bundle/lib/plugins/*.so"),
+    ] as $file) {
         $hashes[basename($file)] = hash_file('sha256', $file);
     }
     foreach ($packages as $name) {
@@ -61,10 +93,15 @@ function busFixture(array &$argv, string $fixture, array $packages, Closure $exe
     }
     $service = proc_open(["$work/service", $fixture], [STDIN, STDOUT, STDERR], $pipes, $work, $env);
     try {
-        until(static function () use ($service) {
-            ensure(proc_get_status($service)['running'], 'GIO fixture failed to start');
-            return is_file('ready');
-        }, 'GIO fixture', 5, 20000);
+        until(
+            static function () use ($service) {
+                ensure(proc_get_status($service)['running'], 'GIO fixture failed to start');
+                return is_file('ready');
+            },
+            'GIO fixture',
+            5,
+            20000,
+        );
         $exercise($work, $bundle, $env, $hashes, isset($args['timeout']), $report);
         ensure(proc_get_status($service)['running'], 'GIO fixture terminated unexpectedly');
     } finally {

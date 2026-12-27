@@ -5,16 +5,34 @@ declare(strict_types=1);
 require_once __DIR__ . '/apple-probe-sources.php';
 require_once __DIR__ . '/ios-simulator.php';
 
-const IOS_PROBES = ['background-tasks', 'camera', 'force-update', 'location', 'screenshots', 'shortcuts',
-    'biometrics', 'device', 'network', 'secure-storage'];
+const IOS_PROBES = [
+    'background-tasks',
+    'camera',
+    'force-update',
+    'location',
+    'screenshots',
+    'shortcuts',
+    'biometrics',
+    'device',
+    'network',
+    'secure-storage',
+];
+
 const IOS_PROBE_ID = 'dev.surfacephp.probes';
+
 const IOS_PROBE_COMMON = ROOT . '/platform/apple/plugins';
 
 function iosInputs(string $plugins, array &$report): array
 {
     $common = realpath(IOS_PROBE_COMMON);
     $sources = ["$common/SurfaceApplePlugin.m", __DIR__ . '/ios-probes.m'];
-    $files = ["$common/SurfaceApplePlugin.h", ...$sources, __FILE__, __DIR__ . '/apple-probe-sources.php', __DIR__ . '/ios-simulator.php'];
+    $files = [
+        "$common/SurfaceApplePlugin.h",
+        ...$sources,
+        __FILE__,
+        __DIR__ . '/apple-probe-sources.php',
+        __DIR__ . '/ios-simulator.php',
+    ];
     foreach (IOS_PROBES as $slug) {
         $native = "$plugins/$slug/native";
         $entry = "$native/apple-mobile/Plugin.m";
@@ -36,13 +54,27 @@ function iosInputs(string $plugins, array &$report): array
 
 function probeMetadata(string $sdk): array
 {
-    return ['CFBundleIdentifier' => IOS_PROBE_ID, 'CFBundleName' => 'Probe', 'CFBundleVersion' => '17',
-        'CFBundleShortVersionString' => '1.0', 'CFBundleInfoDictionaryVersion' => '6.0', 'CFBundleDisplayName' => 'Surface Probe',
-        'CFBundlePackageType' => 'APPL', 'CFBundleExecutable' => 'Probe', 'CFBundleSupportedPlatforms' => ['iPhoneSimulator'],
-        'LSRequiresIPhoneOS' => true, 'DTPlatformName' => 'iphonesimulator', 'DTPlatformVersion' => $sdk,
-        'DTSDKName' => "iphonesimulator$sdk", 'MinimumOSVersion' => '17.0', 'UIDeviceFamily' => [1], 'UILaunchScreen' => new stdClass(),
-        'NSCameraUsageDescription' => 'Test camera availability', 'NSFaceIDUsageDescription' => 'Test biometrics',
-        'NSLocationWhenInUseUsageDescription' => 'Check a simulated location'];
+    return [
+        'CFBundleIdentifier' => IOS_PROBE_ID,
+        'CFBundleName' => 'Probe',
+        'CFBundleVersion' => '17',
+        'CFBundleShortVersionString' => '1.0',
+        'CFBundleInfoDictionaryVersion' => '6.0',
+        'CFBundleDisplayName' => 'Surface Probe',
+        'CFBundlePackageType' => 'APPL',
+        'CFBundleExecutable' => 'Probe',
+        'CFBundleSupportedPlatforms' => ['iPhoneSimulator'],
+        'LSRequiresIPhoneOS' => true,
+        'DTPlatformName' => 'iphonesimulator',
+        'DTPlatformVersion' => $sdk,
+        'DTSDKName' => "iphonesimulator$sdk",
+        'MinimumOSVersion' => '17.0',
+        'UIDeviceFamily' => [1],
+        'UILaunchScreen' => new stdClass(),
+        'NSCameraUsageDescription' => 'Test camera availability',
+        'NSFaceIDUsageDescription' => 'Test biometrics',
+        'NSLocationWhenInUseUsageDescription' => 'Check a simulated location',
+    ];
 }
 
 function probeEntitlements(string $xml, string $der): array
@@ -80,9 +112,15 @@ function probePlist(array $fields): string
         }
         return $xml . '</dict>';
     };
-    return '<?xml version="1.0" encoding="UTF-8"?>' . "\n"
-        . '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' . "\n"
-        . '<plist version="1.0">' . $encode($fields) . "</plist>\n";
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        . "\n"
+        . '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">'
+        . "\n"
+        . '<plist version="1.0">'
+        . $encode($fields)
+        . "</plist>\n"
+    );
 }
 
 function probeKeychain(): string
@@ -104,24 +142,59 @@ function iosProbeBuild(string $work, array $sources, string $sdk, Closure $run, 
     $binary = "$app/Probe";
     $arch ??= php_uname('m');
     $frameworks = [];
-    foreach (['UIKit', 'CoreGraphics', 'Foundation', 'BackgroundTasks', 'UserNotifications', 'AVFoundation', 'CoreLocation',
-        'LocalAuthentication', 'Network', 'Security'] as $framework) {
+    foreach ([
+        'UIKit',
+        'CoreGraphics',
+        'Foundation',
+        'BackgroundTasks',
+        'UserNotifications',
+        'AVFoundation',
+        'CoreLocation',
+        'LocalAuthentication',
+        'Network',
+        'Security',
+    ] as $framework) {
         array_push($frameworks, '-framework', $framework);
     }
     $xcrun = ['xcrun', '--sdk', 'iphonesimulator'];
     $root = $run([...$xcrun, '--show-sdk-path']);
-    $run([...$xcrun, 'clang', '-target', "$arch-apple-ios17.0-simulator", '-isysroot', $root, '-fobjc-arc', '-fblocks',
-        '-I', realpath(IOS_PROBE_COMMON), ...$sources, ...$frameworks, ...probeEntitlements($xml, $der), '-o', $binary]);
+    $run([
+        ...$xcrun,
+        'clang',
+        '-target',
+        "$arch-apple-ios17.0-simulator",
+        '-isysroot',
+        $root,
+        '-fobjc-arc',
+        '-fblocks',
+        '-I',
+        realpath(IOS_PROBE_COMMON),
+        ...$sources,
+        ...$frameworks,
+        ...probeEntitlements($xml, $der),
+        '-o',
+        $binary,
+    ]);
     $run(['codesign', '--force', '--sign', '-', $app]);
     $run(['codesign', '--verify', '--strict', $app]);
     $run(['xcrun', 'lipo', $binary, '-verify_arch', $arch]);
     $version = $run(['xcrun', 'vtool', '-show-build', $binary]);
     ensure((bool) preg_match('/^\s*platform\s+IOSSIMULATOR\s*$/m', $version), 'Probe not linked for simulator');
     $data = file_get_contents($binary);
-    ensure(filesize($der) > 0 && str_contains($data, file_get_contents($xml)) && str_contains($data, file_get_contents($der)),
-        'Missing embedded simulator entitlements');
-    return ['architecture' => $arch, 'platform' => 'IOSSIMULATOR', 'info' => appleSource("$app/Info.plist"),
-        'xml' => appleSource($xml), 'der' => appleSource($der), 'executable' => appleSource($binary)];
+    ensure(
+        filesize($der) > 0
+        && str_contains($data, file_get_contents($xml))
+        && str_contains($data, file_get_contents($der)),
+        'Missing embedded simulator entitlements',
+    );
+    return [
+        'architecture' => $arch,
+        'platform' => 'IOSSIMULATOR',
+        'info' => appleSource("$app/Info.plist"),
+        'xml' => appleSource($xml),
+        'der' => appleSource($der),
+        'executable' => appleSource($binary),
+    ];
 }
 
 function iosPhone(array $runtimes, string $sdk): array
@@ -152,7 +225,11 @@ function iosProbeExercise(string $work, array $sources, array &$report): void
             $report['seconds'][] = round((hrtime(true) - $start) / 1e9, 3);
         }
     };
-    $sim = static fn(array $args, int $timeout = 90, bool $check = true) => $run(['xcrun', 'simctl', ...$args], $timeout, $check);
+    $sim = static fn(array $args, int $timeout = 90, bool $check = true) => $run(
+        ['xcrun', 'simctl', ...$args],
+        $timeout,
+        $check,
+    );
     $sdk = $run(['xcrun', '--sdk', 'iphonesimulator', '--show-sdk-version']);
     $runtimes = json_decode($sim(['list', 'runtimes', '-j'], 240), flags: JSON_THROW_ON_ERROR)->runtimes;
     [$model, $runtime] = iosPhone($runtimes, $sdk);
@@ -167,8 +244,11 @@ function iosProbeExercise(string $work, array $sources, array &$report): void
         $installed = $sim(['get_app_container', $device, IOS_PROBE_ID, 'app']);
         $report['executable'] = appleSource("$installed/Probe");
         $metadata = $run(['plutil', '-convert', 'json', '-o', '-', "$installed/Info.plist"]);
-        ensure($report['executable'] === $report['build']['executable']
-            && json_decode($metadata, flags: JSON_THROW_ON_ERROR) == (object) probeMetadata($sdk), 'Wrong simulator installation');
+        ensure(
+            $report['executable'] === $report['build']['executable']
+            && json_decode($metadata, flags: JSON_THROW_ON_ERROR) == (object) probeMetadata($sdk),
+            'Wrong simulator installation',
+        );
         foreach (['grant', 'revoke', 'grant-again'] as $stage) {
             $sim(['privacy', $device, $stage === 'revoke' ? 'revoke' : 'grant', 'location', IOS_PROBE_ID]);
             if ($stage !== 'revoke') {

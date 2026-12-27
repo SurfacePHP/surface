@@ -6,7 +6,9 @@ require __DIR__ . '/jvm-fixtures.php';
 
 $args = options(['sdk', 'zxing', 'source'], ['download']);
 $sdk = $args['sdk'] ?? (getenv('ANDROID_HOME') ?: getenv('HOME') . '/Android/Sdk');
-$zxing = $args['zxing'] ?? (getenv('SURFACE_ZXING_JAR') ?: getenv('HOME') . '/.cache/surfacephp/android/zxing-core-3.5.3.jar');
+$zxing =
+    $args['zxing']
+    ?? (getenv('SURFACE_ZXING_JAR') ?: getenv('HOME') . '/.cache/surfacephp/android/zxing-core-3.5.3.jar');
 $jar = $args[0];
 $source = $args['source'] ?? ROOT . '/plugins';
 $work = temporary(sys_get_temp_dir(), 'android-callbacks-');
@@ -17,7 +19,10 @@ try {
         fwrite($stream, file_get_contents("$work/deps/android-json.jar"));
         fclose($stream);
     }
-    ensure(hash_file('sha256', $jar) === ANDROID_JSON_PIN && hash_file('sha256', $zxing) === ZXING_PIN, 'Unexpected JVM dependency');
+    ensure(
+        hash_file('sha256', $jar) === ANDROID_JSON_PIN && hash_file('sha256', $zxing) === ZXING_PIN,
+        'Unexpected JVM dependency',
+    );
     $android = realpath("$sdk/platforms/android-36/android.jar");
     $sources = [realpath(ROOT . '/platform/android/SurfacePlugin.java')];
     foreach (JVM_PLUGINS as $package) {
@@ -29,7 +34,16 @@ try {
     $checks = __DIR__ . '/AndroidCallbacks.java';
     $fixtures = __DIR__ . '/android.java.txt';
     javaInputs([__FILE__, __DIR__ . '/jvm-fixtures.php', $fixtures, $checks, $android, $zxing, $jar, ...$sources]);
-    $javac = ['javac', '-J-Xmx224m', '-J-XX:ActiveProcessorCount=1', '-J-XX:+UseSerialGC', '--release', '8', '-d', $work];
+    $javac = [
+        'javac',
+        '-J-Xmx224m',
+        '-J-XX:ActiveProcessorCount=1',
+        '-J-XX:+UseSerialGC',
+        '--release',
+        '8',
+        '-d',
+        $work,
+    ];
     $deps = $android . PATH_SEPARATOR . realpath($zxing);
     javaTest([...$javac, '-classpath', $deps, ...$sources], 45, $work);
     $stubs = javaFixtures($fixtures, $work, <<<'JAVA'
@@ -46,7 +60,11 @@ try {
     ensure(count($stubs) === 31, 'Incomplete Android fixtures');
     $cp = implode(PATH_SEPARATOR, [$work, realpath($jar), $deps]);
     javaTest([...$javac, '-classpath', $cp, $checks, ...$stubs], 45, $work);
-    javaTest(['java', '-Xmx160m', '-XX:ActiveProcessorCount=1', '-XX:+UseSerialGC', '-ea', '-cp', $cp, 'AndroidCallbacks'], 40, $work);
+    javaTest(
+        ['java', '-Xmx160m', '-XX:ActiveProcessorCount=1', '-XX:+UseSerialGC', '-ea', '-cp', $cp, 'AndroidCallbacks'],
+        40,
+        $work,
+    );
 } finally {
     removeTree($work);
 }

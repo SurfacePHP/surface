@@ -26,28 +26,36 @@ function fixtureArchive(string $path, array $items, int $method = ZipArchive::CM
     $zip = new ZipArchive();
     ensure($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) === true, 'Cannot open fixture ZIP');
     foreach ($items as $name => $content) {
-        ensure($zip->addFromString($name, $content) && $zip->setCompressionName($name, $method)
-            && $zip->setExternalAttributesName($name, ZipArchive::OPSYS_UNIX, 0100644 << 16), "Cannot add $name");
+        ensure(
+            $zip->addFromString($name, $content)
+            && $zip->setCompressionName($name, $method)
+            && $zip->setExternalAttributesName($name, ZipArchive::OPSYS_UNIX, 0100644 << 16),
+            "Cannot add $name",
+        );
     }
     ensure($zip->close(), 'Cannot save ZIP');
 }
 
 function dexFixture(array $definitions): string
 {
-    $data = str_pad("dex\n039\0", 136 + 32 * count($definitions), "\0");
+    $data = str_pad("dex\n039\0", 136 + (32 * count($definitions)), "\0");
     $write = static function (int $offset, int ...$values) use (&$data) {
         $data = substr_replace($data, pack('V*', ...$values), $offset, 4 * count($values));
     };
     $write(36, 112, 0x12345678);
     $write(56, 3, 112, 3, 124);
     $write(96, count($definitions), 136);
-    foreach (['Ldev/surfacephp/app/SurfacePlugin;', 'Ldev/surfacephp/app/SurfacePlugin$WindowProtection;', 'Lexample/Plugin;'] as $i => $name) {
-        $write(112 + 4 * $i, strlen($data));
-        $write(124 + 4 * $i, $i);
+    foreach ([
+        'Ldev/surfacephp/app/SurfacePlugin;',
+        'Ldev/surfacephp/app/SurfacePlugin$WindowProtection;',
+        'Lexample/Plugin;',
+    ] as $i => $name) {
+        $write(112 + (4 * $i), strlen($data));
+        $write(124 + (4 * $i), $i);
         $data .= chr(strlen($name)) . $name . "\0";
     }
     foreach ($definitions as $i => $type) {
-        $write(136 + 32 * $i, $type);
+        $write(136 + (32 * $i), $type);
     }
     $write(32, strlen($data));
     return $data;
@@ -60,15 +68,32 @@ final class RunnerFixture extends Acceptance
     public string $supplement = 'PASS';
     public bool $simulate = true;
 
-    public function __construct(string $root, array $names = ['nfc'], string $platform = 'linux', array $profiles = ['plugins'])
-    {
+    public function __construct(
+        string $root,
+        array $names = ['nfc'],
+        string $platform = 'linux',
+        array $profiles = ['plugins'],
+    ) {
         $dir = temporary($root, 'runner-');
         mkdir("$dir/reports");
-        parent::__construct(['release' => $dir, 'report' => "$dir/reports", 'profile' => $profiles, 'platform' => [$platform],
-            'profiles-only' => true, 'package' => $names, 'extra-suite' => __FILE__, 'catalog' => "$dir/extra",
-            'web-fixtures' => "$dir/web", 'objc-prefix' => "$dir/prefix", 'android-json' => "$dir/absent"], $dir);
+        parent::__construct([
+            'release' => $dir,
+            'report' => "$dir/reports",
+            'profile' => $profiles,
+            'platform' => [$platform],
+            'profiles-only' => true,
+            'package' => $names,
+            'extra-suite' => __FILE__,
+            'catalog' => "$dir/extra",
+            'web-fixtures' => "$dir/web",
+            'objc-prefix' => "$dir/prefix",
+            'android-json' => "$dir/absent",
+        ], $dir);
         foreach ($names as $slug) {
-            $this->catalog["surfacephp/$slug"] = [$dir . ($profiles === ['additional'] ? '/extra' : '/catalog'), (object) []];
+            $this->catalog["surfacephp/$slug"] = [
+                $dir . ($profiles === ['additional'] ? '/extra' : '/catalog'),
+                (object) [],
+            ];
         }
         $this->report['selection'] = array_fill_keys($names, null);
     }
@@ -85,9 +110,14 @@ final class RunnerFixture extends Acceptance
         return ['verifiedFiles' => 4];
     }
 
-    public function command(array $argv, ?string $cwd = null, array $env = [], int $timeout = 120,
-        ?string $expect = null, ?string $log = null): string
-    {
+    public function command(
+        array $argv,
+        ?string $cwd = null,
+        array $env = [],
+        int $timeout = 120,
+        ?string $expect = null,
+        ?string $log = null,
+    ): string {
         if (!$this->simulate) {
             return parent::command($argv, $cwd, $env, $timeout, $expect, $log);
         }
@@ -103,8 +133,9 @@ final class RunnerFixture extends Acceptance
             writeJson("$this->work/android-plugins/results.json", new stdClass());
         } elseif ($name === 'additional') {
             directory("$this->out/profiles/additional");
-            writeJson("$this->out/profiles/additional/results.json",
-                ['cases' => ['one' => ['status' => $this->supplement, 'reason' => 'fixture', 'packages' => ['nfc']]]]);
+            writeJson("$this->out/profiles/additional/results.json", [
+                'cases' => ['one' => ['status' => $this->supplement, 'reason' => 'fixture', 'packages' => ['nfc']]],
+            ]);
             if (!in_array($this->supplement, ['PASS', 'N/A'], true)) {
                 throw new RuntimeException('exit 1');
             }
@@ -133,8 +164,14 @@ function runFixture(string $name, Closure $test): void
 
 umask(0077);
 runFixture('Android version ordering and badging', function () {
-    foreach (['1.0.0-beta.99' => 2000099, '1.0.0-rc.1' => 2000101, '1.0.0-rc.2' => 2000102, '1.0.0' => 2000200,
-        '1.0.1-beta.1' => 2000201, '999.99.99' => 2000000000] as $version => $code) {
+    foreach ([
+        '1.0.0-beta.99' => 2000099,
+        '1.0.0-rc.1' => 2000101,
+        '1.0.0-rc.2' => 2000102,
+        '1.0.0' => 2000200,
+        '1.0.1-beta.1' => 2000201,
+        '999.99.99' => 2000000000,
+    ] as $version => $code) {
         $env = androidSettings($version) + ['SURFACE_ANDROID_APP_ID' => 'dev.surfacephp.fixture'];
         $line = "package: name='dev.surfacephp.fixture' versionCode='$code' versionName='$version'";
         ensure(verifyBadging($line, $env) === ['versionName' => $version, 'versionCode' => $code], 'Bad version');
@@ -149,10 +186,22 @@ runFixture('Android version ordering and badging', function () {
 runFixture('PackageManager version identity', function () {
     $build = (object) ['id' => 'dev.surfacephp.go', 'versionName' => '1.0.0-rc.2', 'versionCode' => 2000102];
     $dump = "Packages:\n  Package [dev.surfacephp.go] (abc):\n  versionCode=2000102 minSdk=33 targetSdk=36\n  versionName=1.0.0-rc.2\n";
-    ensure(verifyInstalledVersion($dump, $build) === ['versionName' => $build->versionName, 'versionCode' => 2000102, 'versionPinned' => true]
-        && !verifyInstalledVersion($dump, (object) ['id' => $build->id])['versionPinned'], 'Installed receipt mismatch');
-    foreach (['', $dump . $dump, str_replace('.go]', '.other]', $dump), str_replace('rc.2', 'rc.1', $dump),
-        str_replace('2000102', '2000101', $dump)] as $bad) {
+    ensure(
+        verifyInstalledVersion($dump, $build) === [
+            'versionName' => $build->versionName,
+            'versionCode' => 2000102,
+            'versionPinned' => true,
+        ]
+        && !verifyInstalledVersion($dump, (object) ['id' => $build->id])['versionPinned'],
+        'Installed receipt mismatch',
+    );
+    foreach ([
+        '',
+        $dump . $dump,
+        str_replace('.go]', '.other]', $dump),
+        str_replace('rc.2', 'rc.1', $dump),
+        str_replace('2000102', '2000101', $dump),
+    ] as $bad) {
         refused(fn() => verifyInstalledVersion($bad, $build));
     }
     unset($build->versionCode);
@@ -171,8 +220,12 @@ runFixture('APK receipts', function ($root) {
         ensure(androidReceipt($apk, $id)->apkSha256 === $digest, 'Wrong APK pin');
         refused(fn() => androidReceipt($apk, 'dev.surfacephp.other'));
     }
-    foreach ([['demo' => ['status' => 'FAIL'] + $row], ['demo' => ['versionCode' => null] + $row],
-        ['demo' => ['apkSha256' => str_repeat('0', 64)] + $row], ['name' => 'other'] + $single] as $bad) {
+    foreach ([
+        ['demo' => ['status' => 'FAIL'] + $row],
+        ['demo' => ['versionCode' => null] + $row],
+        ['demo' => ['apkSha256' => str_repeat('0', 64)] + $row],
+        ['name' => 'other'] + $single,
+    ] as $bad) {
         writeJson("$root/results.json", $bad);
         refused(fn() => androidReceipt($apk, $id));
     }
@@ -185,7 +238,10 @@ runFixture('Android runtime reuse', function ($root) {
     }
     fixtureArchive($archive, $libs);
     refused(fn() => templateRuntime($root));
-    writeJson("$root/runtime.json", ['libraries' => array_map(fn($data) => hash('sha256', $data), $libs), 'sha256' => hash_file('sha256', $archive)]);
+    writeJson("$root/runtime.json", [
+        'libraries' => array_map(fn($data) => hash('sha256', $data), $libs),
+        'sha256' => hash_file('sha256', $archive),
+    ]);
     $expected = templateRuntime($root);
     fixtureArchive($apk, ['assets/demo' => 'test'] + $libs);
     ensure(strlen(verifyRuntime(apkFile($apk), $expected)) === 64, 'Missing runtime digest');
@@ -217,15 +273,26 @@ runFixture('DEX class definitions', function ($root) {
 });
 runFixture('statuses', function ($root) {
     $session = new RunnerFixture($root);
-    foreach (['N/A' => new AcceptanceNA(), 'BLOCKED' => new AcceptanceBlocked(), 'FAIL' => new RuntimeException('fixture')] as $name => $error) {
+    foreach ([
+        'N/A' => new AcceptanceNA(),
+        'BLOCKED' => new AcceptanceBlocked(),
+        'FAIL' => new RuntimeException('fixture'),
+    ] as $name => $error) {
         ensure(!$session->check($name, 'unit/mock', 'negative', fn() => throw $error), 'Unexpected success');
     }
-    ensure((array) readJson("$session->out/results.json")->counts === ['N/A' => 1, 'BLOCKED' => 1, 'FAIL' => 1], 'Wrong status counts');
+    ensure(
+        (array) readJson("$session->out/results.json")->counts === ['N/A' => 1, 'BLOCKED' => 1, 'FAIL' => 1],
+        'Wrong status counts',
+    );
 });
 runFixture('unsupported profile', function ($root) {
     $session = new RunnerFixture($root);
     runProfiles($session);
-    ensure($session->report['counts'] === ['N/A' => 1] && $session->report['tests']['profile/linux-nfc']['packages'] === ['nfc'], 'Wrong applicability');
+    ensure(
+        $session->report['counts'] === ['N/A' => 1]
+        && $session->report['tests']['profile/linux-nfc']['packages'] === ['nfc'],
+        'Wrong applicability',
+    );
 });
 runFixture('empty selection', function ($root) {
     $session = new RunnerFixture($root, []);
@@ -239,44 +306,72 @@ runFixture('failed command and log reuse', function ($root) {
     ensure(!$s->check('probe', 'unit/mock', 'failure', $run), 'Unexpected successful command');
     $row = $s->report['tests']['probe'];
     $cmd = $row['commands'][0];
-    ensure($row['status'] === 'FAIL' && $cmd['exit'] === 7 && $cmd['stdoutSha256'] === hash('sha256', "diagnostic\n")
-        && str_contains($row['reason'], 'diagnostic'), 'Lost error details');
-    ensure(!$s->check('again', 'unit/mock', 'refuse log reuse', $run) && file_get_contents("$s->out/case.log") === "diagnostic\n", 'Log replaced');
+    ensure(
+        $row['status'] === 'FAIL'
+        && $cmd['exit'] === 7
+        && $cmd['stdoutSha256'] === hash('sha256', "diagnostic\n")
+        && str_contains($row['reason'], 'diagnostic'),
+        'Lost error details',
+    );
+    ensure(
+        !$s->check('again', 'unit/mock', 'refuse log reuse', $run)
+        && file_get_contents("$s->out/case.log") === "diagnostic\n",
+        'Log replaced',
+    );
 });
 foreach ([true, false] as $logged) {
     runFixture($logged ? 'process group timeout' : 'timeout without log', function ($root) use ($logged) {
         $s = new RunnerFixture($root);
         $s->simulate = false;
         $code = $logged ? <<<'PHP'
-            echo "starting probe\n";
-            flush();
-            echo str_contains(file_get_contents($argv[1]), 'starting probe') ? "live\n" : "buffered\n";
-            echo 'state ', json_decode(file_get_contents(dirname($argv[1]) . '/results.json'))->tests->timeout->status, "\n";
-            $child = proc_open(['sleep', '60'], [STDIN, STDOUT, STDERR], $pipes);
-            pcntl_async_signals(true);
-            pcntl_signal(SIGTERM, function () use ($child) {
-                while (($status = proc_get_status($child))['running']) usleep(10000);
-                echo "child exited ", -$status['termsig'], "\n";
-                proc_close($child);
-                exit(73);
-            });
-            sleep(60);
-            PHP : 'echo "queued\n"; sleep(60);';
-        $s->check('timeout', 'unit/mock', 'timeout', fn() => $s->command([PHP_BINARY, '-r', $code, "$s->out/interrupted.log"],
-            timeout: 1, log: $logged ? 'interrupted.log' : null));
+                echo "starting probe\n";
+                flush();
+                echo str_contains(file_get_contents($argv[1]), 'starting probe') ? "live\n" : "buffered\n";
+                echo 'state ', json_decode(file_get_contents(dirname($argv[1]) . '/results.json'))->tests->timeout->status, "\n";
+                $child = proc_open(['sleep', '60'], [STDIN, STDOUT, STDERR], $pipes);
+                pcntl_async_signals(true);
+                pcntl_signal(SIGTERM, function () use ($child) {
+                    while (($status = proc_get_status($child))['running']) usleep(10000);
+                    echo "child exited ", -$status['termsig'], "\n";
+                    proc_close($child);
+                    exit(73);
+                });
+                sleep(60);
+                PHP : 'echo "queued\n"; sleep(60);';
+        $s->check('timeout', 'unit/mock', 'timeout', fn() => $s->command(
+            [PHP_BINARY, '-r', $code, "$s->out/interrupted.log"],
+            timeout: 1,
+            log: $logged ? 'interrupted.log' : null,
+        ));
         $row = $s->report['tests']['timeout'];
         $cmd = $row['commands'][0];
         $expected = $logged ? "starting probe\nlive\nstate NOT_RUN\nchild exited -15\n" : "queued\n";
         $actual = file_get_contents("$s->out/{$cmd['log']}");
-        ensure($row['status'] === 'FAIL' && $cmd['interrupted'] && $cmd['exit'] === ($logged ? 73 : -15)
-            && $actual === $expected && $cmd['stdoutSha256'] === hash('sha256', $expected),
-            "Interrupted command exited {$cmd['exit']}, output: " . json_encode(substr($actual, 0, 500)));
+        ensure(
+            $row['status'] === 'FAIL'
+            && $cmd['interrupted']
+            && $cmd['exit'] === ($logged ? 73 : -15)
+            && $actual === $expected
+            && $cmd['stdoutSha256'] === hash('sha256', $expected),
+            "Interrupted command exited {$cmd['exit']}, output: " . json_encode(substr($actual, 0, 500)),
+        );
     });
 }
 runFixture('argument rejection', function ($root) {
-    foreach ([['--profiles-only'], ['--platform', 'ios', '--profile', 'pairing'], ['--group', 'device', '--combined-only'],
-        ['--group', 'empty', '--profile', 'cli'], ['--profile', 'additional'], ['--profile', 'unknown'], ['--report', $root]] as $opts) {
-        [$exit] = testProcess([PHP_BINARY, __DIR__ . '/acceptance.php', $root, '--report', "$root/new", ...$opts], 10, check: false);
+    foreach ([
+        ['--profiles-only'],
+        ['--platform', 'ios', '--profile', 'pairing'],
+        ['--group', 'device', '--combined-only'],
+        ['--group', 'empty', '--profile', 'cli'],
+        ['--profile', 'additional'],
+        ['--profile', 'unknown'],
+        ['--report', $root],
+    ] as $opts) {
+        [$exit] = testProcess(
+            [PHP_BINARY, __DIR__ . '/acceptance.php', $root, '--report', "$root/new", ...$opts],
+            10,
+            check: false,
+        );
         ensure($exit === 2 && !file_exists("$root/new"), 'Invalid arguments started a test');
     }
 });
@@ -285,10 +380,15 @@ runFixture('matrix subsets', function () {
     $full = projectGroups($selected, false, []);
     $first = projectGroups($selected, false, ['clipboard', 'empty', 'device', 'device']);
     $second = projectGroups($selected, false, ['nfc', 'combined']);
-    ensure(array_keys($full) === ['empty', ...$selected, 'combined'] && !array_intersect_key($first, $second)
-        && $first + $second === $full && $second['combined'] === $selected
+    ensure(
+        array_keys($full) === ['empty', ...$selected, 'combined']
+        && !array_intersect_key($first, $second)
+        && ($first + $second) === $full
+        && $second['combined'] === $selected
         && projectGroups(['device'], false, []) === ['empty' => [], 'device' => ['device']]
-        && projectGroups(['device'], true, []) === ['empty' => [], 'combined' => ['device']], 'Incorrect subset or combined project');
+        && projectGroups(['device'], true, []) === ['empty' => [], 'combined' => ['device']],
+        'Incorrect subset or combined project',
+    );
     foreach (['', 'missing', 'combined', 'surfacephp/device'] as $bad) {
         refused(fn() => projectGroups(['device'], false, [$bad]), 'Unknown project group');
     }
@@ -308,8 +408,14 @@ runFixture('JVM evidence', function () {
     $source = "  scenario(\"One\", test);\n  scenario(\"Two\", () -> start());";
     $log = "PASS One\nPASS Two\n5 calls, 5 completions, 0 failed scenarios\n";
     ensure(jvmCounts($log, $source) === ['calls' => 5, 'completions' => 5, 'scenarios' => 2], 'JVM evidence count');
-    foreach ([str_replace('5 completions', '4 completions', $log), str_replace('0 failed', '1 failed', $log),
-        str_replace('Two', 'One', $log), str_replace("PASS One\n", '', $log), $log . $log, $log . "FAIL Three\n"] as $bad) {
+    foreach ([
+        str_replace('5 completions', '4 completions', $log),
+        str_replace('0 failed', '1 failed', $log),
+        str_replace('Two', 'One', $log),
+        str_replace("PASS One\n", '', $log),
+        $log . $log,
+        $log . "FAIL Three\n",
+    ] as $bad) {
         refused(fn() => jvmCounts($bad, $source));
     }
 });
@@ -317,9 +423,15 @@ runFixture('JVM selection without emulator', function ($root) {
     $s = new RunnerFixture($root, ['nfc'], 'android', ['jvm']);
     runProfiles($s);
     $row = $s->report['tests']['profile/jvm-plugins'];
-    ensure($row['status'] === 'BLOCKED' && $row['level'] === 'unit/mock' && count($row['packages']) === 13
-        && !in_array('admob', $row['packages'], true) && !array_diff(['secure-storage', 'biometrics'], $row['packages']) && !$s->commands,
-        'Wrong JVM group or emulator use');
+    ensure(
+        $row['status'] === 'BLOCKED'
+        && $row['level'] === 'unit/mock'
+        && count($row['packages']) === 13
+        && !in_array('admob', $row['packages'], true)
+        && !array_diff(['secure-storage', 'biometrics'], $row['packages'])
+        && !$s->commands,
+        'Wrong JVM group or emulator use',
+    );
 });
 runFixture('supplemental statuses', function ($root) {
     foreach (['N/A', 'PASS', 'BLOCKED', 'FAIL', 'NOT_RUN'] as $status) {
@@ -327,18 +439,25 @@ runFixture('supplemental statuses', function ($root) {
         $s->supplement = $status;
         runProfiles($s);
         $row = $s->report['tests']['profile/additional'];
-        ensure($row['status'] === ($status === 'NOT_RUN' ? 'FAIL' : $status) && $row['counts'] === [$status => 1]
-            && $row['reportSha256'] === hash_file('sha256', "$s->out/profiles/additional/results.json"), 'Wrong supplemental status');
+        ensure(
+            $row['status'] === ($status === 'NOT_RUN' ? 'FAIL' : $status)
+            && $row['counts'] === [$status => 1]
+            && $row['reportSha256'] === hash_file('sha256', "$s->out/profiles/additional/results.json"),
+            'Wrong supplemental status',
+        );
     }
 });
 runFixture('supplemental Apple sources', function ($root) {
     $s = new RunnerFixture($root, ['nfc'], 'ios', ['additional']);
     runProfiles($s);
     $cmd = $s->commands['additional'][0];
-    ensure($s->prepared === [["$s->work/additional-apple", ['nfc']]]
+    ensure(
+        $s->prepared === [["$s->work/additional-apple", ['nfc']]]
         && $cmd[array_search('--installed', $cmd, true) + 1] === "$s->work/additional-apple/vendor/surfacephp"
         && $cmd[array_search('--objc-prefix', $cmd, true) + 1] === "$s->work/prefix"
-        && $s->report['tests']['profile/additional']['installation'] === ['verifiedFiles' => 4], 'Incorrect installed Apple inputs');
+        && $s->report['tests']['profile/additional']['installation'] === ['verifiedFiles' => 4],
+        'Incorrect installed Apple inputs',
+    );
 });
 runFixture('scoped WebKit compositing', function ($root) {
     $previous = getenv('SURFACE_TEST_XVFB');
@@ -351,11 +470,17 @@ runFixture('scoped WebKit compositing', function ($root) {
                 touch("$s->work/web/$name/vendor/autoload.php");
             }
             runProfiles($s);
-            ensure(array_keys($s->commands) === ['web', 'hybrid', 'web-plugins', 'frameworks-http', 'frameworks-ui'], 'Wrong web profile');
+            ensure(
+                array_keys($s->commands) === ['web', 'hybrid', 'web-plugins', 'frameworks-http', 'frameworks-ui'],
+                'Wrong web profile',
+            );
             foreach ($s->commands as $name => [, $env]) {
                 $window = $enabled && in_array($name, ['web', 'hybrid', 'frameworks-ui'], true);
-                ensure(($env['WEBKIT_DISABLE_DMABUF_RENDERER'] ?? null) === ($window ? '1' : null)
-                    && ($env['GSK_RENDERER'] ?? null) === ($window ? 'cairo' : null), "Unscoped renderer: $name");
+                ensure(
+                    ($env['WEBKIT_DISABLE_DMABUF_RENDERER'] ?? null) === ($window ? '1' : null)
+                    && ($env['GSK_RENDERER'] ?? null) === ($window ? 'cairo' : null),
+                    "Unscoped renderer: $name",
+                );
             }
         }
     } finally {
@@ -369,9 +494,13 @@ runFixture('separate Android emulators', function ($root) {
     ensure(count($runs) === 2, 'Expected two private emulators');
     foreach (['features', 'actions'] as $case) {
         [$cmd, $env] = $runs["android-plugins-$case"];
-        ensure(array_slice($cmd, -2) === ['--case', $case] && $env['SURFACE_ANDROID_SMALL_DISPLAY'] === '1'
+        ensure(
+            array_slice($cmd, -2) === ['--case', $case]
+            && $env['SURFACE_ANDROID_SMALL_DISPLAY'] === '1'
             && $env['SURFACE_ANDROID_TEST_WORK'] === "$s->work/avd-android-plugins-$case"
-            && $cmd[array_search('--provider', $cmd, true) + 1] === "$s->work/android-plugins-provider.apk", 'Wrong isolated case');
+            && $cmd[array_search('--provider', $cmd, true) + 1] === "$s->work/android-plugins-provider.apk",
+            'Wrong isolated case',
+        );
     }
 });
 runFixture('independent Device and pairing results', function () {
@@ -389,10 +518,19 @@ runFixture('independent Device and pairing results', function () {
     ensure(pairedResults(null, fn() => 0) === 0, 'Unexpected standalone test');
 });
 runFixture('release instructions', function () {
-    [$start, $update, $demo, $quick, $cli, $apple] = kitExamples(ROOT . '/scripts/local-kit/START-HERE.md', ROOT . '/docs/migration-1.0.md');
-    ensure(str_contains($start, 'install-only') && str_contains($update, 'update --rollback') && str_contains($demo, 'device-linux-x64.zip')
-        && count(explode("\n", $quick)) === 4 && str_contains($cli, 'install-linux-x64.txt') && substr_count($apple, '--report') === 2,
-        'Incomplete instructions');
+    [$start, $update, $demo, $quick, $cli, $apple] = kitExamples(
+        ROOT . '/scripts/local-kit/START-HERE.md',
+        ROOT . '/docs/migration-1.0.md',
+    );
+    ensure(
+        str_contains($start, 'install-only')
+        && str_contains($update, 'update --rollback')
+        && str_contains($demo, 'device-linux-x64.zip')
+        && count(explode("\n", $quick)) === 4
+        && str_contains($cli, 'install-linux-x64.txt')
+        && substr_count($apple, '--report') === 2,
+        'Incomplete instructions',
+    );
 });
 runFixture('Windows release assets', function ($root) {
     $sdk = "$root/Installed SDK";
@@ -431,12 +569,21 @@ runFixture('kit version pins', function ($root) {
     directory($folder);
     directory("$root/studio");
     $versions = ['surfacephp/nfc' => '1.0.1', 'surfacephp/dev-client' => '1.0.0-rc.2'];
-    writeJson("$folder/catalog.json", ['sdk' => '1.1.0', 'packages' => array_map(fn($version) => compact('version'), $versions)]);
+    writeJson("$folder/catalog.json", [
+        'sdk' => '1.1.0',
+        'packages' => array_map(fn($version) => compact('version'), $versions),
+    ]);
     file_put_contents("$root/studio/studio-version", "1.1.0\n");
     file_put_contents("$root/studio/studio-revision", str_repeat('a', 40));
-    $pins = ['sdk' => '1.1.0', 'studio' => '1.1.0', 'studioBase' => str_repeat('a', 40), 'dev-client' => '1.0.0-rc.2',
-        'plugins' => ['nfc' => '1.0.1'], 'catalogSha256' => hash_file('sha256', "$folder/catalog.json"),
-        'platforms' => ['linux-x64' => ['url' => 'surface-sdk-linux-x64.zip', 'sha256' => str_repeat('b', 64)]]];
+    $pins = [
+        'sdk' => '1.1.0',
+        'studio' => '1.1.0',
+        'studioBase' => str_repeat('a', 40),
+        'dev-client' => '1.0.0-rc.2',
+        'plugins' => ['nfc' => '1.0.1'],
+        'catalogSha256' => hash_file('sha256', "$folder/catalog.json"),
+        'platforms' => ['linux-x64' => ['url' => 'surface-sdk-linux-x64.zip', 'sha256' => str_repeat('b', 64)]],
+    ];
     $check = function (bool $extra = false) use ($root, $folder, &$pins) {
         writeJson("$root/versions.json", $pins);
         return kitVersions($folder, readJson("$folder/catalog.json"), $root, str_repeat('b', 64), $extra);
@@ -472,7 +619,10 @@ runFixture('installed launchers', function ($root) {
         $archive = "$s->work/catalog/packages/dev-client-$version.zip";
         directory(dirname($archive));
         fixtureArchive($archive, ['src/DevClient.php' => 'fixture']);
-        $s->catalog['surfacephp/dev-client'] = ["$s->work/catalog", (object) ['version' => $version, 'sha256' => hash_file('sha256', $archive)]];
+        $s->catalog['surfacephp/dev-client'] = [
+            "$s->work/catalog",
+            (object) ['version' => $version, 'sha256' => hash_file('sha256', $archive)],
+        ];
         directory("$launcher/.surface/local/packages");
         copy($archive, "$launcher/.surface/local/packages/" . basename($archive));
         directory("$launcher/vendor/composer");
@@ -487,9 +637,17 @@ runFixture('installed launchers', function ($root) {
             ensure($s->report['tests']['profile/preview-standalone']['status'] === 'FAIL', 'Changed launcher accepted');
             continue;
         }
-        ensure($s->prepared === [["$s->work/Go", $names]] && $s->report['counts'] === ['PASS' => 4], 'Invalid Go installation');
-        foreach (['builtin-codes' => "$s->sdk/sdk/autoload.php", 'builtin-connection' => $s->sdk, 'standalone-codes' => $file,
-            'standalone-connection' => $file, 'go-launcher' => "$s->work/Go/tests/launcher.php"] as $step => $last) {
+        ensure(
+            $s->prepared === [["$s->work/Go", $names]] && $s->report['counts'] === ['PASS' => 4],
+            'Invalid Go installation',
+        );
+        foreach ([
+            'builtin-codes' => "$s->sdk/sdk/autoload.php",
+            'builtin-connection' => $s->sdk,
+            'standalone-codes' => $file,
+            'standalone-connection' => $file,
+            'go-launcher' => "$s->work/Go/tests/launcher.php",
+        ] as $step => $last) {
             ensure(array_slice($s->commands[$step][0], -1) === [$last], "Wrong launcher: $step");
         }
     }
@@ -504,7 +662,15 @@ runFixture('portable Apple inputs', function ($root) {
     foreach (['SurfaceApplePlugin.h', 'SurfaceApplePlugin.m'] as $file) {
         copy(IOS_PROBE_COMMON . "/$file", "$root/platform/apple/plugins/$file");
     }
-    foreach (['apple-probe-sources.php', 'process.php', 'ios-simulator.php', 'ios-probes.php', 'ios-probes.m', 'macos-probes.php', 'macos-probes.m'] as $file) {
+    foreach ([
+        'apple-probe-sources.php',
+        'process.php',
+        'ios-simulator.php',
+        'ios-probes.php',
+        'ios-probes.m',
+        'macos-probes.php',
+        'macos-probes.m',
+    ] as $file) {
         copy(__DIR__ . "/$file", "$root/checks/$file");
     }
     $version = '1.0.0-rc.1';
@@ -521,14 +687,25 @@ runFixture('portable Apple inputs', function ($root) {
     }
     $index = "$root/catalog/catalog.json";
     writeJson($index, ['sdk' => $version, 'schema' => 1, 'packages' => $packages]);
-    writeJson("$root/versions.json", ['sdk' => $version, 'catalogSha256' => hash_file('sha256', $index), 'plugins' => $plugins]);
+    writeJson("$root/versions.json", [
+        'sdk' => $version,
+        'catalogSha256' => hash_file('sha256', $index),
+        'plugins' => $plugins,
+    ]);
     $check = function ($target, $expected) use ($root) {
         $path = "$root/$target-$expected.json";
-        [$code, , $err] = testProcess([PHP_BINARY, "$root/checks/$target-probes.php", '--check-sources', '--report', $path],
-            30, $root, check: false);
+        [$code, , $err] = testProcess(
+            [PHP_BINARY, "$root/checks/$target-probes.php", '--check-sources', '--report', $path],
+            30,
+            $root,
+            check: false,
+        );
         ensure($code === $expected, $err);
         $report = readJson($path);
-        ensure(!$report->commands && $report->level === 'analysis' && $report->status === ($code ? 'FAIL' : 'PASS'), 'Wrong analysis state');
+        ensure(
+            !$report->commands && $report->level === 'analysis' && $report->status === ($code ? 'FAIL' : 'PASS'),
+            'Wrong analysis state',
+        );
         return $report;
     };
     foreach (['ios' => IOS_PROBES, 'macos' => MAC_PROBES] as $target => $names) {
@@ -540,7 +717,10 @@ runFixture('portable Apple inputs', function ($root) {
     ensure(str_contains($check('ios', 1)->reason, 'SHA-256'), 'Damaged catalog accepted');
 });
 runFixture('exit codes', function ($root) {
-    ensure((new RunnerFixture($root))->execute() === 0 && (new RunnerFixture($root, []))->execute() === 1, 'Wrong profile exit code');
+    ensure(
+        new RunnerFixture($root)->execute() === 0 && new RunnerFixture($root, [])->execute() === 1,
+        'Wrong profile exit code',
+    );
 });
 $count = fixtureCount();
 ensure($count === 27, 'Incomplete acceptance self-test suite');

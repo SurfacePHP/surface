@@ -4,8 +4,14 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/process.php';
 
-const WEB_PLUGIN_ROUTES = ['device.info', 'text_to_speech.speak', 'text_to_speech.isSpeaking',
-    'text_to_speech.poll', 'files.open', 'files.poll'];
+const WEB_PLUGIN_ROUTES = [
+    'device.info',
+    'text_to_speech.speak',
+    'text_to_speech.isSpeaking',
+    'text_to_speech.poll',
+    'files.open',
+    'files.poll',
+];
 
 function webChild(int $pid, string $tool): bool
 {
@@ -24,12 +30,18 @@ function webScenario(string $home, string $bundle, array $env, string $action): 
     $env['PATH'] = "$home/bin";
     $env['SURFACE_OPERATION_PROBE'] = $action;
     $env['SURFACE_WEB_SOCKET'] = 'ignored';
-    $proc = proc_open(["$bundle/surface", '--check'], [['file', '/dev/null', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes, $home, $env);
+    $proc = proc_open(
+        ["$bundle/surface", '--check'],
+        [['file', '/dev/null', 'r'], ['pipe', 'w'], ['pipe', 'w']],
+        $pipes,
+        $home,
+        $env,
+    );
     ensure(is_resource($proc), 'Cannot launch Web host');
     stream_set_blocking($pipes[1], false);
     stream_set_blocking($pipes[2], false);
     $out = $err = '';
-    $deadline = hrtime(true) + ($action === 'crash' ? 7 : 10) * 1e9;
+    $deadline = hrtime(true) + (($action === 'crash' ? 7 : 10) * 1e9);
     $killed = false;
     try {
         while (($status = proc_get_status($proc))['running']) {
@@ -54,10 +66,18 @@ function webScenario(string $home, string $bundle, array $env, string $action): 
         proc_close($proc);
     }
     if ($action === 'crash') {
-        ensure($killed && $status['signaled'] && $status['termsig'] === SIGKILL, 'Web host not interrupted during pending request');
+        ensure(
+            $killed && $status['signaled'] && $status['termsig'] === SIGKILL,
+            'Web host not interrupted during pending request',
+        );
     } else {
-        ensure($status['exitcode'] === 0 && str_contains($out, 'Surface web check passed (HTTP 200)')
-            && !str_contains($err, 'Fatal error') && !str_contains($err, 'Warning:'), 'Web check failed');
+        ensure(
+            $status['exitcode'] === 0
+            && str_contains($out, 'Surface web check passed (HTTP 200)')
+            && !str_contains($err, 'Fatal error')
+            && !str_contains($err, 'Warning:'),
+            'Web check failed',
+        );
     }
     $response = readJson("$home/response");
     $checks = $response->checks;
@@ -65,7 +85,10 @@ function webScenario(string $home, string $bundle, array $env, string $action): 
         ensure($checks === ['disabled'] && !$response->socket, 'Unexpected default bridge');
     } else {
         ensure(count($checks) === ($action === 'no-poll' ? 6 : 7), 'Missing operation checks');
-        ensure(dirname($response->socket, 2) === $home && basename($response->socket) === 'native', 'Unexpected socket path');
+        ensure(
+            dirname($response->socket, 2) === $home && basename($response->socket) === 'native',
+            'Unexpected socket path',
+        );
         if ($action !== 'crash') {
             ensure(!file_exists(dirname($response->socket)), 'Socket directory retained at shutdown');
             $checks[] = 'socket removed';
@@ -98,9 +121,17 @@ function webScenario(string $home, string $bundle, array $env, string $action): 
 function webPlugins(string $sdk, string $home, string $out): int
 {
     $app = "$home/Web Ω";
-    $env = ['HOME' => $home, 'PATH' => getenv('PATH'), 'LANG' => 'C.UTF-8', 'TMPDIR' => $home,
-        'XDG_DATA_HOME' => "$home/data", 'XDG_CACHE_HOME' => "$home/cache", 'COMPOSER_DISABLE_NETWORK' => '1',
-        'COMPOSER_HOME' => "$home/composer"] + array_intersect_key(getenv(), ['SURFACE_LOCAL_RELEASE' => true]);
+    $env =
+        [
+            'HOME' => $home,
+            'PATH' => getenv('PATH'),
+            'LANG' => 'C.UTF-8',
+            'TMPDIR' => $home,
+            'XDG_DATA_HOME' => "$home/data",
+            'XDG_CACHE_HOME' => "$home/cache",
+            'COMPOSER_DISABLE_NETWORK' => '1',
+            'COMPOSER_HOME' => "$home/composer",
+        ] + array_intersect_key(getenv(), ['SURFACE_LOCAL_RELEASE' => true]);
     $cli = fn(...$args) => testProcess([$sdk, ...$args], 90, is_dir($app) ? $app : $home, $env);
     $cli('init', $app, '--hybrid');
     $cli('plugin', 'add', 'device', 'files', 'text-to-speech');
@@ -112,8 +143,10 @@ function webPlugins(string $sdk, string $home, string $out): int
         $settings->mode = $mode;
         writeJson("$app/surface.web.json", $settings);
         $cli('build', $app, "$home/$mode");
-        ensure(hash_file('sha256', "$home/$mode/lib/libphp.so") === hash_file('sha256', dirname($sdk) . '/lib/libphp.so'),
-            'Application lost the SDK libphp');
+        ensure(
+            hash_file('sha256', "$home/$mode/lib/libphp.so") === hash_file('sha256', dirname($sdk) . '/lib/libphp.so'),
+            'Application lost the SDK libphp',
+        );
         ensure(array_slice(scandir("$home/$mode/lib/plugins"), 2) === $libraries, 'Wrong Web plugin libraries');
     }
     removeTree($app);
@@ -127,8 +160,16 @@ function webPlugins(string $sdk, string $home, string $out): int
         chmod("$home/bin/$tool", 0700);
     }
     $report = ['host' => php_uname(), 'command' => $_SERVER['argv'], 'tests' => []];
-    foreach (['web/surface-web.bin', 'web/app/public/index.php', 'hybrid/surface.bin', 'web/lib/libphp.so', 'hybrid/lib/libphp.so',
-        ...array_map(fn($name) => "web/lib/plugins/$name", $libraries), 'bin/espeak-ng', 'bin/zenity'] as $path) {
+    foreach ([
+        'web/surface-web.bin',
+        'web/app/public/index.php',
+        'hybrid/surface.bin',
+        'web/lib/libphp.so',
+        'hybrid/lib/libphp.so',
+        ...array_map(fn($name) => "web/lib/plugins/$name", $libraries),
+        'bin/espeak-ng',
+        'bin/zenity',
+    ] as $path) {
         $report['input'][$path] = hash_file('sha256', "$home/$path");
     }
     foreach (['web', 'hybrid'] as $mode) {
@@ -136,8 +177,12 @@ function webPlugins(string $sdk, string $home, string $out): int
         $settings = readJson($config);
         ensure($settings->native === WEB_PLUGIN_ROUTES, 'Lost configured allowlist');
         foreach (['disabled', 'no-poll', 'allowed', 'crash', 'restart'] as $action) {
-            $settings->native = $action === 'disabled' ? [] : array_values(array_filter(WEB_PLUGIN_ROUTES,
-                fn($route) => $action !== 'no-poll' || !str_ends_with($route, '.poll')));
+            $settings->native = $action === 'disabled'
+                ? []
+                : array_values(array_filter(
+                    WEB_PLUGIN_ROUTES,
+                    fn($route) => $action !== 'no-poll' || !str_ends_with($route, '.poll'),
+                ));
             writeJson($config, $settings);
             $key = "$mode/$action";
             try {
@@ -155,7 +200,10 @@ function webPlugins(string $sdk, string $home, string $out): int
 
 if (realpath($argv[0]) === __FILE__) {
     umask(0077);
-    ensure($argc === 3 && is_executable($argv[1]) && !file_exists($argv[2]) && !is_link($argv[2]), 'Expected SDK and fresh report directory');
+    ensure(
+        $argc === 3 && is_executable($argv[1]) && !file_exists($argv[2]) && !is_link($argv[2]),
+        'Expected SDK and fresh report directory',
+    );
     mkdir($argv[2], 0700, true);
     $work = temporary(realpath(sys_get_temp_dir()), 'bridge-');
     try {

@@ -7,16 +7,65 @@ require_once __DIR__ . '/process.php';
 function notificationCertificate(): void
 {
     $openssl = static fn(...$args) => testProcess(['openssl', ...$args], 15);
-    $openssl('req', '-x509', '-newkey', 'rsa:2048', '-noenc', '-sha256', '-days', '1',
-        '-subj', '/CN=Private test authority', '-keyout', 'ca.key', '-out', 'ca.pem',
-        '-addext', 'basicConstraints=critical,CA:TRUE', '-addext', 'keyUsage=critical,keyCertSign,cRLSign',
-        '-addext', 'subjectKeyIdentifier=hash');
-    $openssl('req', '-newkey', 'rsa:2048', '-noenc', '-sha256', '-subj', '/CN=127.0.0.1', '-keyout', 'host.key', '-out', 'host.csr');
-    file_put_contents('ext', "subjectAltName=IP:127.0.0.1\nbasicConstraints=critical,CA:FALSE\n"
+    $openssl(
+        'req',
+        '-x509',
+        '-newkey',
+        'rsa:2048',
+        '-noenc',
+        '-sha256',
+        '-days',
+        '1',
+        '-subj',
+        '/CN=Private test authority',
+        '-keyout',
+        'ca.key',
+        '-out',
+        'ca.pem',
+        '-addext',
+        'basicConstraints=critical,CA:TRUE',
+        '-addext',
+        'keyUsage=critical,keyCertSign,cRLSign',
+        '-addext',
+        'subjectKeyIdentifier=hash',
+    );
+    $openssl(
+        'req',
+        '-newkey',
+        'rsa:2048',
+        '-noenc',
+        '-sha256',
+        '-subj',
+        '/CN=127.0.0.1',
+        '-keyout',
+        'host.key',
+        '-out',
+        'host.csr',
+    );
+    file_put_contents(
+        'ext',
+        "subjectAltName=IP:127.0.0.1\nbasicConstraints=critical,CA:FALSE\n"
         . "keyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n"
-        . "subjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\n");
-    $openssl('x509', '-req', '-in', 'host.csr', '-CA', 'ca.pem', '-CAkey', 'ca.key', '-CAcreateserial',
-        '-out', 'host.pem', '-extfile', 'ext', '-sha256', '-days', '1');
+        . "subjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\n",
+    );
+    $openssl(
+        'x509',
+        '-req',
+        '-in',
+        'host.csr',
+        '-CA',
+        'ca.pem',
+        '-CAkey',
+        'ca.key',
+        '-CAcreateserial',
+        '-out',
+        'host.pem',
+        '-extfile',
+        'ext',
+        '-sha256',
+        '-days',
+        '1',
+    );
 }
 
 function notificationClose($client, string $marker): void
@@ -64,7 +113,11 @@ function notificationRequest($client, int &$attempt, #[SensitiveParameter] strin
     ++$attempt;
     $authorized = $auth === ["Bearer $token"];
     $expectedPath = $match[1] === '/test-room/json' . ($attempt <= 6 ? '' : '?since=one');
-    file_put_contents('requests.jsonl', json_encode(compact('attempt', 'authorized', 'expectedPath'), JSON_THROW_ON_ERROR) . "\n", FILE_APPEND);
+    file_put_contents(
+        'requests.jsonl',
+        json_encode(compact('attempt', 'authorized', 'expectedPath'), JSON_THROW_ON_ERROR) . "\n",
+        FILE_APPEND,
+    );
     if (!$authorized || !$expectedPath || $attempt === 3) {
         fwrite($client, "HTTP/1.0 403 Forbidden\r\nConnection: close\r\n\r\n");
         return;
@@ -108,13 +161,22 @@ function notificationRequest($client, int &$attempt, #[SensitiveParameter] strin
 umask(0077);
 $home = getenv('HOME');
 $token = getenv('SURFACE_NTFY_TOKEN');
-ensure($home === getcwd() && is_file('fixture') && preg_match('/^[a-f0-9]{64}$/D', $token), 'Expected a temporary notification fixture');
+ensure(
+    $home === getcwd() && is_file('fixture') && preg_match('/^[a-f0-9]{64}$/D', $token),
+    'Expected a temporary notification fixture',
+);
 foreach (['ca.key', 'ca.pem', 'ca.srl', 'host.key', 'host.csr', 'host.pem', 'ext', 'port', 'requests.jsonl'] as $name) {
     ensure(!file_exists($name) && !is_link($name), 'Expected a fresh test home');
 }
 notificationCertificate();
 $context = stream_context_create(['ssl' => ['local_cert' => "$home/host.pem", 'local_pk' => "$home/host.key"]]);
-$server = stream_socket_server('tcp://127.0.0.1:0', $errno, $message, STREAM_SERVER_BIND | STREAM_SERVER_LISTEN, $context);
+$server = stream_socket_server(
+    'tcp://127.0.0.1:0',
+    $errno,
+    $message,
+    STREAM_SERVER_BIND | STREAM_SERVER_LISTEN,
+    $context,
+);
 ensure(is_resource($server), 'Cannot start local notification fixture');
 $attempt = 0;
 $deadline = hrtime(true) + 75e9;

@@ -24,7 +24,9 @@ function crossSourceHash(string $package, string $system): string
             }
             if ($recursive && $file->isDir() && !$file->isLink()) {
                 $collect($file->getPathname(), true);
-            } elseif ($file->isFile() && in_array($file->getExtension(), ['toml', 'lock', 'rs', 'm', 'c', 'h', 'sh'], true)) {
+            } elseif (
+                $file->isFile() && in_array($file->getExtension(), ['toml', 'lock', 'rs', 'm', 'c', 'h', 'sh'], true)
+            ) {
                 $files[substr($file->getPathname(), strlen($package) + 1)] = hash_file('sha256', $file->getPathname());
             }
         }
@@ -47,9 +49,16 @@ function crossExports(string $symbols): array
     preg_match_all('/Name: (surface_plugin_\w+)/', $symbols, $matches);
     $exports = array_unique($matches[1]);
     sort($exports);
-    ensure(str_contains($symbols, 'COFF-x86-64') && !array_diff(
-        ['surface_plugin_id', 'surface_plugin_abi_version', 'surface_plugin_call', 'surface_plugin_free'], $exports),
-        'Wrong PE architecture or missing exports');
+    ensure(
+        str_contains($symbols, 'COFF-x86-64')
+        && !array_diff([
+            'surface_plugin_id',
+            'surface_plugin_abi_version',
+            'surface_plugin_call',
+            'surface_plugin_free',
+        ], $exports),
+        'Wrong PE architecture or missing exports',
+    );
     return $exports;
 }
 
@@ -60,7 +69,7 @@ function crossPlugin(string $package, string $platform, string $targetDir, strin
     $plugin = readJson("$package/composer.json")->extra->surfacephp->plugin ?? null;
     $src = "$package/native/$system";
     $manifest = is_file("$src/Cargo.toml") ? "$src/Cargo.toml" : "$package/Cargo.toml";
-    if (!$plugin || (!is_dir($src) && !is_file($manifest))) {
+    if (!$plugin || !is_dir($src) && !is_file($manifest)) {
         return ['status' => 'N/A', 'reason' => 'No separate desktop library for this platform'];
     }
     $item = ['sourceSha256' => crossSourceHash($package, $system), 'target' => $target];
@@ -68,10 +77,23 @@ function crossPlugin(string $package, string $platform, string $targetDir, strin
         ensure($system === 'macos' && is_file("$src/build.sh"), "Missing build script: $package");
         return $item + ['status' => 'BLOCKED', 'reason' => 'Requires macOS SDK and Xcode to build Objective-C bridge'];
     }
-    $command = ['cargo', $action, '--locked', '--offline', '--manifest-path', $manifest,
-        '--target-dir', $targetDir, '--target', $target, ...match ($action) {
-            'build' => ['--release'], 'test' => ['--', '--test-threads=1'], default => [],
-        }];
+    $command = [
+        'cargo',
+        $action,
+        '--locked',
+        '--offline',
+        '--manifest-path',
+        $manifest,
+        '--target-dir',
+        $targetDir,
+        '--target',
+        $target,
+        ...match ($action) {
+            'build' => ['--release'],
+            'test' => ['--', '--test-threads=1'],
+            default => [],
+        },
+    ];
     $log = $platform . '-' . basename($package) . '.log';
     $record = ['argv' => $command, 'cwd' => realpath(ROOT), 'log' => $log];
     $start = hrtime(true);
@@ -82,8 +104,12 @@ function crossPlugin(string $package, string $platform, string $targetDir, strin
     } catch (RuntimeException $error) {
         $item['reason'] = $error->getMessage();
     }
-    $item += compact('command', 'log') + ['seconds' => round((hrtime(true) - $start) / 1e9, 3),
-        'exit' => $record['exit'] ?? null, 'logSha256' => $record['stdoutSha256'] ?? null];
+    $item += compact('command', 'log')
+    + [
+        'seconds' => round((hrtime(true) - $start) / 1e9, 3),
+        'exit' => $record['exit'] ?? null,
+        'logSha256' => $record['stdoutSha256'] ?? null,
+    ];
     if ($item['exit'] !== 0 || isset($item['reason'])) {
         return $item + ['status' => 'FAIL'];
     }
@@ -98,7 +124,8 @@ function crossPlugin(string $package, string $platform, string $targetDir, strin
         $item['library'] = $library;
         $item['librarySha256'] = hash_file('sha256', $dest);
     }
-    return $item + ['status' => 'PASS', 'level' => ['test' => 'unit', 'check' => 'type check', 'build' => 'build'][$action]];
+    return $item
+    + ['status' => 'PASS', 'level' => ['test' => 'unit', 'check' => 'type check', 'build' => 'build'][$action]];
 }
 
 if (realpath($argv[0]) !== __FILE__) {
@@ -117,8 +144,13 @@ for ($i = 1; $i < count($argv);) {
 }
 $args = options(['target-dir', 'source']);
 $source = realpath($args['source'] ?? ROOT . '/plugins');
-ensure($source && isset($args[0], $args['target-dir']) && $filters['platform']
-    && !array_diff($filters['platform'], array_keys(CROSS_TARGETS)), 'Expected output, --target-dir and --platform');
+ensure(
+    $source
+    && isset($args[0], $args['target-dir'])
+    && $filters['platform']
+    && !array_diff($filters['platform'], array_keys(CROSS_TARGETS)),
+    'Expected output, --target-dir and --platform',
+);
 $packages = array_map(fn($file) => basename(dirname($file)), glob("$source/*/composer.json"));
 ensure($packages && !array_diff($filters['package'], $packages), 'Unknown package or missing manifests');
 if ($filters['package']) {
@@ -133,8 +165,11 @@ $env = ['CARGO_NET_OFFLINE' => 'true', 'CARGO_BUILD_JOBS' => '1'];
 if (in_array('windows', $filters['platform'], true)) {
     $cc = 'x86_64-w64-mingw32-clang';
     $report['cc'] = output([$cc, '--version']);
-    $env += ['CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER' => $cc, 'CC_x86_64_pc_windows_gnullvm' => $cc,
-        'AR_x86_64_pc_windows_gnullvm' => 'x86_64-w64-mingw32-ar'];
+    $env += [
+        'CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER' => $cc,
+        'CC_x86_64_pc_windows_gnullvm' => $cc,
+        'AR_x86_64_pc_windows_gnullvm' => 'x86_64-w64-mingw32-ar',
+    ];
 }
 foreach (array_unique($filters['platform']) as $platform) {
     foreach ($packages as $name) {

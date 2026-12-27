@@ -19,12 +19,29 @@ function rejectSource(Closure $action): void
 $dir = workspace('source-policy');
 $ext = '.' . 'p' . 'y';
 $command = 'py' . 'thon';
-foreach (['test' . $ext, 'a\\b' . $ext . 'c', 'a/venv/bin/entry', 'lib/thing.whl', 'test.ipynb',
-    'src/__pycache__/cache', 'pyproject.toml', 'requirements-dev.txt', 'Pipfile.lock'] as $name) {
+foreach ([
+    'test' . $ext,
+    'a\\b' . $ext . 'c',
+    'a/venv/bin/entry',
+    'lib/thing.whl',
+    'test.ipynb',
+    'src/__pycache__/cache',
+    'pyproject.toml',
+    'requirements-dev.txt',
+    'Pipfile.lock',
+] as $name) {
     rejectSource(fn() => checkSourceName($name));
 }
-foreach (["#!/usr/bin/env {$command}3", "$command -V", "script: /bin/{$command}3.12", "uses: actions/setup-$command@v5",
-    "run: {$command}.exe", 'bin/run' . $ext, 'run: pi' . 'p install tool', '["pi' . 'p", "install", "tool"]'] as $text) {
+foreach ([
+    "#!/usr/bin/env {$command}3",
+    "$command -V",
+    "script: /bin/{$command}3.12",
+    "uses: actions/setup-$command@v5",
+    "run: {$command}.exe",
+    'bin/run' . $ext,
+    'run: pi' . 'p install tool',
+    '["pi' . 'p", "install", "tool"]',
+] as $text) {
     rejectSource(fn() => checkSourceText('workflow.yml', $text));
 }
 checkSourceText('configure', '--without-' . $command);
@@ -38,8 +55,12 @@ checkSourceName('app/copy.php');
 $archive = static function (string $name, string $bytes) use ($dir): string {
     $path = "$dir/" . bin2hex(random_bytes(6)) . '.zip';
     $zip = new ZipArchive();
-    ensure($zip->open($path, ZipArchive::CREATE | ZipArchive::EXCL) === true && $zip->addFromString($name, $bytes)
-        && $zip->close(), 'Cannot prepare archive fixture');
+    ensure(
+        $zip->open($path, ZipArchive::CREATE | ZipArchive::EXCL) === true
+        && $zip->addFromString($name, $bytes)
+        && $zip->close(),
+        'Cannot prepare archive fixture',
+    );
     return $path;
 };
 checkSourceZip($archive('assets/inner.zip', file_get_contents($archive('demo.php', '<?php echo 42;'))));

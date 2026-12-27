@@ -14,7 +14,8 @@ function extractSdk(string $kind, string $source, string $work, string $version,
     $prefix = "$dir/usr";
     switch ($kind) {
         case 'deb':
-            ensure($run(['dpkg-deb', '-f', $source, 'Version']) === str_replace('-', '~', $version) . '-1', 'Incorrect DEB version');
+            ensure($run(['dpkg-deb', '-f', $source, 'Version'])
+            === str_replace('-', '~', $version) . '-1', 'Incorrect DEB version');
             $run(['dpkg-deb', '-x', $source, $dir]);
             break;
         case 'flatpak':
@@ -25,14 +26,20 @@ function extractSdk(string $kind, string $source, string $work, string $version,
             $run(['ostree', 'checkout', '-U', "--repo=$repo", $ref, "$work/export"]);
             $prefix = "$work/export/files";
             $metadata = file_get_contents("$work/export/metadata");
-            ensure(str_contains($metadata, 'org.gnome.Platform/x86_64/51') && str_contains($metadata, 'command=surface'), 'Flatpak metadata');
+            ensure(
+                str_contains($metadata, 'org.gnome.Platform/x86_64/51') && str_contains($metadata, 'command=surface'),
+                'Flatpak metadata',
+            );
             break;
         case 'AppImage':
             $offset = $run([$source, '--appimage-offset']);
             ensure(ctype_digit($offset), 'Unexpected AppImage offset');
             $run(['unsquashfs', '-d', "$work/squashfs-root", '-processors', '1', '-offset', $offset, $source]);
             $prefix = "$work/squashfs-root/usr";
-            ensure(file_get_contents("$work/squashfs-root/.DirIcon", false, null, 0, 8) === "\x89PNG\r\n\x1a\n", 'Expected a PNG');
+            ensure(
+                file_get_contents("$work/squashfs-root/.DirIcon", false, null, 0, 8) === "\x89PNG\r\n\x1a\n",
+                'Expected a PNG',
+            );
             ensure($run([$source, '--version']) === "SurfacePHP $version", 'AppImage default launcher');
             break;
         case 'rpm':
@@ -43,7 +50,10 @@ function extractSdk(string $kind, string $source, string $work, string $version,
                 ensure($value === str_replace('-', '~', $version), "RPM version: $value");
             } else {
                 $expected = str_replace(['-beta.', '-rc.'], ['beta', 'rc'], $version);
-                ensure(in_array("pkgver = $expected-1", file("$dir/.PKGINFO", FILE_IGNORE_NEW_LINES), true), 'Arch version');
+                ensure(
+                    in_array("pkgver = $expected-1", file("$dir/.PKGINFO", FILE_IGNORE_NEW_LINES), true),
+                    'Arch version',
+                );
             }
             break;
         default:
@@ -56,9 +66,16 @@ function testLinuxSdk(string $kind, string $source, string $work, string $versio
 {
     $home = "$work/Home";
     mkdir($home, 0700);
-    $env = ['PATH' => getenv('PATH'), 'HOME' => $home, 'TMPDIR' => $work, 'LANG' => 'C.UTF-8',
-        'COMPOSER_DISABLE_NETWORK' => '1', 'XDG_CACHE_HOME' => "$home/.cache", 'APPIMAGE_EXTRACT_AND_RUN' => '1']
-        + array_intersect_key(getenv(), array_flip(['LD_LIBRARY_PATH', 'RPM_CONFIGDIR']));
+    $env =
+        [
+            'PATH' => getenv('PATH'),
+            'HOME' => $home,
+            'TMPDIR' => $work,
+            'LANG' => 'C.UTF-8',
+            'COMPOSER_DISABLE_NETWORK' => '1',
+            'XDG_CACHE_HOME' => "$home/.cache",
+            'APPIMAGE_EXTRACT_AND_RUN' => '1',
+        ] + array_intersect_key(getenv(), array_flip(['LD_LIBRARY_PATH', 'RPM_CONFIGDIR']));
     $run = static function (array $cmd, ?string $cwd = null, bool $failure = false) use ($work, $env): string {
         [$code, $out, $err] = testProcess($cmd, 150, $cwd ?? $work, $env, false);
         ensure($failure ? $code > 0 : $code === 0, "$cmd[0] exited $code: " . substr($out . $err, -750));
@@ -75,7 +92,10 @@ function testLinuxSdk(string $kind, string $source, string $work, string $versio
         ensure(($file->getPerms() & $bits) === $bits, "Unreadable packaged file: $file");
     }
     ensure($run([$cli, '--version']) === "SurfacePHP $version", 'SDK version');
-    ensure(str_contains($run([$cli, 'upgrade', '--check']), 'managed by your Linux package'), 'Missing update guidance');
+    ensure(
+        str_contains($run([$cli, 'upgrade', '--check']), 'managed by your Linux package'),
+        'Missing update guidance',
+    );
     $run([$cli, 'update'], failure: true);
     $expected = array_map(fn($entry) => $entry->version, (array) readJson("$payload/catalog/catalog.json")->packages);
     $actual = [];
@@ -100,11 +120,19 @@ function testLinuxSdk(string $kind, string $source, string $work, string $versio
     ensure(str_contains($run([$cli, 'check', $project]), 'Result: linux'), 'Device did not execute');
     $mode = 'extracted launcher on host';
     if ($kind === 'AppImage') {
-        ensure(str_contains($run([$source, 'check', $project]), 'Result: linux'), 'Portable launcher did not execute Device');
+        ensure(
+            str_contains($run([$source, 'check', $project]), 'Result: linux'),
+            'Portable launcher did not execute Device',
+        );
         $mode .= ' and AppImage extract-and-run';
     }
-    return ['level' => 'runtime', 'mode' => $mode, 'packages' => count($expected),
-        'launcher' => hash_file('sha256', $cli), 'sdkSha256' => $sha];
+    return [
+        'level' => 'runtime',
+        'mode' => $mode,
+        'packages' => count($expected),
+        'launcher' => hash_file('sha256', $cli),
+        'sdkSha256' => $sha,
+    ];
 }
 
 umask(0022);
@@ -121,7 +149,10 @@ ensure(count($marker) === 2 && preg_match('/^[a-f0-9]{64}$/D', $marker[1]), 'Inv
 [$version, $sha] = $marker;
 $sums = [];
 foreach (file("$packages/SHA256SUMS", FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
-    ensure(preg_match('~^([a-f0-9]{64})\s+(?:\./)?(.+)$~D', $line, $match) && !isset($sums[$match[2]]), 'Invalid checksum list');
+    ensure(
+        preg_match('~^([a-f0-9]{64})\s+(?:\./)?(.+)$~D', $line, $match) && !isset($sums[$match[2]]),
+        'Invalid checksum list',
+    );
     $sums[$match[2]] = $match[1];
 }
 $data = ['host' => php_uname(), 'version' => $version, 'command' => $argv, 'cases' => []];
@@ -135,7 +166,8 @@ foreach (array_unique($formats ?: LINUX_SDK_FORMATS) as $kind) {
         $source = $sources[0];
         $digest = $budget->digest($source);
         ensure($digest === $sums[basename($source)], 'Package SHA-256 mismatch');
-        $case = ['status' => 'PASS', 'sha256' => $digest] + testLinuxSdk($kind, $source, $work, $version, $sha, $budget);
+        $case =
+            ['status' => 'PASS', 'sha256' => $digest] + testLinuxSdk($kind, $source, $work, $version, $sha, $budget);
     } catch (Throwable $error) {
         $case = ['status' => 'FAIL', 'error' => $error->getMessage()];
     } finally {
@@ -145,7 +177,10 @@ foreach (array_unique($formats ?: LINUX_SDK_FORMATS) as $kind) {
     $data['cases'][$kind] = $case;
     $json = testReportJson($data);
     rewind($stream);
-    ensure(ftruncate($stream, 0) && fwrite($stream, $json) === strlen($json) && fflush($stream), 'Incomplete format report');
+    ensure(
+        ftruncate($stream, 0) && fwrite($stream, $json) === strlen($json) && fflush($stream),
+        'Incomplete format report',
+    );
 }
 fclose($stream);
 exit((int) in_array('FAIL', array_column($data['cases'], 'status'), true));

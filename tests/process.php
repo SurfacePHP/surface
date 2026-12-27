@@ -26,7 +26,7 @@ function testProcess(array $cmd, int $seconds, ?string $cwd = null, ?array $env 
     $proc = proc_open($cmd, [['pipe', 'r'], $out, $err], $pipes, $cwd, $env, ['bypass_shell' => true]);
     ensure(is_resource($proc), "Cannot start $cmd[0]");
     fclose($pipes[0]);
-    $deadline = hrtime(true) + $seconds * 1_000_000_000;
+    $deadline = hrtime(true) + ($seconds * 1_000_000_000);
     try {
         while (($status = proc_get_status($proc))['running']) {
             if (hrtime(true) >= $deadline) {

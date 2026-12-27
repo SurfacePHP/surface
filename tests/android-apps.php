@@ -6,6 +6,7 @@ require_once __DIR__ . '/process.php';
 require_once __DIR__ . '/android-libraries.php';
 
 const GO_SOURCE = ROOT . '/apps/surface-go';
+
 const APP_SOURCES = [
     'counter' => ['app', null, []],
     'device' => ['device', ROOT . '/examples/device', ['device']],
@@ -13,16 +14,55 @@ const APP_SOURCES = [
     'todo' => ['todo', ROOT . '/examples/todo', []],
     'window' => ['window', ROOT . '/examples/window', []],
     'adaptive' => ['adaptive', ROOT . '/examples/adaptive', []],
-    'plugins' => ['plugins', __DIR__ . '/runtime/android-plugins',
-        ['background-tasks', 'ble', 'device', 'force-update', 'nfc', 'screenshots', 'shortcuts', 'text-to-speech']],
+    'plugins' => [
+        'plugins',
+        __DIR__ . '/runtime/android-plugins',
+        ['background-tasks', 'ble', 'device', 'force-update', 'nfc', 'screenshots', 'shortcuts', 'text-to-speech'],
+    ],
     'intents' => ['intents', __DIR__ . '/runtime/android-intents', null],
-    'features' => ['features', __DIR__ . '/runtime/android-features',
-        ['editor', 'rich-editor', 'terminal', 'charts', 'math', 'syntax-highlight', 'emoji-picker', 'push', 'photos', 'speech']],
-    'actions' => ['actions', __DIR__ . '/runtime/android-actions', ['background-tasks', 'ble', 'camera', 'clipboard',
-        'force-update', 'location', 'native-maps', 'network', 'nfc', 'notifications', 'permissions', 'qr-scanner',
-        'share', 'shortcuts', 'text-to-speech']],
+    'features' => [
+        'features',
+        __DIR__ . '/runtime/android-features',
+        [
+            'editor',
+            'rich-editor',
+            'terminal',
+            'charts',
+            'math',
+            'syntax-highlight',
+            'emoji-picker',
+            'push',
+            'photos',
+            'speech',
+        ],
+    ],
+    'actions' => [
+        'actions',
+        __DIR__ . '/runtime/android-actions',
+        [
+            'background-tasks',
+            'ble',
+            'camera',
+            'clipboard',
+            'force-update',
+            'location',
+            'native-maps',
+            'network',
+            'nfc',
+            'notifications',
+            'permissions',
+            'qr-scanner',
+            'share',
+            'shortcuts',
+            'text-to-speech',
+        ],
+    ],
     'checks' => ['checks', __DIR__ . '/runtime/android-checks', null],
-    'extensions' => ['extensions', __DIR__ . '/runtime/plugin-extensions', ['files', 'haptics', 'screenshots', 'share']],
+    'extensions' => [
+        'extensions',
+        __DIR__ . '/runtime/plugin-extensions',
+        ['files', 'haptics', 'screenshots', 'share'],
+    ],
     'storage' => ['teststorage', __DIR__ . '/runtime/secure-storage', ['secure-storage']],
     'admob' => ['demoannouncements', __DIR__ . '/runtime/admob', ['admob']],
     'biometrics' => ['bioprobe', __DIR__ . '/runtime/biometrics', ['biometrics']],
@@ -36,7 +76,10 @@ function appArguments(array $argv, array $names, bool $web): array
 {
     ensure(count($argv) >= 3, 'Expected SDK and output directory');
     $cli = realpath($argv[1]);
-    ensure($cli && is_executable($cli) && is_file(dirname($cli) . '/android/build-apk.sh'), 'Missing SDK or Android template');
+    ensure(
+        $cli && is_executable($cli) && is_file(dirname($cli) . '/android/build-apk.sh'),
+        'Missing SDK or Android template',
+    );
     $out = $argv[2];
     $selected = [];
     $fixtures = getenv('SURFACE_WEB_FIXTURES');
@@ -45,16 +88,31 @@ function appArguments(array $argv, array $names, bool $web): array
         if ($web && $argv[$i] === '--fixtures') {
             $fixtures = $value;
         } else {
-            ensure($argv[$i] === '--app' && in_array($value, $names, true) && !in_array($value, $selected, true), 'Invalid app selection');
+            ensure(
+                $argv[$i] === '--app' && in_array($value, $names, true) && !in_array($value, $selected, true),
+                'Invalid app selection',
+            );
             $selected[] = $value;
         }
     }
     $selected = $selected ?: $names;
-    ensure(!$web || !array_diff($selected, ['webplain']) || ($fixtures && is_dir($fixtures)), 'Supply --fixtures');
+    ensure(!$web || !array_diff($selected, ['webplain']) || $fixtures && is_dir($fixtures), 'Supply --fixtures');
     umask(0077);
-    ensure($out !== '' && !is_link($out) && !file_exists($out) && mkdir($out, 0700, true), 'Supply a new output folder');
-    $env = array_intersect_key(getenv(), array_flip(['ANDROID_HOME', 'ANDROID_SDK_ROOT', 'JAVA_HOME', 'LANG', 'PATH', 'TMPDIR',
-        'GRADLE', 'GRADLE_USER_HOME', 'SURFACE_LOCAL_RELEASE']));
+    ensure(
+        $out !== '' && !is_link($out) && !file_exists($out) && mkdir($out, 0700, true),
+        'Supply a new output folder',
+    );
+    $env = array_intersect_key(getenv(), array_flip([
+        'ANDROID_HOME',
+        'ANDROID_SDK_ROOT',
+        'JAVA_HOME',
+        'LANG',
+        'PATH',
+        'TMPDIR',
+        'GRADLE',
+        'GRADLE_USER_HOME',
+        'SURFACE_LOCAL_RELEASE',
+    ]));
     $env['ANDROID_HOME'] ??= $env['ANDROID_SDK_ROOT'];
     if ($web && $fixtures) {
         $env['SURFACE_WEB_FIXTURES'] = realpath($fixtures);
@@ -91,9 +149,14 @@ function inspectAndroidApp(string $apk, string $project, string $name, array $en
         }
     }
     sort($native);
-    ensure(count($packages) === count($required) && !array_diff($required, array_keys($packages)), 'Unexpected Composer packages');
-    ensure(json_decode($zip->getFromName('assets/surface-plugins.json'), flags: JSON_THROW_ON_ERROR) == (object) $java,
-        'Unexpected Java registry');
+    ensure(
+        count($packages) === count($required) && !array_diff($required, array_keys($packages)),
+        'Unexpected Composer packages',
+    );
+    ensure(
+        json_decode($zip->getFromName('assets/surface-plugins.json'), flags: JSON_THROW_ON_ERROR) == (object) $java,
+        'Unexpected Java registry',
+    );
     $result['dexCount'] = verifyDex($zip, array_values($java), isset($java['qr_scanner']));
     $libs = ['libnsh.so', 'libphp.so', ...array_map(fn($key) => "libsurface_plugin_$key.so", $native)];
     foreach (['arm64-v8a', 'x86_64'] as $abi) {
@@ -103,27 +166,53 @@ function inspectAndroidApp(string $apk, string $project, string $name, array $en
     $base = 'assets/surface-app/';
     $app = $base . 'app/project/';
     if ($name === 'custom' || $name === 'dev') {
-        ensure(in_array($base . 'app/dev.php', $paths, true) && !preg_grep("~^$app~", $paths), 'Leaked project into Dev Client');
+        ensure(
+            in_array($base . 'app/dev.php', $paths, true) && !preg_grep("~^$app~", $paths),
+            'Leaked project into Dev Client',
+        );
         $launcher = $name === 'custom' ? "$project/vendor/surfacephp/dev-client" : "$sdk/sdk";
-        ensure($zip->getFromName($base . 'src/DevClient.php') === file_get_contents("$launcher/src/DevClient.php")
-            && str_contains($dump, 'application-icon-') === ($name === 'custom'), 'Wrong launcher or icon');
+        ensure(
+            $zip->getFromName($base . 'src/DevClient.php') === file_get_contents("$launcher/src/DevClient.php")
+            && str_contains($dump, 'application-icon-') === ($name === 'custom'),
+            'Wrong launcher or icon',
+        );
     } else {
         ensure($zip->getFromName($app . 'app.php') === file_get_contents("$project/app.php"), 'Missing project entry');
     }
     if ($name === 'checks' || $name === 'plugins') {
-        ensure(trim($zip->getFromName($app . 'vendor/surface-test-build.txt')) === (string) $result['versionCode'], 'Wrong test build');
+        ensure(
+            trim($zip->getFromName($app . 'vendor/surface-test-build.txt')) === (string) $result['versionCode'],
+            'Wrong test build',
+        );
     }
     if ($name === 'go') {
-        ensure(count($java) === 22 && $native === ['device'] && count($packages) === 33 && str_contains($dump, 'application-icon-')
-            && trim($zip->getFromName($app . 'vendor/surface-version.txt')) === $result['versionName'], 'Wrong Go catalog, icon or version');
+        ensure(
+            count($java) === 22
+            && $native === ['device']
+            && count($packages) === 33
+            && str_contains($dump, 'application-icon-')
+            && trim($zip->getFromName($app . 'vendor/surface-version.txt')) === $result['versionName'],
+            'Wrong Go catalog, icon or version',
+        );
     }
     if ($name === 'counter') {
         $perms = output(["$tools/aapt", 'dump', 'permissions', $apk]);
-        ensure(substr_count($perms, 'uses-permission:') === 1 && str_contains($perms, 'android.permission.INTERNET')
-            && !str_contains($manifest, 'E: service ') && !preg_grep('/ZXing/', $paths), 'Unused plugin permissions, services or ZXing');
+        ensure(
+            substr_count($perms, 'uses-permission:') === 1
+            && str_contains($perms, 'android.permission.INTERNET')
+            && !str_contains($manifest, 'E: service ')
+            && !preg_grep('/ZXing/', $paths),
+            'Unused plugin permissions, services or ZXing',
+        );
     }
-    return $result + ['id' => $env['SURFACE_ANDROID_APP_ID'], 'apkSha256' => hash_file('sha256', $apk),
-        'registry' => (object) $java, 'packages' => (object) $packages, 'native' => $native];
+    return $result
+    + [
+        'id' => $env['SURFACE_ANDROID_APP_ID'],
+        'apkSha256' => hash_file('sha256', $apk),
+        'registry' => (object) $java,
+        'packages' => (object) $packages,
+        'native' => $native,
+    ];
 }
 
 function buildAndroidApp(string $cli, string $out, string $name, array $env): array
@@ -158,24 +247,54 @@ function buildAndroidApp(string $cli, string $out, string $name, array $env): ar
         $helper = 'fixture/test-storage';
         copyTree(__DIR__ . '/runtime/keystore-fixture', "$out/test-storage");
         $manifest = readJson("$project/composer.json");
-        array_unshift($manifest->repositories, ['type' => 'path', 'url' => '../test-storage',
-            'options' => ['symlink' => false, 'reference' => 'config', 'versions' => [$helper => '1.0.0']]]);
+        array_unshift($manifest->repositories, [
+            'type' => 'path',
+            'url' => '../test-storage',
+            'options' => ['symlink' => false, 'reference' => 'config', 'versions' => [$helper => '1.0.0']],
+        ]);
         $manifest->require->$helper = '1.0.0';
         writeJson("$project/composer.json", $manifest);
-        testProcess(["$sdk/php.bin", '-n', "$sdk/composer.phar", 'update', $helper, '--no-scripts', '--no-plugins',
-            '--no-cache', '--no-audit'], 120, $project, ['LD_LIBRARY_PATH' => "$sdk/lib", 'COMPOSER_ROOT_VERSION' => 'dev-main'] + $env);
+        testProcess(
+            [
+                "$sdk/php.bin",
+                '-n',
+                "$sdk/composer.phar",
+                'update',
+                $helper,
+                '--no-scripts',
+                '--no-plugins',
+                '--no-cache',
+                '--no-audit',
+            ],
+            120,
+            $project,
+            ['LD_LIBRARY_PATH' => "$sdk/lib", 'COMPOSER_ROOT_VERSION' => 'dev-main'] + $env,
+        );
         $required[] = $helper;
     }
     $dev = $name === 'dev' || $name === 'custom';
     if ($name === 'go') {
         copy(GO_SOURCE . '/Servers.php', "$project/Servers.php");
         copyTree(GO_SOURCE . '/branding/android', "$project/branding/android");
-        $pair = output(['bash', '-euc', 'root="$1"; project="$2"; source "$3"; echo "$version $code"',
-            'version', ROOT, $project, GO_SOURCE . '/version.sh'], $out, $env);
+        $pair = output(
+            [
+                'bash',
+                '-euc',
+                'root="$1"; project="$2"; source "$3"; echo "$version $code"',
+                'version',
+                ROOT,
+                $project,
+                GO_SOURCE . '/version.sh',
+            ],
+            $out,
+            $env,
+        );
         [$version, $code] = explode(' ', trim($pair));
         ensure((string) androidVersionCode($version) === $code, 'Go version mismatch');
-        $env = ['SURFACE_ANDROID_GO' => '1', 'SURFACE_FULL_RUNTIME' => '1', 'SURFACE_ANDROID_LABEL' => 'Surface Go']
-            + androidSettings($version) + $env;
+        $env =
+            ['SURFACE_ANDROID_GO' => '1', 'SURFACE_FULL_RUNTIME' => '1', 'SURFACE_ANDROID_LABEL' => 'Surface Go']
+            + androidSettings($version)
+            + $env;
     } elseif ($dev) {
         $env['SURFACE_ANDROID_LABEL'] = 'Probe';
         if ($name === 'custom') {

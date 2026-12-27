@@ -14,7 +14,10 @@ function webEntries(ZipArchive $zip): array
         $file = $zip->getStreamIndex($index);
         $crc = hash_init('crc32b');
         $stat = $zip->statIndex($index);
-        ensure(hash_update_stream($crc, $file) === $stat['size'] && hexdec(hash_final($crc)) === $stat['crc'], "Damaged entry: $name");
+        ensure(
+            hash_update_stream($crc, $file) === $stat['size'] && hexdec(hash_final($crc)) === $stat['crc'],
+            "Damaged entry: $name",
+        );
         fclose($file);
     }
     return array_keys($entries);
@@ -31,10 +34,16 @@ function webApp(string $name, string $out, array $env): array
     testProcess(["$tools/apksigner", 'verify', $apk], 90, $out, $env);
     $dump = output(["$tools/aapt", 'dump', 'badging', $apk], $out, $env);
     $version = verifyBadging($dump, ['SURFACE_ANDROID_APP_ID' => $id] + $env);
-    ensure(str_contains(explode("\n", $dump, 2)[0], "compileSdkVersion='36'")
-        && str_contains($dump, "name='dev.surfacephp.web.WebActivity'"), 'Wrong WebView activity or compile SDK');
+    ensure(
+        str_contains(explode("\n", $dump, 2)[0], "compileSdkVersion='36'")
+        && str_contains($dump, "name='dev.surfacephp.web.WebActivity'"),
+        'Wrong WebView activity or compile SDK',
+    );
     $perms = output(["$tools/aapt", 'dump', 'permissions', $apk], $out, $env);
-    ensure(substr_count($perms, 'uses-permission:') === 1 && str_contains($perms, 'android.permission.INTERNET'), 'Unexpected permissions');
+    ensure(
+        substr_count($perms, 'uses-permission:') === 1 && str_contains($perms, 'android.permission.INTERNET'),
+        'Unexpected permissions',
+    );
     $zip = apkFile($apk);
     $paths = webEntries($zip);
     $libs = preg_grep('~^lib/.*[^/]$~D', $paths);
@@ -45,38 +54,76 @@ function webApp(string $name, string $out, array $env): array
         ensure($libraries[$arch] === hash_file('sha256', "$sdk/android/web/$path"), "Wrong PHP CLI: $arch");
     }
     $dex = $zip->getFromName('classes.dex');
-    ensure(array_values(preg_grep('/\.dex$/D', $paths)) === ['classes.dex']
+    ensure(
+        array_values(preg_grep('/\.dex$/D', $paths)) === ['classes.dex']
         && $dex === file_get_contents("$sdk/android/web/dex/classes.dex")
-        && array_count_values(iterator_to_array(dexClasses($dex)))['Ldev/surfacephp/web/WebActivity;'] === 1, 'Wrong WebView DEX');
-    ensure($zip->getFromName('assets/web-router.php') === file_get_contents("$sdk/sdk/web-router.php")
-        && str_contains($zip->getFromName('assets/router.php'), "'unsafe-eval'") === ($name === 'laravel'), 'Wrong router or CSP');
+        && array_count_values(iterator_to_array(dexClasses($dex)))['Ldev/surfacephp/web/WebActivity;'] === 1,
+        'Wrong WebView DEX',
+    );
+    ensure(
+        $zip->getFromName('assets/web-router.php') === file_get_contents("$sdk/sdk/web-router.php")
+        && str_contains($zip->getFromName('assets/router.php'), "'unsafe-eval'") === ($name === 'laravel'),
+        'Wrong router or CSP',
+    );
     $file = $env['TMPDIR'] . "/$name.zip";
     $stream = $zip->getStream('assets/project.zip');
     ensure(file_put_contents($file, $stream) === $zip->statName('assets/project.zip')['size'], 'Truncated project');
     fclose($stream);
     $project = hash_file('sha256', $file);
-    ensure(json_decode($zip->getFromName('assets/config.json'), true, flags: JSON_THROW_ON_ERROR)
-        == ['public' => 'public', 'entry' => 'index.php', 'version' => $project], 'Wrong configuration');
+    ensure(
+        json_decode($zip->getFromName('assets/config.json'), true, flags: JSON_THROW_ON_ERROR) == [
+            'public' => 'public',
+            'entry' => 'index.php',
+            'version' => $project,
+        ],
+        'Wrong configuration',
+    );
     $files = webEntries(apkFile($file));
-    $required = $name === 'webplain' ? ['public/assets/app.js', 'public/assets/app.css'] : ['vendor/autoload.php', 'public/upload.js', 'report.php'];
+    $required = $name === 'webplain'
+        ? ['public/assets/app.js', 'public/assets/app.css']
+        : ['vendor/autoload.php', 'public/upload.js', 'report.php'];
     if ($name === 'symfony') {
         array_push($required, 'public/stimulus.js', 'public/live.js');
     }
-    ensure(!array_diff(['public/index.php', ...$required], $files)
-        && !preg_grep('~^(?:\.surface/|\.git/|\.env|node_modules/)|\.(?:keystore|jks)$~D', $files), 'Missing assets or leaked development files');
-    return $version + compact('id', 'libraries', 'project') + ['status' => 'PASS', 'files' => count($files),
-        'apkSha256' => hash_file('sha256', $apk), 'script' => hash_file('sha256', $script)];
+    ensure(
+        !array_diff(['public/index.php', ...$required], $files)
+        && !preg_grep('~^(?:\.surface/|\.git/|\.env|node_modules/)|\.(?:keystore|jks)$~D', $files),
+        'Missing assets or leaked development files',
+    );
+    return (
+        $version
+        + compact('id', 'libraries', 'project')
+        + [
+            'status' => 'PASS',
+            'files' => count($files),
+            'apkSha256' => hash_file('sha256', $apk),
+            'script' => hash_file('sha256', $script),
+        ]
+    );
 }
 
 [$cli, $out, $apps, $env] = appArguments($argv, ['webplain', 'laravel', 'symfony'], true);
 $version = trim(file_get_contents(dirname($cli) . '/sdk-version'));
-$result = ['host' => php_uname(), 'sdkSha256' => hash_file('sha256', $cli), 'sdk' => $version, 'command' => $argv,
-    'runnerSha256' => hash_file('sha256', __FILE__)];
+$result = [
+    'host' => php_uname(),
+    'sdkSha256' => hash_file('sha256', $cli),
+    'sdk' => $version,
+    'command' => $argv,
+    'runnerSha256' => hash_file('sha256', __FILE__),
+];
 $work = temporary(sys_get_temp_dir(), 'Surface Web Ω ');
 $failed = false;
 try {
-    $env = ['HOME' => $work, 'TMPDIR' => $work, 'XDG_CACHE_HOME' => "$work/cache", 'COMPOSER_HOME' => "$work/composer",
-        'LANG' => 'C.UTF-8'] + androidSettings($version) + $env;
+    $env =
+        [
+            'HOME' => $work,
+            'TMPDIR' => $work,
+            'XDG_CACHE_HOME' => "$work/cache",
+            'COMPOSER_HOME' => "$work/composer",
+            'LANG' => 'C.UTF-8',
+        ]
+        + androidSettings($version)
+        + $env;
     foreach ($apps as $name) {
         try {
             $row = webApp($name, $out, $env);

@@ -29,7 +29,9 @@ switch ($name) {
         expectAction(count($args) === 1);
         if (!str_starts_with($args[0], 'https://')) {
             $doc = $args[0];
-            expectAction(dirname($doc, 2) === $home && realpath($doc) === $doc && (fileperms(dirname($doc)) & 0777) === 0700);
+            expectAction(
+                dirname($doc, 2) === $home && realpath($doc) === $doc && (fileperms(dirname($doc)) & 0777) === 0700,
+            );
             expectAction(copy($doc, "$home/" . basename($doc)));
         }
         break;
@@ -42,17 +44,30 @@ switch ($name) {
                 echo "wifi:connected:wlan0\nwireguard:connected:vpn0\nwifi:connected:wlan1\n";
             }
         } else {
-            expectAction(count($args) === 5 && array_slice($args, 0, 4) === ['-g', 'GENERAL.METERED', 'device', 'show']);
-            echo $mode === 'unknown' ? 'unknown' : ($mode === 'portal' && $args[4] === 'vpn0' ? 'yes (guessed)' : 'no'), "\n";
+            expectAction(
+                count($args) === 5 && array_slice($args, 0, 4) === ['-g', 'GENERAL.METERED', 'device', 'show'],
+            );
+            echo
+                $mode === 'unknown' ? 'unknown' : ($mode === 'portal' && $args[4] === 'vpn0' ? 'yes (guessed)' : 'no'),
+                "\n";
         }
         break;
     case 'ffmpeg':
         if ($args === ['-version']) {
             exit((int) ($mode === 'missing'));
         }
-        expectAction($action === 'camera' && ($args[6] ?? '') === 'v4l2' && $args[7] === '-i' && str_starts_with($args[8], '/dev/video'));
+        expectAction(
+            $action === 'camera'
+            && ($args[6] ?? '') === 'v4l2'
+            && $args[7] === '-i'
+            && str_starts_with($args[8], '/dev/video'),
+        );
         $target = end($args);
-        expectAction(dirname($target) === "$home/data/dev.surfacephp.actions" && str_ends_with($target, '.jpg') && !is_link($target));
+        expectAction(
+            dirname($target) === "$home/data/dev.surfacephp.actions"
+            && str_ends_with($target, '.jpg')
+            && !is_link($target),
+        );
         if ($mode === 'capture-error' || $mode === 'empty') {
             exit((int) ($mode === 'capture-error'));
         }
@@ -86,9 +101,14 @@ switch ($name) {
         if ($mode === 'unavailable') {
             exit(1);
         }
-        echo "$home/", match ($mode) {
-            'large' => 'large.bin', 'malformed' => 'malformed', 'ok' => $action === 'contacts' ? 'sample.vcf' : 'qr.png',
-        }, "\n";
+        echo
+            "$home/",
+            match ($mode) {
+                'large' => 'large.bin',
+                'malformed' => 'malformed',
+                'ok' => $action === 'contacts' ? 'sample.vcf' : 'qr.png',
+            },
+            "\n";
         break;
     case 'espeak-ng':
         expectAction($args === ['--stdin', '-s', '210', '-v', 'en-US']);

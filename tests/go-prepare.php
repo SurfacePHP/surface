@@ -17,17 +17,34 @@ function goApi(string $project, string $work): void
         require 'tests/runtime/ios-go/plugins.php';
         if (!Surface\NativeRequest::tick() || Surface\NativeRequest::hasPending()) exit(2);
         PHP;
-    testProcess([PHP_BINARY, '-r', $script], 20, ROOT,
-        array_replace(getenv(), ['SURFACE_DATA_DIR' => $work, 'GO_AUTOLOAD' => "$project/vendor/autoload.php"]));
-    $methods = ['device' => 'info', 'camera' => 'isAvailable', 'biometrics' => 'isAvailable', 'permissions' => 'status',
-        'network' => 'status', 'force_update' => 'check', 'ble' => 'state', 'nfc' => 'available',
-        'text_to_speech' => 'isSpeaking', 'screenshots' => 'isProtected', 'background_tasks' => 'drain', 'shortcuts' => 'ids'];
+    testProcess([PHP_BINARY, '-r', $script], 20, ROOT, array_replace(getenv(), [
+        'SURFACE_DATA_DIR' => $work,
+        'GO_AUTOLOAD' => "$project/vendor/autoload.php",
+    ]));
+    $methods = [
+        'device' => 'info',
+        'camera' => 'isAvailable',
+        'biometrics' => 'isAvailable',
+        'permissions' => 'status',
+        'network' => 'status',
+        'force_update' => 'check',
+        'ble' => 'state',
+        'nfc' => 'available',
+        'text_to_speech' => 'isSpeaking',
+        'screenshots' => 'isProtected',
+        'background_tasks' => 'drain',
+        'shortcuts' => 'ids',
+    ];
     $payload = ['permissions' => ['permission' => 'camera'], 'force_update' => ['minimum' => 1]];
     foreach (file("$work/plugins.jsonl") as $row) {
         [$name, $class, $method, $args] = json_decode($row, true, flags: JSON_THROW_ON_ERROR);
         $slug = str_replace('_', '', ucwords($name, '_'));
-        ensure($class === "Surface\\$slug\\$slug" && $methods[$name] === $method
-            && $args === [$name, $method, $payload[$name] ?? []], "Different plugin call: $name");
+        ensure(
+            $class === "Surface\\$slug\\$slug"
+            && $methods[$name] === $method
+            && $args === [$name, $method, $payload[$name] ?? []],
+            "Different plugin call: $name",
+        );
         unset($methods[$name]);
     }
     ensure(!$methods, 'Missing plugin calls');
@@ -45,8 +62,12 @@ try {
     }
     copyTree("$go/branding", "$src/branding");
     $dest = "$work/prepared app";
-    $env = array_replace(getenv(), ['SURFACE_SOURCE_ROOT' => realpath(ROOT), 'COMPOSER_DISABLE_NETWORK' => '1',
-        'HOME' => $work, 'COMPOSER_VENDOR_DIR' => "$work/outside"]);
+    $env = array_replace(getenv(), [
+        'SURFACE_SOURCE_ROOT' => realpath(ROOT),
+        'COMPOSER_DISABLE_NETWORK' => '1',
+        'HOME' => $work,
+        'COMPOSER_VENDOR_DIR' => "$work/outside",
+    ]);
     $cmd = [PHP_BINARY, "$src/prepare.php", $dest];
     if (isset($options['composer-phar'])) {
         $cmd = [...$cmd, '--composer-phar', realpath($options['composer-phar'])];
@@ -54,8 +75,13 @@ try {
     $invoke = static function ($label, $error = null) use ($cmd, $work, $env): void {
         [$code, $out, $err] = testProcess($cmd, 60, $work, $env, false);
         $log = $out . $err;
-        ensure(($error === null ? $code === 0 : $code !== 0) && str_contains($log, $error ?? 'Prepared 33 local packages')
-            && !file_exists("$work/outside") && !glob("$work/.go-*"), "$label: " . substr($log, -500));
+        ensure(
+            ($error === null ? $code === 0 : $code !== 0)
+            && str_contains($log, $error ?? 'Prepared 33 local packages')
+            && !file_exists("$work/outside")
+            && !glob("$work/.go-*"),
+            "$label: " . substr($log, -500),
+        );
         echo "PASS $label\n";
     };
     mkdir($dest);
@@ -69,7 +95,11 @@ try {
     foreach ([
         ['wrong version', fn($p) => $p->version = '99.0.0', 'Unexpected package'],
         ['non-local path', fn($p) => $p->dist->url = '../missing', 'Expected local mirror'],
-        ['stale registration', fn($p) => $p->extra->surfacephp->android->class = 'org.example.OldClass', 'Stale Go metadata'],
+        [
+            'stale registration',
+            fn($p) => $p->extra->surfacephp->android->class = 'org.example.OldClass',
+            'Stale Go metadata',
+        ],
         ['symlink override', fn($p) => $p->{'transport-options'}->symlink = true, 'Expected local mirror'],
     ] as [$label, $edit, $error]) {
         $lock = readJson("$go/composer.lock");
@@ -81,11 +111,19 @@ try {
     copy("$go/composer.lock", "$src/composer.lock");
     $invoke('offline mirror');
     $mirrors = "$dest/vendor/surfacephp";
-    ensure(count(array_diff(scandir($mirrors), ['.', '..'])) === 33 && !file_exists("$mirrors/admob"), 'Unexpected package set');
+    ensure(
+        count(array_diff(scandir($mirrors), ['.', '..'])) === 33 && !file_exists("$mirrors/admob"),
+        'Unexpected package set',
+    );
     goApi($dest, $work);
-    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dest, FilesystemIterator::SKIP_DOTS),
-        RecursiveIteratorIterator::SELF_FIRST) as $item) {
-        ensure(!$item->isLink() && !in_array($item->getFilename(), ['.git', 'target', '.surface'], true), 'Cache or link copied');
+    foreach (new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($dest, FilesystemIterator::SKIP_DOTS),
+        RecursiveIteratorIterator::SELF_FIRST,
+    ) as $item) {
+        ensure(
+            !$item->isLink() && !in_array($item->getFilename(), ['.git', 'target', '.surface'], true),
+            'Cache or link copied',
+        );
     }
 } finally {
     removeTree($work);
