@@ -4,6 +4,44 @@ use surface_nsh_backend::{Dispatcher, Node, root_with_dispatcher};
 use serde_json::json;
 
 #[cfg(feature = "files")]
+fn dialog_probe(
+    method: &'static str,
+    arguments: serde_json::Value,
+    expected: Result<serde_json::Value, ()>,
+) -> nsh_testing::Headless {
+    let initial = Node::from_json(&json!({
+        "id":"choose","type":"button","props":{"text":"Choose"}
+    })).unwrap();
+    let button = initial.clone();
+    let dispatcher = Dispatcher(Arc::new(move |event| {
+        if event.name == "click" {
+            let mut pending = button.clone();
+            pending.props.insert("_surfaceCalls".into(), json!([{
+                "id":"dialog","method":method,"arguments":arguments
+            }]));
+            return Ok(pending);
+        }
+        assert_eq!(event.name, "__service_result");
+        let result = event.value.unwrap();
+        assert_eq!(result["id"], "dialog");
+        assert_eq!(result["ok"], expected.is_ok(), "{result}");
+        match &expected {
+            Ok(value) => assert_eq!(result.get("value"), Some(value)),
+            Err(()) => assert!(result["error"].as_str().is_some_and(|s| !s.is_empty()), "{result}"),
+        }
+        Ok(Node::from_json(&json!({
+            "id":"status","type":"text","props":{"text":"Dialog answered"}
+        })).unwrap())
+    }));
+    let mut config = EngineConfig::new(root_with_dispatcher(initial, Some(dispatcher)));
+    config.environment.os = nsh_core::platform::Os::Linux;
+    config.environment.idiom = nsh_core::platform::Idiom::Desktop;
+    let mut app = nsh_testing::Headless::start(config).unwrap();
+    app.wait_for("Choose").unwrap();
+    app
+}
+
+#[cfg(feature = "files")]
 #[test]
 fn file_dialog_preserves_php_selection_and_cancellation_shapes() {
     use nsh_core::file_dialog::{FileRequest, OpenDialogKind};
@@ -15,32 +53,9 @@ fn file_dialog_preserves_php_selection_and_cancellation_shapes() {
         (false, false, vec![]),
         (true, true, vec![]),
     ] {
-        let initial = Node::from_json(&json!({
-            "id":"choose","type":"button","props":{"text":"Choose"}
-        })).unwrap();
         let expected = if paths.is_empty() { json!(null) } else { json!(paths) };
-        let button = initial.clone();
-        let dispatcher = Dispatcher(Arc::new(move |event| {
-            if event.name == "click" {
-                let mut pending = button.clone();
-                pending.props.insert("_surfaceCalls".into(), json!([{
-                    "id":"open","method":"FileDialog.open",
-                    "arguments":[{"multiple":multiple,"folders":folders,"title":"Pick"}]
-                }]));
-                return Ok(pending);
-            }
-            assert_eq!(event.name, "__service_result");
-            let result = event.value.unwrap();
-            assert_eq!(result["ok"], true, "{result}");
-            assert_eq!(result["value"], expected);
-            Ok(Node::from_json(&json!({
-                "id":"status","type":"text","props":{"text":"Dialog answered"}
-            })).unwrap())
-        }));
-        let mut app = nsh_testing::Headless::start(EngineConfig::new(
-            root_with_dispatcher(initial, Some(dispatcher))
-        )).unwrap();
-        app.wait_for("Choose").unwrap();
+        let mut app = dialog_probe("FileDialog.open",
+            json!([{"multiple":multiple,"folders":folders,"title":"Pick"}]), Ok(expected));
         app.on_open_dialog(paths.into_iter().map(Into::into).collect()).unwrap();
         app.press("Choose").unwrap();
         app.wait_for("Dialog answered").unwrap();
@@ -50,6 +65,45 @@ fn file_dialog_preserves_php_selection_and_cancellation_shapes() {
         assert_eq!(dialog.title.as_deref(), Some("Pick"));
         assert_eq!(dialog.multiple, multiple);
         assert_eq!(dialog.kind, if folders { OpenDialogKind::Folders } else { OpenDialogKind::Files });
+    }
+}
+
+#[cfg(feature = "files")]
+#[test]
+fn file_dialog_save_distinguishes_success_cancel_and_unavailable() {
+    use nsh_core::file_dialog::FileRequest;
+    for answer in [Some("report.txt"), None] {
+        let mut app = dialog_probe("FileDialog.save",
+            json!([{"fileName":"draft.txt","title":"Export"}]), Ok(json!(answer)));
+        app.on_save_dialog(answer.map(Into::into)).unwrap();
+        app.press("Choose").unwrap();
+        app.wait_for("Dialog answered").unwrap();
+        let [FileRequest::SaveDialog(dialog)] = app.screen().file_requests() else {
+            panic!("Expected one save dialog");
+        };
+        assert_eq!(dialog.title.as_deref(), Some("Export"));
+        assert_eq!(dialog.file_name.as_deref(), Some("draft.txt"));
+    }
+    let mut app = dialog_probe("FileDialog.save", json!([]), Err(()));
+    app.press("Choose").unwrap();
+    app.wait_for("Dialog answered").unwrap();
+    assert!(app.screen().file_requests().is_empty());
+}
+
+#[cfg(feature = "files")]
+#[test]
+fn module_dialog_cancellation_matches_the_upstream_api() {
+    for name in ["openFile", "openFolder", "openFiles", "openFolders", "saveFile"] {
+        let expected = if name.ends_with('s') { json!([]) } else { json!(null) };
+        let mut app = dialog_probe("Module.call", json!(["FileDialog", name]), Ok(expected));
+        if name == "saveFile" {
+            app.on_save_dialog(None).unwrap();
+        } else {
+            app.on_open_dialog(vec![]).unwrap();
+        }
+        app.press("Choose").unwrap();
+        app.wait_for("Dialog answered").unwrap();
+        assert_eq!(app.screen().file_requests().len(), 1, "{name}");
     }
 }
 

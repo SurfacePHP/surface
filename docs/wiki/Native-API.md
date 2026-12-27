@@ -224,8 +224,12 @@ to compare registries and run headless tests. Device behavior needs platform tes
   to retain the previous motion. `sharedScope` separates groups of matching
   views; `sharedResize` accepts `layout`, `clip` or `scale`. On `List`, use
   `followEndAnimated` with a `followEnd` threshold; `null` disables following.
-- For desktop module calls, replace `Picker.pickFolder` and `DesktopFiles.pickSavePath`
-  with `FileDialog.openFolder` and `FileDialog.saveFile`. The new `openFile` and
+- For desktop module calls, migrate `Picker.pickFolder` to
+  `Nsh::module('FileDialog', 'openFolder', then: $callback)`. It returns a
+  directory path. If your app used the old array of documents, enumerate the
+  chosen directory separately and enforce your file count and size limits.
+  Replace `DesktopFiles.pickSavePath` with `FileDialog.saveFile`.
+  The new `openFile` and
   `openFolder` return one path or `null`; `openFiles` and `openFolders` return
   a list (empty on cancellation). The existing SurfacePHP **service** calls
   `FileDialog.open` (list or `null`) and `FileDialog.save` (path or `null`)

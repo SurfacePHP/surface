@@ -35,8 +35,19 @@ def check_nsh():
     version = backend["dev-dependencies"]["nsh-engine"]["version"]
     if not re.fullmatch("[0-9a-f]{40}", rev):
         raise ValueError("NSH needs a full commit ID")
-    source = f"git+https://github.com/longbridge/nsh?rev={rev}#{rev}"
+    repo = "https://github.com/longbridge/nsh"
+    source = f"git+{repo}?rev={rev}#{rev}"
     for folder in (ROOT, ROOT / "nsh-backend"):
+        manifest = tomllib.loads((folder / "Cargo.toml").read_text())
+        for section in (manifest, *manifest.get("target", {}).values()):
+            for group in ("dependencies", "dev-dependencies", "build-dependencies"):
+                for alias, dep in section.get(group, {}).items():
+                    dep = dep if isinstance(dep, dict) else {"version": dep}
+                    name = dep.get("package", alias)
+                    if name.startswith("nsh-") and (
+                        dep.get("git") != repo or dep.get("rev") != rev or dep.get("version", version) != version
+                    ):
+                        raise ValueError(f"NSH revision mismatch for {name} in {folder}/Cargo.toml")
         packages = tomllib.loads((folder / "Cargo.lock").read_text())["package"]
         nsh = [p for p in packages if p["name"].startswith("nsh-")]
         if not any(p["name"] == "nsh-core" for p in nsh) or any(

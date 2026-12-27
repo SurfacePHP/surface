@@ -106,6 +106,12 @@ jobs:
       - run: composer install --no-interaction --prefer-dist --no-progress
       - name: Check NSH bindings against pinned sources
         run: php tests/nsh.php
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nsh-api
+          path: nsh-backend/target/nsh-api.json
+          if-no-files-found: error
+          retention-days: 7
 
   android-template:
     if: inputs.candidate || (inputs.private_plugins && inputs.platform != 'windows' && inputs.platform != 'web-probes' && inputs.platform != 'backend')

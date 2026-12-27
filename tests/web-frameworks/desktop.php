@@ -37,7 +37,8 @@ try {
                     }
                     return true;
                 } catch (RuntimeException $e) {
-                    if (!str_contains($e->getMessage(), 'Permission denied')) {
+                    if (!str_contains($e->getMessage(), 'Permission denied')
+                        && !str_contains($e->getMessage(), 'Resource temporarily unavailable')) {
                         throw $e;
                     }
                     return false;

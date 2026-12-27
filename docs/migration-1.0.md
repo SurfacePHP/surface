@@ -37,6 +37,22 @@ Studio and all running apps before updating the SDK.
    `"$sdk" build /path/to/project-copy /path/to/new-export`. Run
    `/path/to/new-export/surface` with the server stopped.
 
+## Native apps moving from NSH 0.10.1
+
+RC.2 uses NSH 0.11.1. Rebuild Android apps and Dev Clients from the matching
+Java and native sources. Mixing an old runtime archive with new Java classes
+can break JNI calls. Inspect the rebuilt desktop SDK with `"$sdk" --nsh-api`.
+
+- Check desktop navigation: use `animation: "slide"` on `NavPage` to keep
+  sliding transitions. The new default on desktop is immediate.
+- Check saved `DataTable` column order, including hidden columns.
+- `Picker.pickFolder` used to return documents. `FileDialog.openFolder` returns
+  a path or `null`. The SurfacePHP services `FileDialog.open` and
+  `FileDialog.save` keep their previous return types.
+
+See the [native API changes](wiki/Native-API.md#moving-from-nsh-0101-to-0111)
+for the new component, methods and module calls.
+
 ## Choose the project's dependency workflow
 
 **New native app using the local kit.** Run `"$sdk" new "$SURFACE_V1_HOME/App"`
