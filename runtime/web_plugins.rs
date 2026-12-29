@@ -9,7 +9,7 @@ use std::{
     os::unix::{
         fs::DirBuilderExt,
         io::AsRawFd,
-        net::{UnixListener, UnixStream},
+        net::{SocketAddr, UnixListener, UnixStream},
     },
     path::{Path, PathBuf},
     sync::{
@@ -50,7 +50,13 @@ impl Bridge {
             }
             native_plugins::plugin_path(directory, id)?;
         }
-        let dir = env::temp_dir().join(format!("surface-{}", &random_token()?[..24]));
+        let name = format!("surface-{}", &random_token()?[..24]);
+        let mut dir = env::temp_dir().join(&name);
+        // PHP starts in the project directory. Give both processes the same
+        // absolute pathname, even when TMPDIR is relative or exceeds sun_path.
+        if !dir.is_absolute() || SocketAddr::from_pathname(dir.join("native")).is_err() {
+            dir = Path::new("/tmp").join(name);
+        }
         fs::DirBuilder::new().mode(0o700).create(&dir)?;
         let stopping = Arc::new(AtomicBool::new(false));
         let mut bridge = Self {

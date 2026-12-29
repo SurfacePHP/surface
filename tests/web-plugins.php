@@ -30,6 +30,12 @@ function webScenario(string $home, string $bundle, array $env, string $action): 
     $env['PATH'] = "$home/bin";
     $env['SURFACE_OPERATION_PROBE'] = $action;
     $env['SURFACE_WEB_SOCKET'] = 'ignored';
+    $socketRoot = $home;
+    if ($action === 'restart') {
+        $env['TMPDIR'] = "$bundle/" . str_repeat('Ω', 50);
+        mkdir($env['TMPDIR'], 0700);
+        $socketRoot = '/tmp';
+    }
     $proc = proc_open(
         ["$bundle/surface", '--check'],
         [['file', '/dev/null', 'r'], ['pipe', 'w'], ['pipe', 'w']],
@@ -86,7 +92,7 @@ function webScenario(string $home, string $bundle, array $env, string $action): 
     } else {
         ensure(count($checks) === ($action === 'no-poll' ? 6 : 7), 'Missing operation checks');
         ensure(
-            dirname($response->socket, 2) === $home && basename($response->socket) === 'native',
+            dirname($response->socket, 2) === $socketRoot && basename($response->socket) === 'native',
             'Unexpected socket path',
         );
         if ($action !== 'crash') {
@@ -191,7 +197,7 @@ function webPlugins(string $sdk, string $home, string $out): int
             } catch (Throwable $error) {
                 $report['tests'][$key] = ['status' => 'FAIL', 'reason' => $error->getMessage()];
             }
-            echo "$key ", $report['tests'][$key]['status'], "\n";
+            echo "$key ", $report['tests'][$key]['status'], ' ', $report['tests'][$key]['reason'] ?? '', "\n";
             writeJson("$out/results.json", $report);
         }
     }
@@ -205,7 +211,11 @@ if (realpath($argv[0]) === __FILE__) {
         'Expected SDK and fresh report directory',
     );
     mkdir($argv[2], 0700, true);
-    $work = temporary(realpath(sys_get_temp_dir()), 'bridge-');
+    // Linux sun_path allows 107 bytes plus NUL. Nested acceptance directories
+    // can leave too little room for /bridge-<24 hex>/surface-<24 hex>/native.
+    $base = realpath(sys_get_temp_dir());
+    $suffix = strlen('/bridge-/surface-/native') + 48;
+    $work = temporary((strlen($base) + $suffix) <= 107 ? $base : '/tmp', 'bridge-');
     try {
         $result = webPlugins(realpath($argv[1]), $work, $argv[2]);
     } finally {

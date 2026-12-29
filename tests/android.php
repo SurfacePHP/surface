@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/ocr.php';
+require_once __DIR__ . '/android-libraries.php';
 
 function android(string $package, string $dir, string $serial = 'emulator-5560', string $port = '5038'): void
 {
@@ -57,7 +58,6 @@ function deviceShell(string ...$args): string
 /** Verify the receipt and PackageManager without saving the full device dump. */
 function installedAndroidBuild(string $apk): object
 {
-    require_once __DIR__ . '/android-libraries.php';
     ensure(
         ADB === ['adb', '-P', '5038', '-s', 'emulator-5560']
         && getenv('SURFACE_ANDROID_EPHEMERAL') === '1'

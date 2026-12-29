@@ -234,6 +234,46 @@ runFixture('PackageManager version identity', function () {
     unset($build->versionCode);
     refused(fn() => verifyInstalledVersion($dump, $build));
 });
+runFixture('Android installation in a fresh PHP process', function ($root) {
+    $apk = "$root/demo.apk";
+    file_put_contents($apk, 'fixture');
+    $digest = hash_file('sha256', $apk);
+    writeJson("$root/results.json", [
+        'cases' => [
+            'demo' => [
+                'status' => 'PASS',
+                'id' => 'dev.surfacephp.demo',
+                'versionName' => '1.0.0-rc.2',
+                'versionCode' => 2000102,
+                'apkSha256' => $digest,
+            ],
+        ],
+    ]);
+    // Only the stub is on PATH. Start as android-web.php does, without a preloaded APK reader.
+    file_put_contents("$root/adb", <<<'SH'
+        #!/bin/sh
+        case "$*" in
+            "-P 5038 -s emulator-5560 shell getprop ro.kernel.qemu") echo 1 ;;
+            "-P 5038 -s emulator-5560 shell dumpsys package dev.surfacephp.demo")
+                printf '%s\n' 'Package [dev.surfacephp.demo]' 'versionName=1.0.0-rc.2' 'versionCode=2000102' ;;
+            *) exit 2 ;;
+        esac
+        SH);
+    chmod("$root/adb", 0700);
+    $probe = <<<'PHP'
+        require $argv[1];
+        android('dev.surfacephp.demo', getcwd());
+        echo json_encode(installedAndroidBuild($argv[2]), JSON_THROW_ON_ERROR);
+        PHP;
+    $result = output([PHP_BINARY, '-r', $probe, __DIR__ . '/android.php', $apk], $root, [
+        'PATH' => $root,
+        'SURFACE_ANDROID_EPHEMERAL' => '1',
+        'SURFACE_ANDROID_TEST_WORK' => $root,
+        'ADB_SERVER_PORT' => '5038',
+    ]);
+    $report = json_decode($result, flags: JSON_THROW_ON_ERROR);
+    ensure($report->versionPinned && $report->apkSha256 === $digest, 'Unverified Android installation');
+});
 runFixture('APK receipts', function ($root) {
     $apk = "$root/demo.apk";
     file_put_contents($apk, 'fixture');
@@ -750,5 +790,5 @@ runFixture('exit codes', function ($root) {
     );
 });
 $count = fixtureCount();
-ensure($count === 28, 'Incomplete acceptance self-test suite');
+ensure($count === 29, 'Incomplete acceptance self-test suite');
 echo "$count acceptance runner tests passed\n";
