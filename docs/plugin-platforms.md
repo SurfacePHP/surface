@@ -10,7 +10,9 @@ Keep ZIP input and output under the canonical path of a writable directory
 
 For `wss://`, the app bundles the [Mozilla roots distributed by curl](https://curl.se/docs/caextract.html)
 dated 2026-12-03, with the MPL 2.0 license. PHP uses `SSL_CERT_FILE` for
-this snapshot. Its trust decisions can differ from the device keychain;
+this snapshot. Android embedded PHP explicitly loads the absolute path
+when neither a stream nor PHP configuration specifies a CA file or directory.
+Its trust decisions can differ from the device keychain;
 updating the roots requires a rebuilt app. Peer and host verification stay
 enabled. Update the digest, root count, launchers and probes together when
 refreshing the snapshot. The build checks SHA-256 even for offline inputs

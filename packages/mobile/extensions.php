@@ -82,9 +82,15 @@ function exerciseExtensions(string $data, int $pass): array
     }
     // Only the disposable probe trusts the test CA, for one connection.
     try {
-        if (!putenv('SSL_CERT_FILE=' . __DIR__ . '/probe-ca.txt')) {
+        $root = __DIR__ . '/probe-ca.txt';
+        if (!is_readable($root) || !($anchor = openssl_x509_parse(file_get_contents($root)))
+            || !putenv("SSL_CERT_FILE=$root") || getenv('SSL_CERT_FILE') !== $root) {
             throw new RuntimeException('Cannot select test trust root');
         }
+        if ($anchor['validFrom_time_t'] > time() || $anchor['validTo_time_t'] <= time()) {
+            throw new RuntimeException('Test root outside validity period');
+        }
+        error_clear_last();
         $client = WebSocket::connect($url, 4);
         if (probeEvent($client) !== ['type' => 'open'] || !$client->isOpen() || !$client->canSend()) {
             throw new RuntimeException('WSS handshake failed');
@@ -99,6 +105,9 @@ function exerciseExtensions(string $data, int $pass): array
             throw new RuntimeException('Unclean WSS shutdown');
         }
         return ['zip' => true, 'openssl' => true, 'archive' => $digest, 'websocket' => $reply['data'], 'untrusted' => true];
+    } catch (Throwable $error) {
+        $reason = error_get_last()['message'] ?? 'no stream warning';
+        throw new RuntimeException($error->getMessage() . ' ' . $reason . ' UTC: ' . gmdate('c'), previous: $error);
     } finally {
         $client->abort();
         if (!putenv($original === false ? 'SSL_CERT_FILE' : "SSL_CERT_FILE=$original")) {

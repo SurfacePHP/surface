@@ -186,7 +186,7 @@ The cross-build used the standalone Android NDK r25c, SDK platform 36
 and stable Rust targets `aarch64-linux-android` and `x86_64-linux-android`.
 For an isolated NDK installation, set `ANDROID_NDK_HOME` to its root.
 
-**Validated:** both `arm64-v8a` and `x86_64` PHP builds completed successfully
+**Historical validation (before the RC.6 PHP changes):** both `arm64-v8a` and `x86_64` PHP builds completed successfully
 using that NDK and the pinned PHP release archive. The installed `php-config`
 worked on the build host, and the resulting native shared objects were
 identified by `file` as Android API-33 ELF binaries for their corresponding

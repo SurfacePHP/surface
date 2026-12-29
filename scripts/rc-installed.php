@@ -288,6 +288,9 @@ function rcLaunchers(string $folder, string $kit, string $sdk, array $packages, 
     ensure(count((array) $builds) === 4 && !array_diff_key($projects, (array) $builds), 'Different Android build set');
     $zip = apkFile($sdk);
     $libraries = rcAndroidRuntime($zip);
+    foreach (RC_MOBILE_RESOURCES as $resource => $hash) {
+        ensure(rcMember($zip, "android/assets/$resource") === $hash, "Wrong SDK resource: $resource");
+    }
     $builtin = rcMember($zip, 'sdk/src/DevClient.php');
     $zip->close();
     $custom = rcMember(apkFile("$kit/catalog/packages/dev-client-{$pins->{'dev-client'}}.zip"), 'src/DevClient.php');
@@ -312,6 +315,10 @@ function rcLaunchers(string $folder, string $kit, string $sdk, array $packages, 
             && hash_file('sha256', $path) === $build->apkSha256 && $build->compressedRuntimeSha256 === verifyRuntime($apk, $libraries),
             "Wrong launcher, package pins or runtime: $name");
         $names = array_keys(apkEntries($apk));
+        foreach (RC_MOBILE_RESOURCES as $resource => $hash) {
+            ensure(rcMember($apk, "assets/$resource") === $hash, "Wrong $name resource: $resource");
+        }
+        ensure(!array_any($names, fn($entry) => basename($entry) === 'probe-ca.txt'), "Test CA in $name APK");
         ensure(rcExactMap(json_decode($apk->getFromName('assets/surface-plugins.json'), flags: JSON_THROW_ON_ERROR), $registry)
             && $build->dexCount === verifyDex($apk, array_values($registry), isset($registry['qr_scanner'])), 'Wrong APK registry or DEX');
         $libs = preg_grep('~^lib/.*[^/]$~D', $names);

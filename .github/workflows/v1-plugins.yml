@@ -224,7 +224,12 @@ jobs:
             .surface/apple/php-8.5.12/*/*/install-path
       - name: Test both launches on the iPhone simulator
         if: matrix.platform == 'ios'
-        run: bash packages/mobile/with-peer.sh ios bash packages/mobile/ios.sh
+        env:
+          SURFACE_APPLE_APP_ID: dev.surfacephp.probes
+          SURFACE_APPLE_LABEL: Mobile Probes
+        run: |
+          bash platform/apple/build-app.sh "$APPLE_TARGET" "$RUNNER_TEMP/mobile"
+          bash packages/mobile/with-peer.sh ios bash packages/mobile/ios.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: mobile-probes-${{ matrix.platform }}

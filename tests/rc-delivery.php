@@ -6,6 +6,19 @@ require_once __DIR__ . '/rc-support.php';
 require_once ROOT . '/scripts/rc-delivery.php';
 
 $work = workspace('rc-delivery');
+$mobile = [];
+foreach (RC_MOBILE_RESOURCES as $key => $hash) {
+    $mobile["android/assets/$key"] = $hash;
+}
+rcMobileResources($mobile, 'android/assets/');
+foreach ($mobile as $key => $hash) {
+    $missing = $mobile;
+    unset($missing[$key]);
+    rcRefuse(fn() => rcMobileResources($missing, 'android/assets/'));
+    $missing[$key] = hash('sha256', $hash);
+    rcRefuse(fn() => rcMobileResources($missing, 'android/assets/'));
+}
+rcRefuse(fn() => rcMobileResources($mobile + ['android/assets/probe-ca.txt' => 'test'], 'android/assets/'));
 $path = "$work/sdk.zip";
 $input = ['studio/start.php' => 'test data', 'surface' => 'test data'];
 rcFixtureZip($path, $input);

@@ -8,6 +8,27 @@ require_once __DIR__ . '/source-policy.php';
 
 const RC_LIMIT = 2 << 30;
 
+// Files relative to Android assets/ or the iOS app bundle. The same PHP
+// release, static dependencies and CA snapshot ship on both platforms.
+const RC_MOBILE_RESOURCES = [
+    'PHP-LICENSE' => 'b42e4df5e50e6ecda1047d503d6d91d71032d09ed1027ba1ef29eed26f890c5a',
+    'OPENSSL-LICENSE' => '7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a',
+    'LIBZIP-LICENSE' => '84a3444c82344fe8e6e13e5745a3e74dc13abd714d307aa0eb41ae26e51f9ae7',
+    'MOZILLA-CA-LICENSE' => 'fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85',
+    'surface-app/cacert.crt' => 'e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12',
+];
+
+function rcMobileResources(array $hashes, string $prefix, array $pins = RC_MOBILE_RESOURCES): void
+{
+    ensure(array_keys($pins) === array_keys(RC_MOBILE_RESOURCES), 'Incomplete mobile resource list');
+    foreach ($pins as $name => $hash) {
+        ensure(($hashes[$prefix . $name] ?? '') === $hash, "Missing or changed mobile resource: $prefix$name");
+    }
+    foreach ($hashes as $name => $_) {
+        ensure(basename($name) !== 'probe-ca.txt', 'Unexpected mobile test CA');
+    }
+}
+
 // Share the same byte budget across members, even for many small files.
 final class RcStream
 {

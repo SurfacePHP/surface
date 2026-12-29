@@ -28,6 +28,8 @@ EOF
             -keyout leaf.key -out leaf.csr
         openssl x509 -req -in leaf.csr -CA root.crt -CAkey root.key -set_serial 2 -days 2 -sha256 \
             -extfile tls.cnf -extensions leaf -out leaf.crt
+        openssl verify -CAfile root.crt -purpose sslserver -verify_ip 127.0.0.1 leaf.crt
+        openssl x509 -in leaf.crt -noout -dates
         rm root.key
         cp root.crt "$RUNNER_TEMP/mobile/probe-ca.txt"
     )

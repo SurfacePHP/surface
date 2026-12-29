@@ -75,7 +75,7 @@ libs="$deps/install"
     # but PHP 8.5.12's generated function table only checks HAVE_DNS_SEARCH_FUNC.
     # Keep the public res_search-based checkdnsrr available without registering
     # functions whose implementations were compiled out.
-    php "$root/platform/android/patch-php.php"
+    php "$root/platform/android/patch-php.php" --embed
     make -j"${JOBS:-8}"
     make install
 )

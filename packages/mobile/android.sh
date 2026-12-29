@@ -7,6 +7,8 @@ id=dev.surfacephp.probes
 "${device[@]}" install dist/mobile-probes.apk
 "${device[@]}" reverse tcp:18766 tcp:18766
 trap '"${device[@]}" reverse --remove tcp:18766; "${device[@]}" shell dumpsys battery reset' EXIT
+date -u
+"${device[@]}" shell date -u
 for phase in 1 2; do
     if [[ "$phase" == 1 ]]; then
         level=37 status=3

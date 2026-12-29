@@ -217,6 +217,10 @@ jobs:
           ditto -x -k "$RUNNER_TEMP/layout.ipa" "$RUNNER_TEMP/layout"
           app="$RUNNER_TEMP/layout/Payload/SurfacePHP.app"
           test -x "$app/surface"
+          for item in {PHP,OPENSSL,LIBZIP,MOZILLA-CA}-LICENSE surface-app/cacert.crt; do
+            test -s "$app/$item"
+            cmp "$bundle/$item" "$app/$item"
+          done
           codesign --verify --strict --deep "$app"
       - name: Launch iOS simulator application
         run: |

@@ -37,12 +37,13 @@ foreach ([1, 2] as $pass) {
         $peer = stream_socket_accept($server, 1200);
         ensure($peer !== false && stream_set_timeout($peer, 8), 'Missing WSS connection');
         try {
+            error_clear_last();
             $tls = @stream_socket_enable_crypto($peer, true, STREAM_CRYPTO_METHOD_TLS_SERVER);
             if (!$trusted) {
                 ensure(!$tls || !@fread($peer, 1), 'Received application data before trust was established');
                 continue;
             }
-            ensure($tls === true, 'Missing trusted WSS handshake');
+            ensure($tls === true, 'Missing trusted WSS handshake: ' . (error_get_last()['message'] ?? 'no stream warning'));
             $request = '';
             while (!str_contains($request, "\r\n\r\n")) {
                 $line = fgets($peer, 1024);

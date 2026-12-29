@@ -42,6 +42,9 @@ function iosArchiveFixture(string $out, object $pins, bool $go): string
     $zip->addFromString($root . 'Info.plist', $plist);
     $zip->addFromString($root . 'surface', iosHeader($go ? 1 : 2));
     $zip->addFromString($root . '_CodeSignature/CodeResources', 'fixture');
+    foreach (RC_MOBILE_RESOURCES as $key => $digest) {
+        $zip->addFromString($root . $key, $digest);
+    }
     $zip->addFile(ROOT . '/src/PreviewTransport.php', $root . RC_IOS_TRANSPORT);
     $zip->addFile("$source/app.php", $root . RC_IOS_LAUNCHER);
     if ($go) {
@@ -163,7 +166,9 @@ $smoke = [
 writeJson("$out/ios-result.json", $smoke);
 iosScreenshotFixture($out, 'ios');
 iosScreenshotFixture($out, 'surface-go');
-$result = rcIosCheck($out);
+$resources = array_map(fn($digest) => hash('sha256', $digest), RC_MOBILE_RESOURCES);
+rcRefuse(fn() => rcIosCheck($out), 'mobile resource');
+$result = rcIosCheck($out, $resources);
 ensure(
     count($result['go']['packages']) === 33 && $result['go']['files'] > 500 && count($result['operations']) === 12,
     'Incomplete simulator verification',
@@ -172,7 +177,7 @@ $zip = new ZipArchive();
 ensure($zip->open("$out/SurfaceGo.app.zip") === true, 'Cannot reopen fixture');
 $zip->addFromString('SurfacePHP.app/' . RC_IOS_PROJECT . 'vendor/surfacephp/admob/composer.json', '{}');
 ensure($zip->close(), 'Cannot change fixture');
-rcRefuse(fn() => rcIosCheck($out), 'plugin sources');
+rcRefuse(fn() => rcIosCheck($out, $resources), 'plugin sources');
 foreach ([
     'plugins.operations.device' => 'other',
     'plugins.results.nfc' => 0,

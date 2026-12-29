@@ -101,7 +101,8 @@ belong in an active app. Do not run interactive examples during startup.
 `php packages/check.php` builds two catalogs and checks their contents. Linux
 also installs each package separately and all together offline. Run
 `php packages/managed.php` for SDK CLI installation, tamper rejection, retry
-and removal. In the source checkout, `packages/mobile/app.php` exercises 48 candidates over
-two launches, including capability-only checks for external services and
+and removal. In RC.6, `packages/mobile/app.php` exercises all 50 candidates over
+two launches, including ZIP creation and extraction, WSS certificate rejection
+and a local echo, plus capability-only checks for external services and
 permission-sensitive operations. The `v1-plugins.yml` workflow includes
 the API tests, native builds and independent PDF and QR readers.

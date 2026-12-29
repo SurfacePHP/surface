@@ -120,7 +120,7 @@ function rcIosPackages(ZipArchive $zip, string $prefix, object $pins, array $has
     return ['packages' => $packages, 'files' => count($expected)];
 }
 
-function rcIosBundle(string $path, object $pins, bool $go): array
+function rcIosBundle(string $path, object $pins, bool $go, array $resources): array
 {
     $folder = 'SurfacePHP.app/';
     $name = $go ? 'go' : 'counter';
@@ -156,6 +156,7 @@ function rcIosBundle(string $path, object $pins, bool $go): array
                 fclose($stream);
             }
         }
+        rcMobileResources($hashes, $folder, $resources);
         $info = rcIosInfo($zip->getFromName($folder . 'Info.plist'));
         ensure($info['CFBundleIdentifier'] === "dev.surfacephp.$name" && $info['CFBundleExecutable'] === 'surface'
             && $info['CFBundleSupportedPlatforms'] === ['iPhoneSimulator'] && $info['UIDeviceFamily'] === [1, 2]
@@ -165,6 +166,8 @@ function rcIosBundle(string $path, object $pins, bool $go): array
             && $hashes[$folder . RC_IOS_TRANSPORT] === hash_file('sha256', ROOT . '/src/PreviewTransport.php'),
             'Different launcher or preview transport');
         $result = ['uuid' => $uuid, 'archive' => $budget->digest($path), 'sdk' => $info['DTPlatformVersion']];
+        $result['bytes'] = ['archive' => filesize($path), 'surface' => $zip->statName($folder . 'surface')['size'],
+            'app' => array_sum(array_map(fn($key) => $zip->statName($key)['size'], array_keys($hashes)))];
         if ($go) {
             $project = $folder . RC_IOS_PROJECT;
             ensure($info['CFBundleVersion'] === (string) androidVersionCode($pins->go)
@@ -270,7 +273,7 @@ function rcIosObservations(string $folder, object $report, array $original, obje
     return ['operations' => RC_IOS_OPS, 'classes' => rcIosClasses(), 'pairing' => $pairs, 'level' => 'emulator/PHP API'];
 }
 
-function rcIosCheck(string $folder): array
+function rcIosCheck(string $folder, array $resources = RC_MOBILE_RESOURCES): array
 {
     $pins = readJson(__DIR__ . '/component-versions.json');
     $smoke = readJson("$folder/ios-result.json");
@@ -280,8 +283,8 @@ function rcIosCheck(string $folder): array
         && count((array) $safeArea) === 4 && isset($safeArea->top, $safeArea->left, $safeArea->right, $safeArea->bottom)
         && $safeArea->top > 0 && array_all((array) $safeArea, fn($x) => (is_int($x) || is_float($x)) && is_finite($x) && $x >= 0),
         'iOS smoke or safe area failed');
-    $go = rcIosBundle("$folder/SurfaceGo.app.zip", $pins, true);
-    $counter = rcIosBundle("$folder/SurfacePHP.app.zip", $pins, false);
+    $go = rcIosBundle("$folder/SurfaceGo.app.zip", $pins, true, $resources);
+    $counter = rcIosBundle("$folder/SurfacePHP.app.zip", $pins, false, $resources);
     ensure($go['uuid'] !== $counter['uuid'] && $go['sdk'] === $counter['sdk'], 'Wrong simulator binaries');
     $report = hash_file('sha256', "$folder/ios-go.json");
     foreach (['ios.png', 'surface-go.png'] as $name) {
@@ -294,5 +297,9 @@ function rcIosCheck(string $folder): array
 if (realpath($argv[0]) === __FILE__) {
     $result = rcIosCheck($argv[1]);
     testReport("$argv[1]/ios-verified.json", $result);
+    foreach (['counter', 'go'] as $name) {
+        echo "iOS Simulator $name: ", json_encode($result[$name]['bytes'], JSON_THROW_ON_ERROR),
+            ' bytes, archive SHA-256 ', $result[$name]['archive'], "\n";
+    }
     echo "Verified iOS simulator smoke and Go: 33 packages, 12 operations, pairing and reload on iPhone and iPad\n";
 }

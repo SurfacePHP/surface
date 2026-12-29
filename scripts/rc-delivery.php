@@ -181,6 +181,7 @@ function rcSdkContents(string $sdk, string $target, object $pins, string $catalo
         ensure(!str_contains("/$name", '/sdk/src/') || !str_ends_with($name, '.php'), 'Different SDK PHP source set');
     }
     if ($target === 'linux-x64') {
+        rcMobileResources($entries, 'android/assets/');
         ensure(isset($entries['web-cli-only'], $entries['android/host-api.jar'], $entries['android/res/xml/surface_network_security.xml'])
             && $zip->statName('android/runtime.zip')['comp_method'] === ZipArchive::CM_STORE, 'Incomplete Linux or Android runtime');
     }
