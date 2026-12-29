@@ -1,8 +1,10 @@
-# SurfacePHP RC.4 packages
+# SurfacePHP RC.5 packages
 
-These 19 packages join the 34 existing plugins in the RC.4 offline catalog.
+These 50 packages join the 34 existing plugins in the RC.5 offline catalog.
 Dev Client is a separate package. Versions are pinned in [versions.json](versions.json).
 Each package links to a PHP example, prerequisites and limitations.
+
+## Added in RC.4
 
 | Package | Use | Runtime requirements |
 |---|---|---|
@@ -26,6 +28,44 @@ Each package links to a PHP example, prerequisites and limitations.
 | [URL Launcher](url-launcher/) | Request an external URL handler | NSH application host |
 | [WebSocket](websocket/) | Poll-driven client | `ext-filter`, `ext-openssl` |
 
+## New in RC.5
+
+These 31 libraries use PHP only. Install them by name; no native rebuild is required for their APIs.
+
+| Package | Use | Runtime requirements |
+|---|---|---|
+| [Business Calendar](business-calendar/) | Working dates and holiday-aware deadlines | PHP |
+| [Color](color/) | Accessible foreground selection and sRGB color mixing | PHP |
+| [Cron](cron/) | Numeric cron schedules and bounded next-run lookup | PHP |
+| [Data Grid](data-grid/) | Filtered sortable pages for table models | PHP |
+| [Debounce](debounce/) | Coalesce rapid input changes by key | PHP |
+| [Event Bus](event-bus/) | Prioritized in-process events with one-shot listeners | PHP |
+| [Event Stream](event-stream/) | Incremental Server-Sent Events decoding | PHP |
+| [Feature Flags](feature-flags/) | Local percentage rollouts and per-user overrides | PHP |
+| [Form Validator](form-validator/) | Field-level validation errors for PHP forms | PHP |
+| [Fuzzy Search](fuzzy-search/) | Ranked Unicode subsequence search for command palettes | PHP |
+| [iCalendar](icalendar/) | Export timed events as UTF-8 iCalendar files | PHP |
+| [Identicon](identicon/) | Deterministic SVG placeholder avatars | PHP |
+| [Input Mask](input-mask/) | Reversible Unicode masks for text inputs | PHP |
+| [JSON Lines](json-lines/) | Stream JSON Lines from arbitrary byte chunks | PHP |
+| [JSON Merge Patch](json-merge-patch/) | Calculate and apply JSON Merge Patch updates | PHP |
+| [Localization](localization/) | Local translations with fallback and integer plurals | PHP |
+| [Map Tiles](map-tiles/) | Web Mercator XYZ tile coordinates and bounds | PHP |
+| [Money](money/) | Exact decimal amounts and fair integer splits | PHP |
+| [Multipart](multipart/) | Build binary multipart form-data requests | PHP |
+| [Rate Limiter](rate-limiter/) | Sliding-window admission with retry timing | PHP |
+| [Retry Policy](retry-policy/) | Capped exponential backoff and HTTP retry decisions | PHP |
+| [Signature Pad](signature-pad/) | Record pointer strokes and export a signature as SVG | PHP |
+| [State Machine](state-machine/) | Explicit state transitions for finite UI flows | PHP |
+| [Subtitles](subtitles/) | Generate WebVTT and SubRip caption tracks | PHP |
+| [Task Queue](task-queue/) | In-memory FIFO jobs with expiring leases and delayed retries | PHP |
+| [Text Diff](text-diff/) | Minimal line edits for revision previews | PHP |
+| [Tree View](tree-view/) | Flatten hierarchical data for expandable lists | PHP |
+| [Undo Redo](undo-redo/) | Bounded undo and redo history for editor state | PHP |
+| [Unit Converter](unit-converter/) | Convert length, mass, volume, temperature and speed | PHP |
+| [vCard](vcard/) | Read and write a single text contact in vCard 4.0 | PHP |
+| [WAV](wav/) | Read and write canonical PCM16 WAV buffers | PHP |
+
 ## Local installation
 
 Keep the matching release directory beside the installed SDK. For a project
@@ -48,7 +88,7 @@ surface plugin update --dry-run
 
 Load the project's `vendor/autoload.php`. Rebuild native apps or a custom
 Dev Client for new platform code. Desktop Battery requires a separately built
-library, shipped as a companion to the desktop kit. Mobile PHP in RC.4 lacks ZIP and OpenSSL; omit Archive and WebSocket
+library, shipped as a companion to the desktop kit. Mobile PHP in RC.5 lacks ZIP and OpenSSL; omit Archive and WebSocket
 from native Android and iOS builds.
 
 The six mobile-only packages above require an app or custom Dev Client built
@@ -61,7 +101,7 @@ belong in an active app. Do not run interactive examples during startup.
 `php packages/check.php` builds two catalogs and checks their contents. Linux
 also installs each package separately and all together offline. Run
 `php packages/managed.php` for SDK CLI installation, tamper rejection, retry
-and removal. In the source checkout, `packages/mobile/app.php` exercises seventeen candidates over
+and removal. In the source checkout, `packages/mobile/app.php` exercises 48 candidates over
 two launches, including capability-only checks for external services and
 permission-sensitive operations. The `v1-plugins.yml` workflow includes
 the API tests, native builds and independent PDF and QR readers.

@@ -1,0 +1,37 @@
+<?php
+
+declare(strict_types=1);
+
+return [
+    'business-calendar' => Surface\BusinessCalendar\BusinessCalendar::class,
+    'color' => Surface\Color\Color::class,
+    'cron' => Surface\Cron\Cron::class,
+    'data-grid' => Surface\DataGrid\DataGrid::class,
+    'debounce' => Surface\Debounce\Debounce::class,
+    'event-bus' => Surface\EventBus\EventBus::class,
+    'event-stream' => Surface\EventStream\EventStream::class,
+    'feature-flags' => Surface\FeatureFlags\FeatureFlags::class,
+    'form-validator' => Surface\FormValidator\FormValidator::class,
+    'fuzzy-search' => Surface\FuzzySearch\FuzzySearch::class,
+    'icalendar' => Surface\ICalendar\ICalendar::class,
+    'identicon' => Surface\Identicon\Identicon::class,
+    'input-mask' => Surface\InputMask\InputMask::class,
+    'json-lines' => Surface\JsonLines\JsonLines::class,
+    'json-merge-patch' => Surface\JsonMergePatch\JsonMergePatch::class,
+    'localization' => Surface\Localization\Localization::class,
+    'map-tiles' => Surface\MapTiles\MapTiles::class,
+    'money' => Surface\Money\Money::class,
+    'multipart' => Surface\Multipart\Multipart::class,
+    'rate-limiter' => Surface\RateLimiter\RateLimiter::class,
+    'retry-policy' => Surface\RetryPolicy\RetryPolicy::class,
+    'signature-pad' => Surface\SignaturePad\SignaturePad::class,
+    'state-machine' => Surface\StateMachine\StateMachine::class,
+    'subtitles' => Surface\Subtitles\Subtitles::class,
+    'task-queue' => Surface\TaskQueue\TaskQueue::class,
+    'text-diff' => Surface\TextDiff\TextDiff::class,
+    'tree-view' => Surface\TreeView\TreeView::class,
+    'undo-redo' => Surface\UndoRedo\UndoRedo::class,
+    'unit-converter' => Surface\UnitConverter\UnitConverter::class,
+    'vcard' => Surface\VCard\VCard::class,
+    'wav' => Surface\Wav\Wav::class,
+];

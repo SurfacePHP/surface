@@ -55,7 +55,7 @@ ensure(count($packages) === count((array) $base->packages) + count($candidates),
 ksort($packages);
 if ($argc === 1) {
     buildCatalog(["$root/release", 'dev-client' => ROOT . '/tools/local-dev-client']);
-    ensure(count($packages) === 54 && (array) readJson("$root/release/catalog.json")->packages == $packages,
+    ensure(count($packages) === 85 && (array) readJson("$root/release/catalog.json")->packages == $packages,
         'Unified catalog differs from split catalogs');
 }
 file_put_contents("$sdk/sdk-version", $base->sdk);
@@ -106,6 +106,8 @@ $cli(['add', ...array_keys((array) $base->packages)]);
 $verify((array) $base->packages);
 $cli(['add', ...$candidates]);
 $verify($packages);
+$run = __DIR__ . '/exercise.php';
+output([PHP_BINARY, $run, $project]);
 foreach (['android', 'ios'] as $platform) {
     $stage = "$root/$platform";
     $prepare = $platform === 'android'
@@ -140,15 +142,21 @@ if (isset($argv[4])) {
     $dest = $argv[4];
     ensure(!is_link($dest) && !file_exists($dest), 'Use a fresh mobile project');
     $mobile = array_diff_key((array) $extra->packages, array_flip(['surfacephp/archive', 'surfacephp/websocket']));
-    ensure(array_map('basename', array_keys($mobile)) === [
+    $expected = [
         'app-info', 'audio-recorder', 'battery', 'cache', 'csv', 'geo', 'geocoding', 'image-cropper',
         'in-app-review', 'path-provider', 'pdf', 'preferences', 'printing', 'qr-generator', 'sensors',
         'timezone', 'url-launcher',
-    ], 'Review the mobile package set');
+        ...array_keys(require __DIR__ . '/portable.php'),
+    ];
+    sort($expected, SORT_STRING);
+    ensure(count($mobile) === 48 && array_map('basename', array_keys($mobile)) === $expected, 'Review the mobile package set');
     $cli(['remove', ...array_keys((array) $base->packages)]);
     $cli(['add', ...array_keys($mobile)]);
     $verify($mobile);
     copyTree($project, $dest);
     copy(__DIR__ . '/mobile/app.php', "$dest/app.php");
+    foreach (['portable.php', 'exercise.php'] as $check) {
+        ensure(copy(__DIR__ . "/$check", "$dest/$check"), "Cannot copy $check");
+    }
     echo 'Mobile project: ', count($mobile), " managed packages from the producer ZIPs\n";
 }

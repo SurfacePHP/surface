@@ -48,6 +48,8 @@ function verifyMobile(object $report, string $os, int $pass): void
 {
     ensure(in_array($os, ['ios', 'android'], true) && in_array($pass, [1, 2], true), 'Wrong target or phase');
     ensure(!isset($report->error), $report->error ?? 'Mobile failure');
+    $portable = require __DIR__ . '/../portable.php';
+    ensure(count($portable) === 31 && ($report->portable ?? null) === array_keys($portable), 'Missing portable API results');
     ensure(($report->audio->state ?? null) === 'idle' && ($report->audio->granted ?? null) === false
         && ($report->pauseError ?? null) === 'invalid-state', 'Unexpected microphone access or idle transition');
     ensure(is_bool($report->geocoder ?? null) && ($report->cancelGeo ?? null) === false

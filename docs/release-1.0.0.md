@@ -23,6 +23,15 @@ kit. Use a new SDK prefix and keep the kit at its original path.
   registers its functions before optimization. Local updates verify the
   replacement directory and preserve the previous SDK for rollback.
 
+## Changes for RC.5
+
+The offline catalog has 84 public plugins plus Dev Client. The
+[31 new PHP packages](../packages/README.md#new-in-rc5) cover form validation,
+search, localization, monetary amounts, undo history, event processing,
+scheduling, document exchange and media formats. Each has a runnable example
+and an API test. Stock Go keeps 33 packages. Existing selections stay intact
+on update; [add packages explicitly](migration-1.0.md).
+
 ## Changes for RC.4
 
 - The offline catalog combines 53 public plugins and the separate Dev Client.

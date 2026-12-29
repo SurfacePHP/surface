@@ -84,7 +84,7 @@ SURFACE_ANDROID_APP_ID=dev.example.device SURFACE_ANDROID_LABEL=Device \
   "$cli" build . "$work/device.apk" --platform android
 ```
 
-The local catalog contains 53 plugins plus the separate Dev Client.
+The local catalog contains 84 plugins plus the separate Dev Client.
 Android packages with external SDKs may also require a populated Gradle
 cache. The kit supplies no production signing credentials. Use local builds;
 Studio's remote build template requires a separately signed release channel.

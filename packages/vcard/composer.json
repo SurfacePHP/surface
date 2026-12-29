@@ -1,0 +1,15 @@
+{
+    "name": "surfacephp/vcard",
+    "description": "Read and write a single text contact in vCard 4.0 for SurfacePHP",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4",
+        "surfacephp/surface": ">=1.0.0-rc.5 <2.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Surface\\VCard\\": "src/"
+        }
+    }
+}

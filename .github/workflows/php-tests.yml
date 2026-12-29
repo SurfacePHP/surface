@@ -33,6 +33,7 @@ jobs:
           php tests/plugin-extensions.php
           php tests/release-pins.php
           php tests/source-policy.php
+          php packages/test-portable.php
           bash tests/go-version.sh
       - run: composer check
         env:

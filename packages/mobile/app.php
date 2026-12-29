@@ -25,6 +25,7 @@ use Surface\UrlLauncher\UrlLauncher;
 
 require getenv('SURFACE_AUTOLOAD');
 require __DIR__ . '/vendor/autoload.php';
+require __DIR__ . '/exercise.php';
 
 App::run(new Text('status', 'Checking mobile packages'), 'SurfacePHP mobile probes');
 $data = getenv('SURFACE_DATA_DIR');
@@ -75,6 +76,7 @@ try {
     }
     $pdf = Pdf::text("Report\fPage 2");
     $result = [
+        'portable' => exercisePortable(__DIR__),
         'csv' => hash('sha256', $export),
         'pdf' => hash('sha256', $pdf),
         'route' => $route,

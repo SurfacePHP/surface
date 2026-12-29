@@ -19,7 +19,7 @@ function inTreePlugins(): array
         ensure(preg_match('~^packages/([a-z][a-z0-9-]+)$~D', $path, $match) === 1, "Invalid package path: $path");
         $pins[$match[1]] = $pin;
     }
-    ensure(count($pins) === 19, 'Incomplete in-tree package list');
+    ensure(count($pins) === 50, 'Incomplete in-tree package list');
     return $packages = $pins;
 }
 

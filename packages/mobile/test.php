@@ -49,7 +49,7 @@ foreach ([1, 2] as $pass) {
         }
         throw new RuntimeException("Accepted numeric iOS $field");
     }
-    $invalid = ['pass' => 0, 'battery' => 'unavailable', 'info' => null, 'directory' => null,
+    $invalid = ['portable' => array_slice($row->portable, 1), 'pass' => 0, 'battery' => 'unavailable', 'info' => null, 'directory' => null,
         'storage' => 'stale', 'qr' => 'wrong', 'error' => 'failed',
         'csv' => 'wrong', 'pdf' => 'wrong', 'route' => '', 'paths' => false, 'overlap' => [1730611800],
         'zone' => (object) ['id' => 'UTC', 'offsetSeconds' => 3600],
@@ -77,7 +77,7 @@ foreach ([1, 2] as $pass) {
         throw new RuntimeException("Accepted modified $key");
     }
 }
-ensure($rejected === 60, 'Missing negative fixture');
+ensure($rejected === 62, 'Missing negative fixture');
 echo "Mobile fixture: two PHP processes, simulated callbacks, $rejected rejected reports\n";
 
 $project = "$data/target";

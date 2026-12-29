@@ -1,0 +1,15 @@
+{
+    "name": "surfacephp/retry-policy",
+    "description": "Capped exponential backoff and HTTP retry decisions for SurfacePHP",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4",
+        "surfacephp/surface": ">=1.0.0-rc.5 <2.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Surface\\RetryPolicy\\": "src/"
+        }
+    }
+}

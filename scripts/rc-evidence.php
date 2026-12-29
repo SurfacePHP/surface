@@ -387,7 +387,7 @@ function rcPairing(object $report, string $catalog, string $sdk, ?string $logs =
 {
     $rows = $report->tests;
     $packages = rcProfileCatalog($report, $catalog);
-    ensure(count($packages) === 54 && hash_file('sha256', $sdk) === $report->sdkSha256, 'Different pairing SDK or catalog');
+    ensure(count($packages) === 85 && hash_file('sha256', $sdk) === $report->sdkSha256, 'Different pairing SDK or catalog');
     $client = $packages['dev-client'];
     $path = "$catalog/packages/dev-client-$client->version.zip";
     ensure(hash_file('sha256', $path) === $client->sha256, 'Different Dev Client archive');

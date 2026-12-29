@@ -1,5 +1,12 @@
 # Platform plugins
 
+## RC.5 additions
+
+The [31 portable PHP packages](../packages/README.md#new-in-rc5) target Linux,
+Windows, macOS, Android and iOS with the same API. They require no new native
+modules or device permissions. UI models need application code for rendering
+and input. Background scheduling and network transport remain with the app.
+
 ## RC.4 additions
 
 See the [package index](../packages/README.md) for the 19 additions. Audio

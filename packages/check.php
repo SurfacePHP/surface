@@ -28,6 +28,12 @@ $expected = [
     'surfacephp/url-launcher' => 'Surface\\UrlLauncher\\UrlLauncher',
     'surfacephp/websocket' => 'Surface\\WebSocket\\WebSocket',
 ];
+$portable = require __DIR__ . '/portable.php';
+ensure(count($portable) === 31 && count(array_unique($portable)) === 31, 'Wrong portable package inventory');
+foreach ($portable as $slug => $class) {
+    $expected["surfacephp/$slug"] = $class;
+}
+ksort($expected);
 $sources = array_keys((array) readJson($versions));
 $discovered = array_map('dirname', glob('packages/*/composer.json'));
 sort($discovered, SORT_STRING);
@@ -87,6 +93,12 @@ foreach ($groups as $i => $group) {
     $probe = 'require "vendor/autoload.php"; foreach (json_decode($argv[1], true) as $name => $class) {'
         . 'if (class_exists($class) !== in_array($name, array_slice($argv, 2), true)) exit(1); }';
     output([PHP_BINARY, '-r', $probe, json_encode($expected, JSON_THROW_ON_ERROR), ...$group], $project);
+    $exercise = 'require "vendor/autoload.php"; foreach (array_slice($argv, 1) as $slug) {'
+        . 'if ((static fn() => require "vendor/surfacephp/$slug/tests/api.php")() !== true) exit(1); }';
+    $selected = array_intersect(array_keys($portable), array_map('basename', $group));
+    if ($selected) {
+        output([PHP_BINARY, '-r', $exercise, ...array_values($selected)], $project);
+    }
     foreach ($group as $name) {
         $source = 'packages/' . basename($name);
         foreach (packageSources($source, readJson("$source/composer.json")) as $entry => $file) {

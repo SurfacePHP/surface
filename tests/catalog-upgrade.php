@@ -99,13 +99,18 @@ function exerciseUpgrade(string $home, array $paths, array $args): void
     $all = $new;
     $additions = array_diff_key($new, $old);
     $expected = [];
+    $portable = require __DIR__ . '/../packages/portable.php';
     foreach (inTreePlugins() as $slug => $pin) {
+        if ($oldVersion === '1.0.0-rc.4' && !isset($portable[$slug])) {
+            continue;
+        }
         $expected["surfacephp/$slug"] = $pin;
     }
-    $size = isset($args['extra']) ? 69 : 53;
+    $size = isset($args['extra']) ? 100 : 84;
     ensure(
         count($new) === $size
         && !array_diff_key($old, $new)
+        && ($oldVersion === '1.0.0-rc.4' ? count($additions) === 31 : !$additions || count($additions) === 50)
         && (!$additions || array_map(fn($entry) => $entry->version, $additions) === $expected),
         'Unexpected additions or missing plugins',
     );

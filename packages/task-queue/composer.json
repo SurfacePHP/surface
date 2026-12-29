@@ -1,0 +1,15 @@
+{
+    "name": "surfacephp/task-queue",
+    "description": "In-memory FIFO jobs with expiring leases and delayed retries for SurfacePHP",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4",
+        "surfacephp/surface": ">=1.0.0-rc.5 <2.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Surface\\TaskQueue\\": "src/"
+        }
+    }
+}

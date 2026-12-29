@@ -10,7 +10,7 @@
   <a href="https://github.com/SurfacePHP/surface/releases"><img alt="Preview builds" src="https://img.shields.io/badge/releases-preview-444950?style=flat-square&amp;logo=github"></a>
   <a href="https://packagist.org/packages/surfacephp/surface"><img alt="Packagist downloads" src="https://img.shields.io/packagist/dt/surfacephp/surface?style=flat-square&amp;logo=packagist"></a>
   <img alt="PHP 8.4.1+" src="https://img.shields.io/badge/PHP-8.4.1%2B-777BB4?style=flat-square&amp;logo=php&amp;logoColor=white">
-  <a href="docs/plugins.md"><img alt="53 plugins in RC.4" src="https://img.shields.io/badge/RC.4_plugins-53-14765e?style=flat-square"></a>
+  <a href="docs/plugins.md"><img alt="84 plugins in RC.5" src="https://img.shields.io/badge/RC.5_plugins-84-14765e?style=flat-square"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-444950?style=flat-square"></a>
   <a href="#sponsors"><img alt="Sponsor: Layeron" src="https://img.shields.io/badge/Sponsor-Layeron-25272b?style=flat-square&amp;logo=githubsponsors&amp;logoColor=ff91c1"></a>
 </p>
@@ -62,10 +62,10 @@ requirements, agent access and platform limitations.
 
 ## Plugin catalog
 
-The [RC.4 offline kit](docs/release-1.0.0.md) includes 53 plugins and a
+The [RC.5 offline kit](docs/release-1.0.0.md) includes 84 plugins and a
 separate Dev Client package. In a project managed by that SDK, run
 `surface plugin list` to see pinned versions. Try `surface plugin add csv geo`
-and load `vendor/autoload.php` in your app. See the [19 additions and examples](packages/README.md)
+and load `vendor/autoload.php` in your app. See the [50 additions and examples](packages/README.md)
 and [migration guide](docs/migration-1.0.md). The published SDK may have a
 different catalog.
 

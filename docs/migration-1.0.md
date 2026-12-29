@@ -4,7 +4,7 @@ Use a copy of your app and a new SDK directory first. The local channel
 contains prerelease packages. Keep the old SDK, its release folder and
 the previous app build until you have verified your data and rollback.
 
-## Moving an offline project to RC.4
+## Moving an offline project to RC.5
 
 Back up the project and keep the previous SDK, catalog and companion files
 together. Point `SURFACE_LOCAL_RELEASE` at the new release directory. Remove
@@ -14,7 +14,10 @@ new SDK version and contain no duplicate package names.
 
 Run `surface plugin list`, `surface plugin update --dry-run`, then review
 the plan before `surface plugin update`. New packages require explicit
-selection, e.g. `surface plugin add csv geo`. Rebuild custom clients after
+selection, e.g. `surface plugin add money localization form-validator`.
+The 53 plugins from RC.4 retain their versions. Remove the 31 new packages
+before switching back to an RC.4 catalog or restore the backed-up project and
+matching SDK together. Rebuild custom clients after
 changing native dependencies. Stock Go remains at 23 native and 10 NSH
 packages. Check [runtime requirements](../packages/README.md) before targeting
 mobile: native Android and iOS reject Archive and WebSocket at configuration

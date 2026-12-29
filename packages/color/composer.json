@@ -1,0 +1,15 @@
+{
+    "name": "surfacephp/color",
+    "description": "Accessible foreground selection and sRGB color mixing for SurfacePHP",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4",
+        "surfacephp/surface": ">=1.0.0-rc.5 <2.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Surface\\Color\\": "src/"
+        }
+    }
+}

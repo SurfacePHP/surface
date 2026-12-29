@@ -28,7 +28,7 @@ function rcInstalledInventory(string $kit, object $report): array
         && $report->version === $pins->sdk && $index->sdk === $pins->sdk && str_starts_with($report->php, 'PHP 8.5.12 ')
         && $report->sdkSha256 === hash_file('sha256', $sdk) && $report->fixturesSha256 === null
         && count($report->catalogs) === 1 && rcExactMap($report->catalogs[0], ['sha256' => hash_file('sha256', "$kit/catalog/catalog.json"), 'entries' => count($versions)])
-        && count($packages) === 54 && rcExactMap((object) array_map(fn($entry) => $entry->version, $packages), $versions)
+        && count($packages) === 85 && rcExactMap((object) array_map(fn($entry) => $entry->version, $packages), $versions)
         && $report->selection == (object) array_intersect_key($packages, (array) $pins->plugins),
         'Unexpected public SDK, catalog, selection or host');
     foreach (['runner' => 'acceptance.php', 'processRunner' => 'acceptance-process.php', 'androidBuild' => 'android-libraries.php',
@@ -41,7 +41,7 @@ function rcInstalledInventory(string $kit, object $report): array
     $cli = $commands[1][0];
     $root = dirname($cli);
     $release = $commands[0][3];
-    ensure($install->plugins === 53 && $install->selected === 53 && $install->level === 'runtime'
+    ensure($install->plugins === 84 && $install->selected === 84 && $install->level === 'runtime'
         && str_starts_with($root, '/') && basename($root) === 'Установка SDK' && basename($cli) === 'surface'
         && $commands === [['sh', "$release/install.sh", '--from', $release], [$cli, '--version'], [$cli, '--help'],
             ["$root/php.bin", '-n', '-v'], [$cli, 'plugin', 'list']], 'Different installed CLI or missing checks');
