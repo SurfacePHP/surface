@@ -98,3 +98,117 @@ jobs:
       - run: |
           php -d ffi.enable=1 tests/package-abi.php "${{ matrix.lib }}" battery
           php -d ffi.enable=1 packages/battery/tests/api.php "${{ matrix.lib }}"
+
+  mobile:
+    needs: catalogs
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, platform: android, target: x86_64-linux-android}
+          - {os: macos-15, platform: ios, target: aarch64-apple-ios-sim}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      TZ: UTC
+      CARGO_BUILD_JOBS: 3
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+      JOBS: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.5'
+          tools: composer:v2
+          extensions: zip, openssl, fileinfo
+          coverage: none
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: public-plugin-catalogs
+          path: delivery
+      - name: Install six supported candidates and test the two-launch fixture
+        env:
+          BASE_SHA: ${{ needs.catalogs.outputs.base }}
+          EXTRA_SHA: ${{ needs.catalogs.outputs.extra }}
+        run: |
+          mkdir reports
+          composer install --no-dev --no-interaction --prefer-dist
+          php packages/managed.php delivery "$BASE_SHA" "$EXTRA_SHA" "$RUNNER_TEMP/mobile"
+          php packages/mobile/test.php "$RUNNER_TEMP/mobile"
+          php scripts/mobile.php android "$RUNNER_TEMP/mobile"
+          php scripts/mobile.php ios "$RUNNER_TEMP/mobile"
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target }}
+      - if: matrix.platform == 'android'
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: 'platform-tools'
+      - if: matrix.platform == 'android'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y clang libclang-dev autoconf bison re2c libxml2-dev
+          sdkmanager 'ndk;25.2.9519653' 'platforms;android-36' 'build-tools;36.0.0'
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/25.2.9519653" >> "$GITHUB_ENV"
+          echo "SURFACE_PROFILE=dev" >> "$GITHUB_ENV"
+      - if: matrix.platform == 'android'
+        uses: ./.github/actions/native-cache
+        with:
+          platform: android
+          php-hash: ${{ hashFiles('platform/android/build-php.sh', 'platform/android/verify-php-symbols.php') }}
+          php-paths: |
+            .surface/android/php-8.5.12/*/install
+            .surface/android/php-8.5.12/*/source.*/LICENSE
+      - name: Build a disposable debuggable APK for run-as
+        if: matrix.platform == 'android'
+        env:
+          SURFACE_ANDROID_APP_ID: dev.surfacephp.probes
+          SURFACE_ANDROID_LABEL: Mobile Probes
+        run: |
+          export SURFACE_ANDROID_PROJECT="$RUNNER_TEMP/mobile" SURFACE_ANDROID_OUTPUT="$PWD/dist/mobile-probes.apk"
+          manifest=platform/android/AndroidManifest.xml
+          cp "$manifest" "$RUNNER_TEMP/original.xml"
+          trap 'cp "$RUNNER_TEMP/original.xml" "$manifest"' EXIT
+          sed -i 's/<application android:label=/<application android:debuggable="true" android:label=/' "$manifest"
+          grep -q 'android:debuggable="true"' "$manifest"
+          bash platform/android/build-apk.sh x86_64
+      - name: Test persistence and simulated battery transitions on Android
+        if: matrix.platform == 'android'
+        env:
+          SURFACE_ANDROID_PARTITION_MB: 2048
+          SURFACE_ANDROID_EPHEMERAL: '1'
+        run: |
+          git diff --exit-code -- platform/android/AndroidManifest.xml
+          sudo chmod a+rw /dev/kvm
+          if [[ ! -d "$ANDROID_SDK_ROOT/cmdline-tools/latest" ]]; then
+            ln -s "$(dirname "$(dirname "$(command -v sdkmanager)")")" "$ANDROID_SDK_ROOT/cmdline-tools/latest"
+          fi
+          export SURFACE_ANDROID_EMULATOR_SDK="$ANDROID_SDK_ROOT"
+          bash tests/setup-android-emulator.sh
+          export SURFACE_ANDROID_TEST_WORK="$RUNNER_TEMP/probes"
+          bash tests/run-android-emulator.sh suite bash packages/mobile/android.sh
+      - if: matrix.platform == 'ios'
+        run: |
+          test "$(uname -m)" = arm64
+          echo "APPLE_TARGET=aarch64-apple-ios-sim" >> "$GITHUB_ENV"
+      - if: matrix.platform == 'ios'
+        uses: ./.github/actions/native-cache
+        with:
+          platform: ios
+          php-hash: ${{ hashFiles('platform/apple/build-php.sh', 'platform/apple/target.sh', 'platform/apple/link-options.php', 'platform/apple/smoke.c') }}
+          php-paths: |
+            .surface/apple/php-8.5.12/*/*/install.*
+            .surface/apple/php-8.5.12/*/*/install-path
+      - name: Test both launches on the iPhone simulator
+        if: matrix.platform == 'ios'
+        run: bash packages/mobile/ios.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: mobile-probes-${{ matrix.platform }}
+          path: reports/probe-*.json
+          if-no-files-found: error
+          retention-days: 7

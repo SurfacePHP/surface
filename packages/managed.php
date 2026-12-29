@@ -19,7 +19,7 @@ if ($argc === 1) {
     buildCatalog(["$root/catalog", 'dev-client' => ROOT . '/tools/local-dev-client']);
     buildCatalog(["$root/extra", 'additional' => __DIR__ . '/versions.json']);
 } else {
-    ensure($argc === 4, 'Supply the catalog root and both producer digests');
+    ensure($argc === 4 || $argc === 5, 'Supply the catalog root, producer digests and optional mobile output');
     foreach (['catalog' => $argv[2], 'extra' => $argv[3]] as $dir => $digest) {
         $source = "$argv[1]/$dir";
         ensure(!is_link($source) && preg_match('/^[0-9a-f]{64}$/D', $digest)
@@ -117,3 +117,16 @@ foreach ($candidates as $name) {
     ensure(!file_exists("$project/vendor/$name"), "Leftover package: $name");
 }
 echo 'Managed CLI: ', count($packages), " packages, dry run, corrupt ZIP rejection, retry and removal passed\n";
+
+if (isset($argv[4])) {
+    $dest = $argv[4];
+    ensure(!is_link($dest) && !file_exists($dest), 'Use a fresh mobile project');
+    $mobile = array_diff_key((array) $extra->packages, array_flip(['surfacephp/archive', 'surfacephp/websocket']));
+    ensure(count($mobile) === 6, 'Review the mobile package set');
+    $cli(['remove', ...array_keys((array) $base->packages)]);
+    $cli(['add', ...array_keys($mobile)]);
+    $verify($mobile);
+    copyTree($project, $dest);
+    copy(__DIR__ . '/mobile/app.php', "$dest/app.php");
+    echo "Mobile project: six managed packages from the producer ZIPs\n";
+}
