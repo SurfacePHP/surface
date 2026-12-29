@@ -14,7 +14,8 @@ static void finish(CLGeocoder *owner, NSArray *values, NSString *error) {
 }
 
 SURFACE_APPLE_PLUGIN(geocoding, ^(NSString *op, NSDictionary *args, SurfaceCompletion done) {
-    if ([op isEqual:@"available"]) { done(@(CLGeocoder.class != nil), nil); return; }
+    // A boxed C comparison serializes as a JSON number, not a boolean.
+    if ([op isEqual:@"available"]) { done(CLGeocoder.class ? @YES : @NO, nil); return; }
     if ([op isEqual:@"cancel"]) {
         BOOL running = active != nil;
         finish(active, nil, @"cancelled");

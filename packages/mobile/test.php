@@ -26,6 +26,29 @@ foreach ([1, 2] as $pass) {
     $ios->sensors = (object) ['accelerometer' => false, 'gyroscope' => false];
     $ios->sample = 'unavailable';
     verifyMobile($ios, 'ios', $pass);
+    // In Objective-C @(a == b) can cross the bridge as 0/1. Exercise both
+    // values, including the battery path absent on most simulators.
+    $ios->geocoder = $pass === 1;
+    $ios->battery = (object) ['percent' => 50, 'charging' => $pass === 2];
+    verifyMobile($ios, 'ios', $pass);
+    foreach (['geocoder', 'charging'] as $field) {
+        $bad = clone $ios;
+        $bad->battery = clone $ios->battery;
+        if ($field === 'geocoder') {
+            $bad->geocoder = (int) $ios->geocoder;
+        } else {
+            $bad->battery->charging = (int) $ios->battery->charging;
+        }
+        try {
+            verifyMobile($bad, 'ios', $pass);
+        } catch (RuntimeException $error) {
+            ensure($error->getMessage() === ($field === 'geocoder' ? 'Wrong service capabilities' : 'Invalid iOS battery'),
+                'Unexpected iOS rejection');
+            ++$rejected;
+            continue;
+        }
+        throw new RuntimeException("Accepted numeric iOS $field");
+    }
     $invalid = ['pass' => 0, 'battery' => 'unavailable', 'info' => null, 'directory' => null,
         'storage' => 'stale', 'qr' => 'wrong', 'error' => 'failed',
         'csv' => 'wrong', 'pdf' => 'wrong', 'route' => '', 'paths' => false, 'overlap' => [1730611800],
@@ -54,7 +77,7 @@ foreach ([1, 2] as $pass) {
         throw new RuntimeException("Accepted modified $key");
     }
 }
-ensure($rejected === 56, 'Missing negative fixture');
+ensure($rejected === 60, 'Missing negative fixture');
 echo "Mobile fixture: two PHP processes, simulated callbacks, $rejected rejected reports\n";
 
 $project = "$data/target";

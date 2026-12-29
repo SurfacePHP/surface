@@ -9,6 +9,7 @@ SURFACE_APPLE_PLUGIN(battery, ^(NSString *op, NSDictionary *args, SurfaceComplet
     UIDeviceBatteryState state = device.batteryState;
     device.batteryMonitoringEnabled = monitoring;
     if (!(level >= 0 && level <= 1)) { done(nil, @"System battery unavailable"); return; }
-    id charging = state == UIDeviceBatteryStateUnknown ? (id)NSNull.null : @(state == UIDeviceBatteryStateCharging);
+    id charging = state == UIDeviceBatteryStateUnknown ? (id)NSNull.null
+        : (state == UIDeviceBatteryStateCharging ? @YES : @NO);
     done(@{@"percent": @(lroundf(level * 100)), @"charging": charging}, nil);
 })
