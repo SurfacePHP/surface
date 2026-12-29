@@ -26,6 +26,7 @@ use Surface\UrlLauncher\UrlLauncher;
 require getenv('SURFACE_AUTOLOAD');
 require __DIR__ . '/vendor/autoload.php';
 require __DIR__ . '/exercise.php';
+require __DIR__ . '/extensions.php';
 
 App::run(new Text('status', 'Checking mobile packages'), 'SurfacePHP mobile probes');
 $data = getenv('SURFACE_DATA_DIR');
@@ -75,7 +76,7 @@ try {
         throw new RuntimeException('CSV or polyline round trip failed');
     }
     $pdf = Pdf::text("Report\fPage 2");
-    $result = [
+    $result = exerciseExtensions($data, $pass) + [
         'portable' => exercisePortable(__DIR__),
         'csv' => hash('sha256', $export),
         'pdf' => hash('sha256', $pdf),
@@ -83,8 +84,6 @@ try {
         'overlap' => Timezone::instants('America/New_York', '2024-11-03 01:30:00'),
         'storage' => $pass === 1 ? 'written' : 'restored and removed',
         'qr' => hash('sha256', QrGenerator::svg('Проверка QR — 東京', 'Q')),
-        'zip' => extension_loaded('zip'),
-        'openssl' => extension_loaded('openssl'),
     ];
     $pending = array_fill_keys(['info', 'directory', 'battery', 'zone', 'paths', 'audio', 'pauseError',
         'geocoder', 'cancelGeo', 'crop', 'review', 'printing', 'sensors', 'sample'], true);

@@ -1,6 +1,6 @@
-# SurfacePHP RC.5 packages
+# SurfacePHP RC.6 packages
 
-These 50 packages join the 34 existing plugins in the RC.5 offline catalog.
+These 50 packages join the 34 existing plugins in the RC.6 offline catalog.
 Dev Client is a separate package. Versions are pinned in [versions.json](versions.json).
 Each package links to a PHP example, prerequisites and limitations.
 
@@ -88,8 +88,8 @@ surface plugin update --dry-run
 
 Load the project's `vendor/autoload.php`. Rebuild native apps or a custom
 Dev Client for new platform code. Desktop Battery requires a separately built
-library, shipped as a companion to the desktop kit. Mobile PHP in RC.5 lacks ZIP and OpenSSL; omit Archive and WebSocket
-from native Android and iOS builds.
+library, shipped as a companion to the desktop kit. For Archive and WebSocket
+rebuild native Android and iOS applications with [RC.6 mobile PHP](../docs/plugin-platforms.md#mobile-php-in-rc6).
 
 The six mobile-only packages above require an app or custom Dev Client built
 with the corresponding native modules. Stock Go lacks them. Handle immediate

@@ -22,9 +22,12 @@ and set `ANDROID_NDK_HOME` to its extracted directory. The release archive is
 SHA-256 verified. The script builds from a fresh extraction, with target
 compilers and target-only pkg-config paths. It produces ABI-specific
 `libphp.so`, headers and a host-executable `php-config` under
-`.surface/android/php-8.5.12/<abi>/install/`. Core JSON and standard library
-support are built in. This intentionally excludes the desktop SDK's optional
-database, crypto, XML and network extensions.
+`.surface/android/php-8.5.12/<abi>/install/`. RC.6 links libzip 1.12.1
+and OpenSSL 3.5.10 statically and uses the NDK zlib API. Install CMake,
+Perl, make and pkg-config on the build host. Supply `LIBZIP_SOURCE_ARCHIVE`
+and `OPENSSL_SOURCE_ARCHIVE` to reuse verified local tarballs. See
+[mobile PHP](../../docs/plugin-platforms.md#mobile-php-in-rc6) for CA inputs.
+Rebuild the PHP prefix and APK template together before repackaging apps.
 
 An initial arm64 compile exposed a PHP configure false positive: Bionic has
 internal `__res_nsearch` and `__dn_skipname` symbols, but the NDK's public
@@ -47,7 +50,7 @@ adb push "$prefix/lib/libphp.so" "$prefix/smoke" /data/local/tmp/
 adb shell 'chmod 700 /data/local/tmp/smoke && LD_LIBRARY_PATH=/data/local/tmp /data/local/tmp/smoke'
 ```
 
-Exit status zero verifies PHP startup, JSON evaluation and shutdown. This
+Exit status zero verifies PHP startup, JSON, ZIP round trip, zlib, OpenSSL and shutdown. This
 is not an APK test, and the device must be online and match the chosen ABI.
 
 ## Build the APK

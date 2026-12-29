@@ -16,6 +16,7 @@ function iosBuilderSources(): array
         'platform/apple/plugins/*.php', 'platform/apple/plugins/*.sh',
         'platform/apple/plugins/*.h', 'platform/apple/plugins/*.m',
         'scripts/cli.php', 'scripts/build.php', 'scripts/plugins.php', 'scripts/mobile.php', 'scripts/prepare-nsh.php',
+        'scripts/mobile-ca.sh',
         'resources/fonts/*.ttf', 'resources/fonts/*-LICENSE.txt',
     ] as $pattern) {
         $matches = glob("$root/$pattern");

@@ -23,6 +23,13 @@ kit. Use a new SDK prefix and keep the kit at its original path.
   registers its functions before optimization. Local updates verify the
   replacement directory and preserve the previous SDK for rollback.
 
+## Changes for RC.6
+
+Android and iOS native PHP builds add ZIP, zlib and OpenSSL. Archive and
+WebSocket can now be selected together for a mobile build. Rebuild both
+apps and custom clients; the catalog keeps all 84 RC.5 plugin versions.
+See [mobile PHP and TLS trust](plugin-platforms.md#mobile-php-in-rc6).
+
 ## Changes for RC.5
 
 The offline catalog has 84 public plugins plus Dev Client. The
@@ -42,7 +49,7 @@ on update; [add packages explicitly](migration-1.0.md).
 - Android preserves application metadata during Gradle staging. The iOS
   geocoder and battery bridge preserve JSON booleans.
 - Stock Go keeps its 33 packages. Use a custom client for new native modules.
-  Native mobile PHP lacks ZIP and OpenSSL; the CLI reports incompatible production
+  RC.4 native mobile PHP lacks ZIP and OpenSSL; the CLI reports incompatible production
   dependencies before staging. See [migration steps](migration-1.0.md).
 
 ## Changes for RC.3

@@ -89,6 +89,10 @@ foreach (preg_grep('/^classes\d*\.dex$/D', $entries) as $name) {
 foreach ([
     'assets/surface-runtime-features',
     'assets/PHP-LICENSE',
+    'assets/LIBZIP-LICENSE',
+    'assets/OPENSSL-LICENSE',
+    'assets/MOZILLA-CA-LICENSE',
+    'assets/surface-app/cacert.crt',
     'assets/NSH-LICENSE',
     'assets/SurfacePHP-LICENSE',
     ...array_keys($result['dex']),

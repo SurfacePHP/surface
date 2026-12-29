@@ -7,6 +7,7 @@ $prebuilt = isset($argv[4]);
 require ($prebuilt ? dirname(__DIR__) : "$root/scripts") . '/plugins.php';
 
 const ANDROID_NS = 'http://schemas.android.com/apk/res/android';
+const ANDROID_CA_SHA256 = 'e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12';
 
 function element(DOMElement $parent, string $name, array $attributes = []): DOMElement
 {
@@ -232,6 +233,10 @@ writeJson("$stage/assets/surface-plugins.json", (object) $registry);
 $xml->save("$stage/AndroidManifest.xml");
 
 $app = "$stage/assets/surface-app";
+$caHash = ANDROID_CA_SHA256;
+if (is_file("$app/cacert.crt")) {
+    ensure(hash_file('sha256', "$app/cacert.crt") === $caHash, 'Invalid Android TLS CA bundle');
+}
 stagePhpSdk($root, $app, $prebuilt);
 // The same native template can be repackaged with a different manifest.
 writeJson("$app/app/app-info.json", [
@@ -256,6 +261,10 @@ file_put_contents("$app/app/main.php", <<<PHP
     <?php
     declare(strict_types=1);
 
+    if (hash_file('sha256', dirname(__DIR__).'/cacert.crt') !== '$caHash'
+        || !putenv('SSL_CERT_FILE='.dirname(__DIR__).'/cacert.crt')) {
+        throw new RuntimeException('Cannot initialize the Android TLS CA bundle');
+    }
     putenv('SURFACE_AUTOLOAD='.dirname(__DIR__).'/autoload.php');
     \$entry = __DIR__.'/$entry';
     chdir(dirname(\$entry));

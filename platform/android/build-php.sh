@@ -37,9 +37,14 @@ printf '%s  %s\n' \
 work="${ANDROID_PHP_WORK:-$root/.surface/android/php-$version/$abi}"
 mkdir -p "$work"
 work="$(cd -- "$work" && pwd)"
+[[ "$work" != *[[:space:]]* ]] || { echo "PHP build path must not contain whitespace." >&2; exit 1; }
 source="$(mktemp -d "$work/source.XXXXXX")"
+trap 'rm -rf -- "$source"' EXIT
 prefix="$work/install"
 tar -xf "$archive" -C "$source" --strip-components=1
+deps="$(mktemp -d "$source/deps.XXXXXX")"
+ANDROID_NDK_HOME="$ndk" bash "$root/platform/android/build-php-libs.sh" "$deps" "$abi" "$api"
+libs="$deps/install"
 
 (
     cd "$source"
@@ -50,11 +55,17 @@ tar -xf "$archive" -C "$source" --strip-components=1
     export BUILD_CC="${BUILD_CC:-cc}"
     # Do not allow host libraries or headers from pkg-config.
     export PKG_CONFIG_PATH= PKG_CONFIG_LIBDIR="$toolchain/sysroot/usr/lib/$target/pkgconfig"
+    export ZLIB_CFLAGS="-I$toolchain/sysroot/usr/include" ZLIB_LIBS="-lz"
+    export OPENSSL_CFLAGS="-I$libs/include" OPENSSL_LIBS="-L$libs/lib -lssl -lcrypto"
+    export LIBZIP_CFLAGS="-I$libs/include" LIBZIP_LIBS="-L$libs/lib -lzip -lz"
+    # Keep bundled symbols local to libphp.so even when another plugin uses TLS.
+    export LDFLAGS="${LDFLAGS:-} -Wl,--exclude-libs,libssl.a -Wl,--exclude-libs,libcrypto.a -Wl,--exclude-libs,libzip.a"
     ./configure --build="$build_triplet" --host="$target" \
         --prefix="$prefix" --enable-embed=shared --disable-all \
         --disable-cli --disable-cgi --disable-phpdbg --without-pear \
-        --without-pcre-jit --disable-opcache-jit \
-        --enable-ctype --enable-filter --enable-tokenizer --enable-fileinfo
+        --without-pcre-jit --disable-opcache-jit --disable-rpath \
+        --enable-ctype --enable-filter --enable-tokenizer --enable-fileinfo \
+        --with-zlib --with-openssl --with-zip
     # PHP_CHECK_FUNC probes private __-prefixed Bionic symbols as well as
     # public functions. NDK r25c's resolv.h exposes neither res_nsearch nor
     # dn_skipname; selecting that resolver implementation will not compile.
@@ -71,11 +82,15 @@ tar -xf "$archive" -C "$source" --strip-components=1
 
 test -f "$prefix/lib/libphp.so"
 test -x "$prefix/bin/php-config"
+[[ "$("$prefix/bin/php-config" --version)" == "$version" ]]
 "$bin/llvm-nm" -D --undefined-only "$prefix/lib/libphp.so" > "$work/undefined-symbols.txt"
 if grep -E '[[:space:]](zif_|zim_|zend_|php_|sapi_|zval_)' "$work/undefined-symbols.txt"; then
     echo "Unresolved internal PHP symbols" >&2
     exit 1
 fi
 ANDROID_NDK_HOME="$ndk" php "$root/platform/android/verify-php-symbols.php" "$abi" "$prefix/lib/libphp.so"
+bash "$root/scripts/mobile-ca.sh" "$prefix"
+install -m 644 "$source/LICENSE" "$prefix/share/surface/PHP-LICENSE"
+install -m 644 "$libs/"{OPENSSL,LIBZIP}-LICENSE "$prefix/share/surface/"
 "$bin/llvm-readelf" -h -d "$prefix/lib/libphp.so"
 echo "Android PHP installed at $prefix"

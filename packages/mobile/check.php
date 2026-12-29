@@ -70,7 +70,10 @@ function verifyMobile(object $report, string $os, int $pass): void
     ensure($report->pass === $pass && $report->storage === ($pass === 1 ? 'written' : 'restored and removed')
         && $report->qr === 'e693a48844d9142afeb65e8173b405f1d4574f52648be0f51c009b018873ad8c',
         'Wrong lifecycle or QR output');
-    ensure(is_bool($report->zip) && is_bool($report->openssl), 'Missing PHP extension inventory');
+    ensure(($report->zip ?? null) === true && ($report->openssl ?? null) === true
+        && ($report->archive ?? null) === hash('sha256', str_repeat("ZIP $pass\0東京\n", 512))
+        && ($report->websocket ?? null) === "echo:mobile-$pass" && ($report->untrusted ?? null) === true,
+        'Missing ZIP round trip, WSS echo or untrusted certificate rejection');
     ensure(($report->csv ?? null) === '24f15c5d9dadc9975e19674851929133ce68f72993d8bc4e06ff9548d09921c4'
         && ($report->pdf ?? null) === 'a6e7e00b672ac1c64a2f03b0d5b542c3a00fbecfb6d4fcdc91c92d988ee6b587'
         && ($report->route ?? null) === '_p~iF~ps|U_ulLnnqC_mqNvxq`@'

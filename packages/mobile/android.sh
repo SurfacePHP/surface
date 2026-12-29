@@ -5,7 +5,8 @@ device=(adb -P 5038 -s "$ANDROID_SERIAL")
 [[ "$("${device[@]}" shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
 id=dev.surfacephp.probes
 "${device[@]}" install dist/mobile-probes.apk
-trap '"${device[@]}" shell dumpsys battery reset' EXIT
+"${device[@]}" reverse tcp:18766 tcp:18766
+trap '"${device[@]}" reverse --remove tcp:18766; "${device[@]}" shell dumpsys battery reset' EXIT
 for phase in 1 2; do
     if [[ "$phase" == 1 ]]; then
         level=37 status=3

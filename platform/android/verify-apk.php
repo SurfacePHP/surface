@@ -8,12 +8,17 @@ ensure($apk->open($argv[1], ZipArchive::CHECKCONS) === true, 'Corrupt APK');
 foreach ([
     'AndroidManifest.xml',
     'classes.dex',
+    'assets/PHP-LICENSE',
+    'assets/OPENSSL-LICENSE',
+    'assets/LIBZIP-LICENSE',
+    'assets/MOZILLA-CA-LICENSE',
+    'assets/surface-app/cacert.crt',
     'assets/surface-app/app/main.php',
     'assets/surface-app/autoload.php',
     'assets/surface-app/src/App.php',
     'assets/surface-app/vendor/autoload.php',
 ] as $name) {
-    ensure($apk->locateName($name) !== false, "Missing APK file: $name");
+    ensure(($apk->statName($name)['size'] ?? 0) > 0, "Missing or empty APK file: $name");
 }
 if (isset($argv[2])) {
     $sdk = getenv('ANDROID_SDK_ROOT') ?: getenv('ANDROID_HOME') ?: getenv('HOME') . '/Android/Sdk';
@@ -36,6 +41,7 @@ function verifyMember(ZipArchive $apk, int $index, ?string $destination = null):
     ensure(is_resource($input), "Cannot open APK member: $name");
     $output = $destination === null ? null : fopen($destination, 'xb');
     $crc = hash_init('crc32b');
+    $ca = $name === 'assets/surface-app/cacert.crt' ? hash_init('sha256') : null;
     $bytes = 0;
     try {
         while (!feof($input)) {
@@ -43,6 +49,9 @@ function verifyMember(ZipArchive $apk, int $index, ?string $destination = null):
             ensure($chunk !== false && ($chunk !== '' || feof($input)), "Cannot read: $name");
             $bytes += strlen($chunk);
             hash_update($crc, $chunk);
+            if ($ca !== null) {
+                hash_update($ca, $chunk);
+            }
             if ($output !== null) {
                 ensure(fwrite($output, $chunk) === strlen($chunk), "Cannot extract: $name");
             }
@@ -54,6 +63,12 @@ function verifyMember(ZipArchive $apk, int $index, ?string $destination = null):
         }
     }
     ensure($bytes === $item['size'] && hash_final($crc) === sprintf('%08x', $item['crc']), "Corrupt: $name");
+    if ($ca !== null) {
+        ensure(
+            hash_final($ca) === 'e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12',
+            'Invalid Android TLS CA bundle',
+        );
+    }
 }
 
 $libraries = $names = [];
@@ -98,7 +113,7 @@ try {
                 }
             } elseif ($lib === 'libphp.so') {
                 ensure((bool) preg_match('/\(SONAME\).*\[libphp\.so\]/', $elf), 'Invalid SONAME');
-                verifySymbols($abi, $path);
+                verifySymbols($abi, $path, embedded: true);
             }
             echo "$entry: DT_NEEDED " . implode(', ', $needed) . "\n";
             unlink($path);

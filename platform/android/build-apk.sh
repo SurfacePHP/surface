@@ -90,20 +90,38 @@ if [[ "${SURFACE_FULL_RUNTIME:-0}" != 1 ]]; then
     runtime_args=(--config "paths=$overlay" --no-default-features --features "$features")
 fi
 printf '%s\n' "$features" > "$stage/assets/surface-runtime-features"
-php "$root/platform/android/prepare-app.php" "$root" "$stage" "$project"
 
 cp "$root/LICENSE" "$stage/assets/SurfacePHP-LICENSE"
-for license in "$php_root"/*/source.*/LICENSE; do
-    if [[ -f "$license" ]]; then
-        cp "$license" "$stage/assets/PHP-LICENSE"
-        break
-    fi
-done
 # Carry NSH's license if present.
 if [[ -f "$nsh/LICENSE-APACHE" ]]; then cp "$nsh/LICENSE-APACHE" "$stage/assets/NSH-LICENSE"; fi
 
 abis=("$@")
 if [[ ${#abis[@]} -eq 0 ]]; then abis=(arm64-v8a x86_64); fi
+# Reject stale installations before building Rust. The APK has one copy of the
+# CA bundle and notices, so all requested ABI builds must agree byte for byte.
+for abi in "${abis[@]}"; do
+    [[ "$abi" == arm64-v8a || "$abi" == x86_64 ]] || { echo "Unsupported ABI: $abi" >&2; exit 1; }
+    prefix="$php_root/$abi/install"
+    [[ -x "$prefix/bin/php-config" && -s "$prefix/lib/libphp.so" &&
+        "$("$prefix/bin/php-config" --version)" == 8.5.12 ]] || {
+        echo "Build PHP first: bash platform/android/build-php.sh $abi" >&2
+        exit 1
+    }
+    ANDROID_NDK_HOME="$ndk" php "$root/platform/android/verify-php-symbols.php" "$abi" "$prefix/lib/libphp.so"
+    for name in PHP-LICENSE OPENSSL-LICENSE LIBZIP-LICENSE MOZILLA-CA-LICENSE cacert.crt; do
+        file="$prefix/share/surface/$name"
+        dest="$stage/assets/$name"
+        if [[ "$name" == cacert.crt ]]; then dest="$stage/assets/surface-app/$name"; fi
+        [[ -s "$file" ]] || { echo "Missing $file; rebuild PHP for $abi" >&2; exit 1; }
+        if [[ -f "$dest" ]]; then
+            cmp "$file" "$dest"
+        else
+            install -m 644 "$file" "$dest"
+        fi
+    done
+done
+php "$root/platform/android/prepare-app.php" "$root" "$stage" "$project"
+
 for abi in "${abis[@]}"; do
     case "$abi" in
         arm64-v8a) target=aarch64-linux-android ;;
@@ -114,11 +132,6 @@ for abi in "${abis[@]}"; do
     php "$root/scripts/plugins.php" stage "$project" "android/$abi" "$stage/lib/$abi" \
         "${SURFACE_PLUGIN_SDK_CACHE:-$root/.surface/plugins}"
     prefix="$php_root/$abi/install"
-    [[ -x "$prefix/bin/php-config" && -f "$prefix/lib/libphp.so" ]] || {
-        echo "Build PHP first: bash platform/android/build-php.sh $abi" >&2
-        exit 1
-    }
-    ANDROID_NDK_HOME="$ndk" php "$root/platform/android/verify-php-symbols.php" "$abi" "$prefix/lib/libphp.so"
     compiler="$llvm/${target}33-clang"
     key="${target//-/_}"
     # Build the SurfacePHP runtime as an NSH Android cdylib.

@@ -2,10 +2,10 @@
 
 SurfacePHP and its SDK install without plugin packages or plugin binaries.
 Surface Go is a separate preview app with 33 built-in packages.
-The RC.5 kit offers 84 optional plugins plus Dev Client. The [50 additional
+The RC.6 kit offers 84 optional plugins plus Dev Client. The [50 additional
 packages](../packages/README.md) have individual examples and requirements.
-Build a custom client for additional native modules. Archive and WebSocket
-require PHP extensions unavailable in the stock native mobile builds.
+Build a custom client for additional native modules. Rebuild native Android
+and iOS apps with RC.6 to use [Archive and WebSocket](plugin-platforms.md#mobile-php-in-rc6).
 
 ## Install a plugin
 

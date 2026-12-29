@@ -4,7 +4,7 @@ Use a copy of your app and a new SDK directory first. The local channel
 contains prerelease packages. Keep the old SDK, its release folder and
 the previous app build until you have verified your data and rollback.
 
-## Moving an offline project to RC.5
+## Moving an offline project to RC.6
 
 Back up the project and keep the previous SDK, catalog and companion files
 together. Point `SURFACE_LOCAL_RELEASE` at the new release directory. Remove
@@ -19,9 +19,11 @@ The 53 plugins from RC.4 retain their versions. Remove the 31 new packages
 before switching back to an RC.4 catalog or restore the backed-up project and
 matching SDK together. Rebuild custom clients after
 changing native dependencies. Stock Go remains at 23 native and 10 NSH
-packages. Check [runtime requirements](../packages/README.md) before targeting
-mobile: native Android and iOS reject Archive and WebSocket at configuration
-time. Use `surface check . --platform android` or `surface check . --platform ios`.
+packages. All 84 RC.5 plugin versions are unchanged. Use `surface check .
+--platform android` or `surface check . --platform ios` and rebuild using
+the matching RC.6 runtime. Replace old PHP prefixes and Android templates.
+Older native builds lack ZIP and OpenSSL. Remove Archive and WebSocket
+before reverting a mobile app to RC.5 or earlier. See [mobile PHP](plugin-platforms.md#mobile-php-in-rc6).
 
 To revert, restore the earlier SDK, release directory and project backup
 together. An SDK rollback alone leaves the project's Composer pins in place.

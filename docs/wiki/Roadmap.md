@@ -20,7 +20,7 @@ The SDK already includes Native Mode, Web Mode, Surface Go and the official plug
 | Mobile | Android ARM64 and x86_64 APKs built; emulator UI and lifecycle tested; iOS ARM64 simulator smoke passed |
 | Web Mode | System WebView and embedded PHP backend; initial PHP, Laravel and Symfony compatibility |
 | Surface Go | Android QR pairing, manual connection, native preview, live reload, settings and built-in plugins |
-| Plugins | [84 pinned plugins in RC.5](../plugins.md), 33 in Surface Go. AdMob and new native modules require a custom mobile build. See [platform support](../plugin-platforms.md). |
+| Plugins | [84 pinned plugins in RC.6](../plugins.md), 33 in Surface Go. AdMob and new native modules require a custom mobile build. See [platform support](../plugin-platforms.md). |
 | Distribution | [Desktop SDK with Studio](https://github.com/SurfacePHP/surface/releases/latest) for Linux x64, Windows x64 and macOS ARM64 |
 | Quality | PHPUnit, NSH headless mount checks and platform smoke tests |
 

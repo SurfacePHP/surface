@@ -21,6 +21,22 @@ $app = "$bundle/surface-app";
 // build without a prebuilt runtime still installs from its own lock file.
 $runtime = $argv[7] ?? '';
 stagePhpSdk($runtime !== '' ? $runtime : $root, $app, $runtime !== '');
+$trust = '';
+if (str_starts_with($platform, 'iPhone')) {
+    $caHash = 'e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12';
+    // Native builds pass the CA from the target PHP prefix, even with a prebuilt SDK.
+    if (isset($argv[8])) {
+        ensure(is_file($argv[8]) && copy($argv[8], "$app/cacert.crt")
+            && hash_file('sha256', "$app/cacert.crt") === $caHash, 'Missing or invalid iOS CA bundle');
+    }
+    $trust = <<<PHP
+        if (!is_file(dirname(__DIR__).'/cacert.crt')
+            || hash_file('sha256', dirname(__DIR__).'/cacert.crt') !== '$caHash'
+            || !putenv('SSL_CERT_FILE='.dirname(__DIR__).'/cacert.crt')) {
+            throw new RuntimeException('Cannot initialize the iOS CA bundle');
+        }
+        PHP;
+}
 directory("$app/app");
 if ($devClient) {
     stageDevClient($project, $app, $label);
@@ -37,6 +53,7 @@ file_put_contents("$app/app/main.php", <<<PHP
     <?php
     declare(strict_types=1);
 
+    $trust
     putenv('SURFACE_AUTOLOAD='.dirname(__DIR__).'/autoload.php');
     \$entry = __DIR__.'/$entry';
     chdir(dirname(\$entry));

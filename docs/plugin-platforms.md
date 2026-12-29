@@ -1,5 +1,27 @@
 # Platform plugins
 
+## Mobile PHP in RC.6
+
+The native Android and iOS builds include ZIP, zlib, Filter and OpenSSL.
+Use `surface plugin add archive websocket` and rebuild the application or
+custom Dev Client. Composer installation alone cannot upgrade embedded PHP.
+Keep ZIP input and output under the canonical path of a writable directory
+(for example `realpath(getenv('SURFACE_DATA_DIR'))`). Archive refuses symlinks.
+
+For `wss://`, the app bundles the [Mozilla roots distributed by curl](https://curl.se/docs/caextract.html)
+dated 2026-12-03, with the MPL 2.0 license. PHP uses `SSL_CERT_FILE` for
+this snapshot. Its trust decisions can differ from the device keychain;
+updating the roots requires a rebuilt app. Peer and host verification stay
+enabled. Update the digest, root count, launchers and probes together when
+refreshing the snapshot. The build checks SHA-256 even for offline inputs
+`SURFACE_MOBILE_CA_FILE` and `SURFACE_MOBILE_MPL_FILE`.
+
+The two-launch tests create, inspect and extract a compressed ZIP, reject
+an untrusted loopback server, then trust a temporary test root for one WSS
+connection, exchange text and close the connection. The private keys stay
+on the runner. These tests cover a local TLS peer; they do not exercise
+public networks, proxies or device-specific trust policies.
+
 ## RC.5 additions
 
 The [31 portable PHP packages](../packages/README.md#new-in-rc5) target Linux,
@@ -13,8 +35,7 @@ See the [package index](../packages/README.md) for the 19 additions. Audio
 Recorder, Geocoding, Image Cropper, In-App Review, Printing and Sensors target
 Android and iOS only. Battery needs a native backend and a power source that
 reports a charge level. Archive requires ZIP; WebSocket requires OpenSSL and
-Filter. Stock mobile PHP lacks ZIP and OpenSSL. Checking a project reports
-these missing dependencies before a native mobile build.
+Filter. The stock mobile PHP builds through RC.5 lack ZIP and OpenSSL.
 
 ## Android hardware probe
 

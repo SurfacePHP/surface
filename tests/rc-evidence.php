@@ -316,6 +316,7 @@ function rcTestProjects(): void
     ] as $name => $tool) {
         $cmd = [$cli, 'check', $project, '--platform', $name];
         $calls = $row($name, $cmd, $cmd, [...$tool, $project]);
+        $tests->{"$name/combined"}->level = 'analysis';
         $calls[0]->exit = 1;
         $calls[0]->expectedError = 'Missing or invalid SURFACE_ADMOB_APP_ID';
     }
@@ -347,19 +348,17 @@ function rcTestProjects(): void
     $selected = ['admob', 'archive', 'device', 'websocket'];
     $add[1]->argv = [$cli, 'plugin', 'add', ...$selected];
     $remove[0]->argv = [$cli, 'plugin', 'remove', ...$selected];
+    $checkMobile = fn() => rcProjectCommands($tests, 'combined', $selected, $libs);
+    $checkMobile();
     foreach (['android', 'ios'] as $target) {
         $case = $tests->{"$target/combined"};
-        $case->level = 'analysis/negative';
-        $case->unavailable = ['surfacephp/archive requires ext-zip', 'surfacephp/websocket requires ext-openssl'];
-        $case->commands = [$case->commands[0]];
-        $case->commands[0]->expectedError =
-            "Unavailable in the stock $target native PHP runtime: " . implode('; ', $case->unavailable);
+        rcMutation($checkMobile, $case, 'level', 'analysis/negative');
+        rcMutation($checkMobile, $case, 'commands', [$case->commands[0]]);
+        rcMutation($checkMobile, $case->commands[0], 'expectedError', 'surfacephp/websocket requires ext-openssl');
+        $case->unavailable = ['surfacephp/archive requires ext-zip'];
+        rcRefuse($checkMobile);
+        unset($case->unavailable);
     }
-    $reject = fn() => rcProjectCommands($tests, 'combined', $selected, $libs);
-    $reject();
-    rcMutation($reject, $case, 'level', 'analysis');
-    rcMutation($reject, $case, 'unavailable', ['surfacephp/archive requires ext-zip']);
-    rcMutation($reject, $case->commands[0], 'expectedError', 'Missing or invalid SURFACE_ADMOB_APP_ID');
     $child = rcTestCommand(['sh', 'test.sh']);
     $install = (object) ['commands' => [$child], 'status' => 'PASS'];
     $report = (object) ['tests' => (object) compact('install'), 'counts' => (object) ['PASS' => 1]];

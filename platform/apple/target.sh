@@ -25,3 +25,13 @@ if [[ "$family" == ios ]]; then
 else
     export TVOS_DEPLOYMENT_TARGET="$minimum"
 fi
+
+check_static_php() {
+    local libraries
+    libraries="$(xcrun --sdk "$sdk" otool -L "$1")"
+    printf '%s\n' "$libraries"
+    if grep -Eq '(^|[[:space:]/])lib(php|zip|ssl|crypto)(\.[^/[:space:]]+)?\.dylib' <<< "$libraries"; then
+        echo "Unexpected dynamic PHP, libzip or OpenSSL dependency in $1" >&2
+        return 1
+    fi
+}

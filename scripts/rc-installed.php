@@ -87,23 +87,11 @@ function rcProjectCommands(object $tests, string $group, array $selected, array 
         $expected['remove'] = [[$cli, 'plugin', 'remove', ...$selected], $features, [...$plugins, 'discover', $project]];
     }
     $admob = in_array('admob', $selected, true);
-    $rejections = [];
     foreach (['android', 'ios'] as $target) {
         $check = [$cli, 'check', $project, '--platform', $target];
-        $missing = [];
-        if (in_array('archive', $selected, true)) {
-            $missing[] = 'surfacephp/archive requires ext-zip';
-        }
-        if (in_array('websocket', $selected, true)) {
-            $missing[] = 'surfacephp/websocket requires ext-openssl';
-        }
-        if ($missing) {
-            $case = $tests->{"$target/$group"};
-            ensure($case->unavailable === $missing && $case->level === 'analysis/negative', 'Different mobile restrictions');
-            $rejections[$target] = "Unavailable in the stock $target native PHP runtime: " . implode('; ', $missing);
-            $expected[$target] = [$check];
-            continue;
-        }
+        $case = $tests->{"$target/$group"};
+        ensure(!property_exists($case, 'unavailable') && $case->level === 'analysis',
+            "Unexpected mobile restriction: $target/$group");
         $config = $target === 'android' ? [...$plugins, 'discover', $project] : [...$php, "$sdk/mobile.php", 'ios-link', $project];
         $expected[$target] = [...($admob ? [$check] : []), $check, $config];
     }
@@ -111,7 +99,7 @@ function rcProjectCommands(object $tests, string $group, array $selected, array 
         $calls = $tests->{"$target/$group"}->commands;
         $negative = $admob && in_array($target, ['android', 'ios'], true);
         foreach ($calls as $i => $call) {
-            $reason = $rejections[$target] ?? ($negative && $i === 0 ? 'Missing or invalid SURFACE_ADMOB_APP_ID' : null);
+            $reason = $negative && $i === 0 ? 'Missing or invalid SURFACE_ADMOB_APP_ID' : null;
             ensure(($call->expectedError ?? null) === $reason, "Unexpected failure in $target/$group");
             $cwd = array_slice($call->argv, 0, 2) === [$cli, 'plugin'] ? $project : $work;
             ensure($call->cwd === $cwd, "Different SDK or project in $target/$group");
@@ -145,22 +133,18 @@ function rcPublicProjects(string $kit, object $report): array
         $groups[$name] = [$name];
     }
     $groups['combined'] = $public;
-    $groups['mobile-compatible'] = array_values(array_diff($public, ['archive', 'websocket']));
     ensure(rcExactMap($report->projects, $groups) && $report->targets === ['linux', 'android', 'ios']
         && $report->assetHashes == new stdClass() && $report->androidRuntime == new stdClass(), 'Different project matrix');
     $tests = $report->tests;
     $expected = ['install'];
     $ios = [];
-    $rejections = 0;
     foreach ($groups as $group => $selected) {
-        $restricted = (bool) array_intersect($selected, ['archive', 'websocket']);
         foreach (['composer', 'linux', 'android', 'ios', 'remove'] as $target) {
             if (!$selected && $target === 'remove') {
                 continue;
             }
             $key = "$target/$group";
-            $level = in_array($target, ['android', 'ios'], true) ? ($restricted ? 'analysis/negative' : 'analysis') : 'runtime';
-            $rejections += (int) ($level === 'analysis/negative');
+            $level = in_array($target, ['android', 'ios'], true) ? 'analysis' : 'runtime';
             ensure($tests->$key->level === $level, "Wrong observation level: $key");
             $expected[] = $key;
         }
@@ -193,14 +177,14 @@ function rcPublicProjects(string $kit, object $report): array
         sort($native);
         $android = $tests->{"android/$group"};
         ensure(rcExactMap($tests->{"linux/$group"}->libraries, $libs), "Different Linux libraries: $group");
-        ensure($restricted || rcExactMap($android->registry, $registry)
+        ensure(rcExactMap($android->registry, $registry)
             && $android->native === $native && $android->id === 'dev.surfacephp.test.p' . str_replace('-', '', $group)
             && rcExactMap($tests->{"ios/$group"}->sources, $sources), "Different platform inputs: $group");
         rcProjectCommands($tests, $group, $selected, $libs);
     }
     rcVerifyResults($report, $expected);
     return ['projects' => count($groups), 'cases' => count($expected), 'standalone' => count($groups),
-        'iosSources' => count($ios), 'negativeMobileChecks' => $rejections];
+        'iosSources' => count($ios), 'mobileConfigurations' => 2 * count($groups)];
 }
 
 function rcIdle(object $result, string $sdk): object

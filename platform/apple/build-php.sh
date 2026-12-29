@@ -11,12 +11,20 @@ printf '%s  %s\n' 08bc2eba2a588654ade1357174aa646b761556c862dda0678345ee29ed4812
 
 work="${APPLE_PHP_WORK:-$root/.surface/apple/php-$version/$target/$minimum}"
 mkdir -p "$work"
-work="$(cd -- "$work" && pwd)"
+work="$(cd -- "$work" && pwd -P)"
 # php-config --includes uses space-delimited flags.
 [[ "$work" != *[[:space:]]* ]] || { echo "PHP build path must not contain whitespace." >&2; exit 1; }
 src="$(mktemp -d "$work/source.XXXXXX")"
 prefix="$(mktemp -d "$work/install.XXXXXX")"
 tar -xf "$archive" -C "$src" --strip-components=1
+extensions=()
+if [[ "$family" == ios ]]; then
+    bash "$root/platform/apple/build-php-libs.sh" "$target" "$prefix"
+    export LIBZIP_CFLAGS="-I$prefix/include" LIBZIP_LIBS="-L$prefix/lib -lzip -lz"
+    export OPENSSL_CFLAGS="-I$prefix/include" OPENSSL_LIBS="-L$prefix/lib -lssl -lcrypto"
+    export ZLIB_CFLAGS="-I$SDKROOT/usr/include" ZLIB_LIBS="-lz"
+    extensions=(--with-zip --with-openssl --with-zlib)
+fi
 
 (
     cd "$src"
@@ -40,21 +48,27 @@ tar -xf "$archive" -C "$src" --strip-components=1
         --prefix="$prefix" --enable-embed=static --disable-all \
         --disable-cli --disable-cgi --disable-phpdbg --without-pear \
         --without-pcre-jit --disable-opcache-jit --disable-huge-code-pages \
-        --enable-ctype --enable-filter --enable-tokenizer --enable-fileinfo
+        --enable-ctype --enable-filter --enable-tokenizer --enable-fileinfo \
+        ${extensions[@]+"${extensions[@]}"}
     make -j"${JOBS:-$(sysctl -n hw.logicalcpu)}"
     make install
 )
 
-test -f "$prefix/lib/libphp.a"
+if [[ "$family" == ios ]]; then
+    bash "$root/scripts/mobile-ca.sh" "$prefix"
+    install -m 644 "$src/LICENSE" "$prefix/share/surface/PHP-LICENSE"
+fi
+test -s "$prefix/lib/libphp.a"
 test -x "$prefix/bin/php-config"
 # Require a linkable executable, not just an archive containing unresolved symbols.
-php "$root/platform/apple/link-options.php" "$prefix/bin/php-config"
+php "$root/platform/apple/link-options.php" "$prefix/bin/php-config" "$family"
 read -r -a includes <<< "$("$prefix/bin/php-config" --includes)"
 read -r -a libs <<< "$("$prefix/bin/php-config" --libs)"
-read -r -a ldflags <<< "$("$prefix/bin/php-config" --ldflags)"
 xcrun --sdk "$sdk" clang -target "$clang_target" -isysroot "$SDKROOT" \
     "${includes[@]}" "$root/platform/apple/smoke.c" "$prefix/lib/libphp.a" \
-    ${ldflags[@]+"${ldflags[@]}"} ${libs[@]+"${libs[@]}"} -o "$prefix/embed-smoke"
+    -L"$prefix/lib" ${libs[@]+"${libs[@]}"} -o "$prefix/embed-smoke"
 xcrun --sdk "$sdk" lipo "$prefix/embed-smoke" -verify_arch "$arch"
-printf '%s\n' "$prefix" > "$work/install-path"
+check_static_php "$prefix/embed-smoke"
+printf '%s\n' "$prefix" > "$prefix/install-path"
+mv -f "$prefix/install-path" "$work/install-path"
 echo "PHP static build and link smoke completed: $prefix"

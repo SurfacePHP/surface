@@ -187,7 +187,7 @@ jobs:
         if: steps.go.outputs.hit != 'true'
         with:
           platform: ios
-          php-hash: ${{ hashFiles('platform/apple/build-php.sh', 'platform/apple/target.sh', 'platform/apple/link-options.php', 'platform/apple/smoke.c') }}
+          php-hash: ${{ hashFiles('platform/apple/build-php*.sh', 'platform/apple/target.sh', 'platform/apple/link-options.php', 'platform/apple/smoke.c', 'scripts/mobile-ca.sh') }}
           php-paths: |
             .surface/apple/php-8.5.12/*/*/install.*
             .surface/apple/php-8.5.12/*/*/install-path

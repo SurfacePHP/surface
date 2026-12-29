@@ -447,10 +447,10 @@ runFixture('matrix subsets', function () {
     $groups = projectGroups($all, false, []);
     ensure(
         $groups['combined'] === $all
-        && $groups['mobile-compatible'] === ['device', 'printing']
+        && array_keys($groups) === ['empty', ...$all, 'combined']
         && $groups['archive'] === ['archive']
         && $groups['websocket'] === ['websocket'],
-        'Mobile selection hides an incompatible package or drops a supported one',
+        'Mobile selection must cover all packages together and separately',
     );
     $selected = ['clipboard', 'device', 'nfc'];
     $full = projectGroups($selected, false, []);

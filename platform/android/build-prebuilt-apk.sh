@@ -33,6 +33,12 @@ keystore="$key_dir/debug.keystore"
 stage="$(mktemp -d)"
 trap 'rm -rf -- "$stage"' EXIT
 mkdir -p "$stage/assets/surface-app/app" "$stage/lib"
+for name in PHP-LICENSE OPENSSL-LICENSE LIBZIP-LICENSE MOZILLA-CA-LICENSE surface-app/cacert.crt; do
+    [[ -s "$template/assets/$name" ]] || {
+        echo "Missing $name; update the Android SDK template with ZIP and OpenSSL support" >&2
+        exit 1
+    }
+done
 cp -a -- "$template/assets/." "$stage/assets/"
 sdk_php "$template/prepare-app.php" "$sdk_root/sdk" "$stage" "$project" "$template/AndroidManifest.xml"
 if [[ -d "$stage/plugin-java" && ! -d "$stage/libraries" ]]; then

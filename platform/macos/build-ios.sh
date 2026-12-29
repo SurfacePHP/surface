@@ -46,7 +46,16 @@ if [[ ! -f "$builder/.ready" ]]; then
     touch "$builder/.ready"
 fi
 prefix="$builder/.surface/apple/php-8.5.12/$target/${APPLE_DEPLOYMENT_TARGET:-17.0}/install-path"
-if [[ -z "${APPLE_PHP_PREFIX:-}" && ( ! -s "$prefix" || ! -f "$(cat "$prefix")/lib/libphp.a" ) ]]; then
+cached_php() {
+    local file base
+    [[ -s "$prefix" ]] || return 1
+    base="$(cat "$prefix")"
+    [[ "$base" = /* && -x "$base/bin/php-config" ]] || return 1
+    for file in lib/lib{php,zip,ssl,crypto}.a share/surface/{cacert.crt,PHP-LICENSE,OPENSSL-LICENSE,LIBZIP-LICENSE,MOZILLA-CA-LICENSE}; do
+        [[ -s "$base/$file" ]] || return 1
+    done
+}
+if [[ -z "${APPLE_PHP_PREFIX:-}" ]] && ! cached_php; then
     export PHP_SOURCE_ARCHIVE="${PHP_SOURCE_ARCHIVE:-$cache/php-8.5.12.tar.xz}"
     if [[ ! -f "$PHP_SOURCE_ARCHIVE" ]]; then
         part="$(mktemp "$cache/php.XXXXXXXX")"

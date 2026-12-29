@@ -41,8 +41,8 @@ function installedPackages(string $project, bool $productionOnly = false): array
     return $metadata->packages;
 }
 
-// Composer runs on the host. The stock native mobile PHP builds omit these
-// extensions even when the host satisfies every dependency.
+// Composer runs on the host. Check known unsupported production requirements
+// separately. Both mobile profiles now include ZIP, OpenSSL, zlib and Filter.
 function checkMobileExtensions(string $project, string $platform): void
 {
     if ($project === '') {
@@ -50,7 +50,7 @@ function checkMobileExtensions(string $project, string $platform): void
     }
     $missing = [];
     $check = static function (object $package, string $name) use (&$missing): void {
-        foreach (['ext-zip', 'ext-openssl'] as $extension) {
+        foreach (['ext-pcntl', 'ext-imagick'] as $extension) {
             if (isset($package->require->$extension)) {
                 $missing[] = "$name requires $extension";
             }

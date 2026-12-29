@@ -107,6 +107,10 @@ $verify((array) $base->packages);
 $cli(['add', ...$candidates]);
 $verify($packages);
 echo output([PHP_BINARY, __DIR__ . '/exercise.php', $project]);
+$manifest = file_get_contents("$project/composer.json");
+$unsupported = json_decode($manifest, flags: JSON_THROW_ON_ERROR);
+$unsupported->require->{'ext-pcntl'} = '*';
+writeJson("$project/composer.json", $unsupported);
 foreach (['android', 'ios'] as $platform) {
     $stage = "$root/$platform";
     $prepare = $platform === 'android'
@@ -115,10 +119,11 @@ foreach (['android', 'ios'] as $platform) {
     foreach ([[ROOT . '/scripts/mobile.php', 'check', $project, '--platform', $platform], $prepare] as $command) {
         [$status, , $reason] = testProcess([PHP_BINARY, ...$command], 15, $root, ['SURFACE_DEV_CLIENT' => '0'] + $env, false);
         ensure($status !== 0 && !file_exists($stage) && str_contains($reason, "stock $platform native PHP runtime")
-            && str_contains($reason, 'surfacephp/archive requires ext-zip')
-            && str_contains($reason, 'surfacephp/websocket requires ext-openssl'), "Missing mobile diagnostics: $reason");
+            && str_contains($reason, 'Project requires ext-pcntl')
+            && !str_contains($reason, 'ext-zip') && !str_contains($reason, 'ext-openssl'), "Wrong mobile diagnostics: $reason");
     }
 }
+file_put_contents("$project/composer.json", $manifest);
 $before = $snapshot();
 ensure(str_contains($cli(['update', '--dry-run']), 'Verified local artifacts for ' . count($packages) . ' packages.'), 'Dry run failed');
 ensure($snapshot() === $before, 'Dry run changed the project');
@@ -140,20 +145,21 @@ echo 'Managed CLI: ', count($packages), " packages, dry run, corrupt ZIP rejecti
 if (isset($argv[4])) {
     $dest = $argv[4];
     ensure(!is_link($dest) && !file_exists($dest), 'Use a fresh mobile project');
-    $mobile = array_diff_key((array) $extra->packages, array_flip(['surfacephp/archive', 'surfacephp/websocket']));
+    $mobile = (array) $extra->packages;
     $expected = [
         'app-info', 'audio-recorder', 'battery', 'cache', 'csv', 'geo', 'geocoding', 'image-cropper',
         'in-app-review', 'path-provider', 'pdf', 'preferences', 'printing', 'qr-generator', 'sensors',
-        'timezone', 'url-launcher',
+        'timezone', 'url-launcher', 'archive', 'websocket',
         ...array_keys(require __DIR__ . '/portable.php'),
     ];
     sort($expected, SORT_STRING);
-    ensure(count($mobile) === 48 && array_map('basename', array_keys($mobile)) === $expected, 'Review the mobile package set');
+    ensure(count($mobile) === 50 && array_map('basename', array_keys($mobile)) === $expected, 'Review the mobile package set');
     $cli(['remove', ...array_keys((array) $base->packages)]);
     $cli(['add', ...array_keys($mobile)]);
     $verify($mobile);
     copyTree($project, $dest);
     copy(__DIR__ . '/mobile/app.php', "$dest/app.php");
+    ensure(copy(__DIR__ . '/mobile/extensions.php', "$dest/extensions.php"), 'Cannot copy mobile extension checks');
     foreach (['portable.php', 'exercise.php'] as $check) {
         ensure(copy(__DIR__ . "/$check", "$dest/$check"), "Cannot copy $check");
     }

@@ -17,6 +17,10 @@ $allowed = [
     'assets/SurfacePHP-LICENSE',
     'assets/NSH-LICENSE',
     'assets/PHP-LICENSE',
+    'assets/OPENSSL-LICENSE',
+    'assets/LIBZIP-LICENSE',
+    'assets/MOZILLA-CA-LICENSE',
+    'assets/surface-app/cacert.crt',
     'assets/surface-runtime-features',
 ];
 $names = [];
@@ -45,12 +49,13 @@ for ($i = 0; $i < $apk->numFiles; ++$i) {
     }
     if (in_array($name, $allowed, true) || preg_match('/^classes(?:[2-9]\d*|1\d+)?\.dex$/D', $name)) {
         $data = $apk->getFromIndex($i);
+        ensure(is_string($data) && strlen($data) === $apk->statIndex($i)['size'], "Cannot read $name");
         $host = $host || str_ends_with($name, '.dex') && str_contains($data, 'Ldev/surfacephp/app/SurfacePlugin;');
         $protection = $protection || str_ends_with($name, '.dex')
             && str_contains($data, 'Ldev/surfacephp/app/SurfacePlugin$WindowProtection;')
             && str_contains($data, 'setPluginProtection');
         directory(dirname("$dest/$name"));
-        file_put_contents("$dest/$name", $data);
+        ensure(file_put_contents("$dest/$name", $data) === strlen($data), "Cannot export $name");
     }
 }
 ensure(!array_diff($required, array_keys($names)), 'Missing dual-ABI source APK payload');

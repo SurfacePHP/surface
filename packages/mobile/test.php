@@ -9,7 +9,7 @@ require_once ROOT . '/scripts/plugins.php';
 $data = workspace('mobile-results');
 $rejected = 0;
 foreach ([1, 2] as $pass) {
-    output([PHP_BINARY, __DIR__ . '/fixture.php', $argv[1]], null, [
+    output([PHP_BINARY, '-d', 'openssl.cafile=', '-d', 'openssl.capath=', __DIR__ . '/fixture.php', $argv[1]], null, [
         'SURFACE_AUTOLOAD' => ROOT . '/autoload.php',
         'SURFACE_DATA_DIR' => $data,
         'PROBE_PHASE' => (string) $pass,
@@ -51,6 +51,7 @@ foreach ([1, 2] as $pass) {
     }
     $invalid = ['portable' => array_slice($row->portable, 1), 'pass' => 0, 'battery' => 'unavailable', 'info' => null, 'directory' => null,
         'storage' => 'stale', 'qr' => 'wrong', 'error' => 'failed',
+        'zip' => false, 'openssl' => false, 'archive' => 'wrong', 'websocket' => 'wrong', 'untrusted' => false,
         'csv' => 'wrong', 'pdf' => 'wrong', 'route' => '', 'paths' => false, 'overlap' => [1730611800],
         'zone' => (object) ['id' => 'UTC', 'offsetSeconds' => 3600],
         'audio' => (object) ['state' => 'idle', 'granted' => true], 'pauseError' => 'busy',
@@ -77,20 +78,21 @@ foreach ([1, 2] as $pass) {
         throw new RuntimeException("Accepted modified $key");
     }
 }
-ensure($rejected === 62, 'Missing negative fixture');
+ensure($rejected === 72, 'Missing negative fixture');
 echo "Mobile fixture: two PHP processes, simulated callbacks, $rejected rejected reports\n";
 
 $project = "$data/target";
 directory("$project/vendor/composer");
 $installed = "$project/vendor/composer/installed.json";
-$tool = ['name' => 'example/tool', 'require' => ['ext-zip' => '*']];
+$tool = ['name' => 'example/tool', 'require' => ['ext-imagick' => '*']];
 writeJson($installed, ['packages' => [$tool], 'dev-package-names' => ['example/tool']]);
-writeJson("$project/composer.json", ['require' => ['ext-filter' => '*'], 'require-dev' => ['ext-openssl' => '*']]);
+writeJson("$project/composer.json", ['require' => ['ext-filter' => '*', 'ext-zip' => '*', 'ext-openssl' => '*'],
+    'require-dev' => ['ext-pcntl' => '*']]);
 foreach (['android', 'ios'] as $platform) {
     checkMobileExtensions($project, $platform);
 }
 writeJson($installed, ['packages' => [$tool]]);
-foreach (['example/tool requires ext-zip', 'Project requires ext-openssl'] as $expected) {
+foreach (['example/tool requires ext-imagick', 'Project requires ext-pcntl'] as $expected) {
     foreach (['android', 'ios'] as $platform) {
         try {
             checkMobileExtensions($project, $platform);
@@ -100,7 +102,7 @@ foreach (['example/tool requires ext-zip', 'Project requires ext-openssl'] as $e
         }
     }
     writeJson($installed, ['packages' => []]);
-    writeJson("$project/composer.json", ['require' => ['ext-openssl' => '*']]);
+    writeJson("$project/composer.json", ['require' => ['ext-pcntl' => '*']]);
 }
 echo "Verified native mobile PHP requirements for project, production and development dependencies\n";
 

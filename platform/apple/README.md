@@ -17,6 +17,12 @@ Linux checks: Bash syntax, `php-config` library flag translation, iOS demo and t
 
 Requirements: a macOS host with Xcode selected (`xcode-select -p`), the appropriate installed SDK and simulator runtime, Rust/rustup, PHP 8.4+, and the official PHP 8.5.12 `.tar.xz` release. The scripts install nothing globally. The archive is SHA-256 verified.
 
+RC.6 iOS builds also need CMake, Perl, make and pkg-config. The scripts
+build static OpenSSL 3.5.10 and libzip 1.12.1 and link the SDK zlib.
+Supply `OPENSSL_SOURCE_ARCHIVE` and `LIBZIP_SOURCE_ARCHIVE` for local
+tarballs. See [mobile PHP](../../docs/plugin-platforms.md#mobile-php-in-rc6)
+for CA inputs. Rebuild old `APPLE_PHP_PREFIX` installations before reuse.
+
 ```sh
 export PHP_SOURCE_ARCHIVE=/absolute/path/php-8.5.12.tar.xz
 rustup target add aarch64-apple-ios-sim

@@ -86,6 +86,6 @@
         "surfacephp/device": "1.0.0-rc.2"
     },
     "provide": {
-        "surfacephp/surface": "1.0.0-rc.5"
+        "surfacephp/surface": "1.0.0-rc.6"
     }
 }

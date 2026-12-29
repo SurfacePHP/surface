@@ -21,14 +21,19 @@ prefix="${APPLE_PHP_PREFIX:-}"
 if [[ -z "$prefix" && -f "$work/install-path" ]]; then
     prefix="$(cat "$work/install-path")"
 fi
-[[ -n "$prefix" && -x "$prefix/bin/php-config" && -f "$prefix/lib/libphp.a" ]] || {
+[[ "$prefix" = /* && -x "$prefix/bin/php-config" && -s "$prefix/lib/libphp.a" ]] || {
     echo "Build PHP first: platform/apple/build-php.sh $target" >&2; exit 1;
 }
+prefix="$(cd -- "$prefix" && pwd -P)"
 export PHP_CONFIG="$prefix/bin/php-config"
 export PHP_LIB_DIR="$prefix/lib"
 export PHP_LINK_KIND=static PHP_LINK_NAME=php
-PHP_LINK_LIBS="$(php "$root/platform/apple/link-options.php" "$PHP_CONFIG")"
+PHP_LINK_LIBS="$(php "$root/platform/apple/link-options.php" "$PHP_CONFIG" "$family")"
 export PHP_LINK_LIBS
+resources="$prefix/share/surface"
+for file in cacert.crt {PHP,LIBZIP,OPENSSL,MOZILLA-CA}-LICENSE; do
+    [[ -s "$resources/$file" ]] || { echo "Missing $resources/$file; rebuild iOS PHP" >&2; exit 1; }
+done
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/target/apple}"
 cd "$root"
 unset SURFACE_APPLE_FRAMEWORKS SURFACE_APPLE_WEAK_FRAMEWORKS SURFACE_APPLE_SWIFT_LIBS
@@ -99,6 +104,7 @@ bundle="$stage/SurfacePHP.app"
 mkdir "$bundle"
 cp "$CARGO_TARGET_DIR/$target/release/surface" "$bundle/surface"
 cp "$root/NSH-LICENSE" "$bundle/NSH-LICENSE"
+cp "$resources/"{PHP,LIBZIP,OPENSSL,MOZILLA-CA}-LICENSE "$bundle/"
 if [[ -n "${SURFACE_APPLE_FRAMEWORKS:-}" ]]; then
     for framework in "$SURFACE_APPLE_FRAMEWORKS"/*.framework; do
         name="$(basename "$framework" .framework)"
@@ -110,11 +116,11 @@ if [[ -n "${SURFACE_APPLE_FRAMEWORKS:-}" ]]; then
     done
 fi
 php "$root/platform/apple/prepare-app.php" "$root" "$bundle" "$project" "$platform" "$minimum" \
-    "$(xcrun --sdk "$sdk" --show-sdk-version)" "$runtime"
+    "$(xcrun --sdk "$sdk" --show-sdk-version)" "$runtime" "$resources/cacert.crt"
 plutil -lint "$bundle/Info.plist"
 xcrun --sdk "$sdk" lipo "$bundle/surface" -verify_arch "$arch"
 xcrun --sdk "$sdk" vtool -show-build "$bundle/surface"
-xcrun --sdk "$sdk" otool -L "$bundle/surface"
+check_static_php "$bundle/surface"
 if [[ -n "$suffix" ]]; then
     codesign --force --sign - "$bundle"
 else

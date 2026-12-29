@@ -18,9 +18,34 @@ function stubs(string $abi): string
     return TOOLCHAIN . '/sysroot/usr/lib/' . TARGETS[$abi] . '/33';
 }
 
-function verifySymbols(string $abi, string $file): void
+function verifyEmbeddedPhp(string $abi, string $file, array $needed): void
+{
+    ensure(in_array('libz.so', $needed, true), "$abi: missing public Android zlib");
+    foreach ($needed as $library) {
+        ensure(!preg_match('/^lib(ssl|crypto|zip)\b/', $library), "$abi: expected static linkage for $library");
+    }
+    // The target cannot run on the host. PHP's registration strings and version
+    // constants survive stripping even when the module entries are hidden.
+    $required = ["8.5.12\0", "ZipArchive\0", "1.12.1\0", "openssl_encrypt\0", 'OpenSSL 3.5.10 ', "gzencode\0"];
+    $input = fopen($file, 'rb');
+    $tail = '';
+    while ($required && !feof($input)) {
+        $chunk = fread($input, 65536);
+        ensure($chunk !== false && ($chunk !== '' || feof($input)), "Cannot read $file");
+        $data = $tail . $chunk;
+        $required = array_filter($required, static fn($value) => !str_contains($data, $value));
+        $tail = substr($data, -32);
+    }
+    fclose($input);
+    ensure(!$required, "$abi: rebuild embedded PHP; missing " . implode(', ', array_map('trim', $required)));
+}
+
+function verifySymbols(string $abi, string $file, bool $embedded): void
 {
     $needed = dependencies(output([TOOLCHAIN . '/bin/llvm-readelf', '-d', $file]));
+    if ($embedded) {
+        verifyEmbeddedPhp($abi, $file, $needed);
+    }
     $nm = TOOLCHAIN . '/bin/llvm-nm';
     $definitions = [];
     foreach ($needed as $name) {
@@ -40,5 +65,6 @@ function verifySymbols(string $abi, string $file): void
 }
 
 if (realpath($argv[0]) === __FILE__) {
-    verifySymbols($argv[1], $argv[2]);
+    // The WebView host uses a separate CLI profile.
+    verifySymbols($argv[1], $argv[2], embedded: basename($argv[2]) === 'libphp.so');
 }
