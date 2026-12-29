@@ -232,7 +232,8 @@ function privacyPackaging(string $work, ?string $runtime): void
             ensure(!file_exists("$bundle/surface-app/composer.lock"), 'Staged Composer build inputs');
             $metadata = readJson("$bundle/surface-app/app/app-info.json");
             ensure(
-                $metadata->id === $info->CFBundleIdentifier && $metadata->name === $info->CFBundleDisplayName
+                $metadata->id === $info->CFBundleIdentifier
+                && $metadata->name === $info->CFBundleDisplayName
                 && $metadata->version === $info->CFBundleShortVersionString
                 && $metadata->build === (int) $info->CFBundleVersion
                 && $metadata->development === (($settings['SURFACE_APPLE_RELEASE'] ?? '') !== '1'),
@@ -280,12 +281,18 @@ function privacyPackaging(string $work, ?string $runtime): void
         array_map(fn($key) => "SURFACE_APPLE_$key", array_keys($values)),
         $values,
     );
-    $package('ios', [], $settings($ios) + [
-        'SURFACE_APPLE_RELEASE' => '1',
-        'SURFACE_APPLE_LABEL' => 'Probe Ω',
-        'SURFACE_APP_VERSION' => '2.3.1',
-        'SURFACE_APP_BUILD' => '71',
-    ], []);
+    $package(
+        'ios',
+        [],
+        $settings($ios)
+        + [
+            'SURFACE_APPLE_RELEASE' => '1',
+            'SURFACE_APPLE_LABEL' => 'Probe Ω',
+            'SURFACE_APP_VERSION' => '2.3.1',
+            'SURFACE_APP_BUILD' => '71',
+        ],
+        [],
+    );
     $package('ios', ['permissions'], [], []);
     $package('ios', ['permissions'], $settings($ios), $ios);
     $package('ios', ['camera', 'permissions', 'contacts', 'qr-scanner'], $settings($ios), $ios);
