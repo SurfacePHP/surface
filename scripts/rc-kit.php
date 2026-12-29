@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/rc-delivery.php';
 require_once __DIR__ . '/rc-checks.php';
+require_once __DIR__ . '/rc6-guides.php';
 
 const RC_KIT_CHECKS = [
     'linux-x64' => ['acceptance.php', 'acceptance-process.php', 'acceptance-android.php', 'android-libraries.php',
@@ -300,6 +301,7 @@ function rcPrepareKit(string $snapshot, object $source, string $target, int $run
     ]));
     $result['files'] = rcKitHashes($entries, $budget);
     ensure(!array_diff_assoc($expected, $result['files']), 'Input changed while preparing kit');
+    rcCompleteGuides($entries, $result, $snapshot, $source);
     return [$entries, $result];
 }
 

@@ -96,6 +96,19 @@ ensure(
 rcRefuse(fn() => rcVerifyKit($path, $base, $expected, $budget), 'inventory');
 foreach (array_keys(RC_TARGETS) as $target) {
     $docs = rcKitNames(rcKitDocuments($target));
+    $entries = array_map(static fn($path) => ROOT . "/$path", $docs) + rcGuideEntries();
+    ensure(rcGuideLinks($entries) >= 50, 'Incomplete local link checks');
+    foreach (RC_GUIDES as $guide) {
+        $broken = $entries;
+        unset($broken[$guide]);
+        rcRefuse(fn() => rcGuideLinks($broken), 'Missing kit link');
+    }
+    $broken = $entries;
+    $broken['docs/plugin-platforms.md'] = new RcKitText("# Platform plugins\n");
+    rcRefuse(fn() => rcGuideLinks($broken), 'Missing kit heading');
+    $broken = $entries;
+    $broken['START-HERE.md'] = new RcKitText('[Escape](../docs/plugins.md)');
+    rcRefuse(fn() => rcGuideLinks($broken), 'Link outside kit');
     ensure(
         isset($docs['START-HERE.md'])
         && array_all($docs, fn($file) => is_file(ROOT . "/$file"))

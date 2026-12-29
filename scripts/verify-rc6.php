@@ -286,6 +286,9 @@ if ($benchmark) {
     [$roots, $origins] = rcKitReceipts($root, $source, PRODUCER, $pins, $inputs);
     echo "Verified receipt inventories for $suite\n";
     [$entries, $result] = rcPrepareKit(ROOT, $source, $suite, PRODUCER, $roots);
+    // The original RC.6 builder predates the offline guide supplement.
+    require_once __DIR__ . '/rc6-guides.php';
+    rcCompleteGuides($entries, $result, ROOT, $source);
     echo "Verified $suite SDK $result[sdk] and catalog $result[catalog]\n";
     $result['origins'] = $origins;
     if ($suite === 'linux-x64') {

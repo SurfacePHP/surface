@@ -8,6 +8,7 @@ if [[ $# == 0 ]]; then
             --inh-caps=-all --ambient-caps=-all --no-new-privs -- /usr/bin/env -i "${@:3}"
     ' isolated "$UID" "$(id -g)" "HOME=$RUNNER_TEMP/rehearsal/home" "PATH=$PATH" "LANG=C.UTF-8" \
         "ANDROID_HOME=$ANDROID_HOME" "JAVA_HOME=$JAVA_HOME" "RUNNER_TEMP=$RUNNER_TEMP" \
+        "CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}" "RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}" \
         "COMPOSER_DISABLE_NETWORK=1" "CARGO_NET_OFFLINE=true" "OMP_THREAD_LIMIT=1" "MAGICK_THREAD_LIMIT=1" \
         "SURFACE_TEST_XVFB=/usr/bin/Xvfb" /bin/bash "$0" "$(readlink /proc/self/ns/net)"
 fi
