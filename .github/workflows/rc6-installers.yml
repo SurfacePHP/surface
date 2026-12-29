@@ -1,0 +1,51 @@
+name: Install and upgrade applications from verified RC.6 kits
+on:
+  push:
+    branches: [ci/verify-rc6]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  installer:
+    if: >-
+      github.repository == 'SurfacePHP/surface' && github.event.repository.private == false &&
+      (contains(github.event.head_commit.message, '[test-msix]') || contains(github.event.head_commit.message, '[test-pkg]'))
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: >-
+          ${{ fromJSON(format('["{0}"{1}]', contains(github.event.head_commit.message, '[test-msix]') && 'windows-x64' || 'macos-arm64',
+            contains(github.event.head_commit.message, '[test-msix]') && contains(github.event.head_commit.message, '[test-pkg]') && ',"macos-arm64"' || '')) }}
+    runs-on: ${{ matrix.platform == 'windows-x64' && 'windows-2022' || 'macos-15' }}
+    timeout-minutes: 40
+    env:
+      COMPOSER_DISABLE_NETWORK: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.5'
+          extensions: zip, mbstring
+          coverage: none
+      - name: Verify original producer, both ZIPs and every file before installing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: php scripts/rc6-rehearse.php ${{ matrix.platform }}
+      - name: Exercise Windows package deployment on the disposable runner
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: .\scripts\rc6-msix.ps1
+      - name: Exercise macOS Installer on the disposable runner
+        if: runner.os == 'macOS'
+        run: bash scripts/rc6-pkg.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: deployment-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/rehearsal/input.json
+            ${{ runner.temp }}/rehearsal/deployment.json
+          if-no-files-found: error
+          retention-days: 14
