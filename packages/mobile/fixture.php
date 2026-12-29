@@ -7,6 +7,20 @@ use Surface\NshCallbacks;
 
 function surface_native_call(string $plugin, string $operation, string $payload): string
 {
+    if ([$plugin, $operation, $payload] === ['timezone', 'current', '{"timestamp":1704067200}']) {
+        return '{"ok":true,"value":{"id":"Asia/Kathmandu","offsetSeconds":20700}}';
+    }
+    if ([$plugin, $operation, $payload] === ['path_provider', 'directories', '[]']) {
+        $data = getenv('SURFACE_DATA_DIR');
+        $cache = "$data/test-cache";
+        $temporary = "$data/test-tmp";
+        foreach ([$cache, $temporary] as $root) {
+            if (!is_dir($root)) {
+                mkdir($root, 0700);
+            }
+        }
+        return json_encode(['ok' => true, 'value' => compact('data', 'cache', 'temporary')], JSON_THROW_ON_ERROR);
+    }
     if ([$plugin, $operation, $payload] !== ['battery', 'status', '[]']) {
         throw new RuntimeException('Unexpected battery request');
     }

@@ -1,0 +1,21 @@
+{
+    "name": "surfacephp/timezone",
+    "description": "Mobile system time zones and DST-aware scheduling for SurfacePHP",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4",
+        "surfacephp/surface": ">=1.0.0-rc.2 <2.0"
+    },
+    "autoload": {"psr-4": {"Surface\\Timezone\\": "src/"}},
+    "extra": {
+        "surfacephp": {
+            "plugin": "timezone",
+            "desktopPlatforms": [],
+            "android": {
+                "class": "dev.surfacephp.plugins.timezone.SystemZone",
+                "sources": "android"
+            }
+        }
+    }
+}

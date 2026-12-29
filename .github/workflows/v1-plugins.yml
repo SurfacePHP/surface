@@ -80,14 +80,17 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends zbar-tools
+          sudo apt-get install -y --no-install-recommends zbar-tools qpdf poppler-utils fonts-dejavu-core
+          php packages/pdf/tests/api.php /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
           bash packages/qr-generator/tests/decode.sh
           javac -cp "$ANDROID_HOME/platforms/android-35/android.jar" -d "$RUNNER_TEMP/classes" \
-            platform/android/SurfacePlugin.java packages/battery/android/dev/surfacephp/plugins/battery/Battery.java
+            platform/android/SurfacePlugin.java packages/*/android/dev/surfacephp/plugins/*/*.java
       - if: runner.os == 'macOS'
         run: |
-          xcrun --sdk iphonesimulator clang -target arm64-apple-ios17.0-simulator -fobjc-arc -fblocks \
-            -Iplatform/apple/plugins -c packages/battery/native/apple-mobile/Plugin.m -o "$RUNNER_TEMP/battery.o"
+          for package in battery path-provider timezone; do
+            xcrun --sdk iphonesimulator clang -target arm64-apple-ios17.0-simulator -fobjc-arc -fblocks \
+              -Iplatform/apple/plugins -c "packages/$package/native/apple-mobile/Plugin.m" -o "$RUNNER_TEMP/$package.o"
+          done
           bash packages/battery/native/macos/build.sh "${{ matrix.lib }}"
       - if: runner.os != 'macOS'
         working-directory: packages/battery/native/${{ matrix.target }}
@@ -129,7 +132,7 @@ jobs:
         with:
           name: public-plugin-catalogs
           path: delivery
-      - name: Install six supported candidates and test the two-launch fixture
+      - name: Install supported candidates and test the two-launch fixture
         env:
           BASE_SHA: ${{ needs.catalogs.outputs.base }}
           EXTRA_SHA: ${{ needs.catalogs.outputs.extra }}

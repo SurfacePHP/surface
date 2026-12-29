@@ -135,11 +135,14 @@ if (isset($argv[4])) {
     $dest = $argv[4];
     ensure(!is_link($dest) && !file_exists($dest), 'Use a fresh mobile project');
     $mobile = array_diff_key((array) $extra->packages, array_flip(['surfacephp/archive', 'surfacephp/websocket']));
-    ensure(count($mobile) === 6, 'Review the mobile package set');
+    ensure(array_map('basename', array_keys($mobile)) === [
+        'app-info', 'battery', 'cache', 'csv', 'geo', 'path-provider', 'pdf',
+        'preferences', 'qr-generator', 'timezone', 'url-launcher',
+    ], 'Review the mobile package set');
     $cli(['remove', ...array_keys((array) $base->packages)]);
     $cli(['add', ...array_keys($mobile)]);
     $verify($mobile);
     copyTree($project, $dest);
     copy(__DIR__ . '/mobile/app.php', "$dest/app.php");
-    echo "Mobile project: six managed packages from the producer ZIPs\n";
+    echo 'Mobile project: ', count($mobile), " managed packages from the producer ZIPs\n";
 }

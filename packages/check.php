@@ -12,8 +12,13 @@ $expected = [
     'surfacephp/archive' => 'Surface\\Archive\\Archive',
     'surfacephp/battery' => 'Surface\\Battery\\Battery',
     'surfacephp/cache' => 'Surface\\Cache\\Cache',
+    'surfacephp/csv' => 'Surface\\Csv\\Csv',
+    'surfacephp/geo' => 'Surface\\Geo\\Geo',
+    'surfacephp/path-provider' => 'Surface\\PathProvider\\Paths',
+    'surfacephp/pdf' => 'Surface\\Pdf\\Pdf',
     'surfacephp/preferences' => 'Surface\\Preferences\\Preferences',
     'surfacephp/qr-generator' => 'Surface\\QrGenerator\\QrGenerator',
+    'surfacephp/timezone' => 'Surface\\Timezone\\Timezone',
     'surfacephp/url-launcher' => 'Surface\\UrlLauncher\\UrlLauncher',
     'surfacephp/websocket' => 'Surface\\WebSocket\\WebSocket',
 ];

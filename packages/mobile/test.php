@@ -24,7 +24,9 @@ foreach ([1, 2] as $pass) {
     $ios->battery = 'unavailable';
     verifyMobile($ios, 'ios', $pass);
     $invalid = ['pass' => 0, 'battery' => 'unavailable', 'info' => null, 'directory' => null,
-        'storage' => 'stale', 'qr' => 'wrong', 'error' => 'failed'];
+        'storage' => 'stale', 'qr' => 'wrong', 'error' => 'failed',
+        'csv' => 'wrong', 'pdf' => 'wrong', 'route' => '', 'paths' => false, 'overlap' => [1730611800],
+        'zone' => (object) ['id' => 'UTC', 'offsetSeconds' => 3600]];
     if ($pass === 2) {
         $invalid += ['opened' => false, 'urlError' => 'denied'];
     }
@@ -46,7 +48,7 @@ foreach ([1, 2] as $pass) {
         throw new RuntimeException("Accepted modified $key");
     }
 }
-ensure($rejected === 26, 'Missing negative fixture');
+ensure($rejected === 38, 'Missing negative fixture');
 echo "Mobile fixture: two PHP processes, simulated callbacks, $rejected rejected reports\n";
 
 $project = "$data/target";

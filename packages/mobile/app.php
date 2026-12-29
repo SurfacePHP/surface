@@ -6,10 +6,15 @@ use Surface\App;
 use Surface\AppInfo\AppInfo;
 use Surface\Battery\Battery;
 use Surface\Cache\Cache;
+use Surface\Csv\Csv;
+use Surface\Geo\Geo;
 use Surface\NativePluginException;
+use Surface\PathProvider\Paths;
+use Surface\Pdf\Pdf;
 use Surface\Preferences\Preferences;
 use Surface\QrGenerator\QrGenerator;
 use Surface\Text;
+use Surface\Timezone\Timezone;
 use Surface\UrlLauncher\UrlLauncher;
 
 require getenv('SURFACE_AUTOLOAD');
@@ -54,13 +59,26 @@ try {
         throw new RuntimeException('Unsafe URL accepted');
     } catch (InvalidArgumentException) {
     }
+    $csv = new Csv();
+    $rows = [$value, ['a,b', "a\nb"]];
+    $export = $csv->encode($rows);
+    $points = [[38.5, -120.2], [40.7, -120.95], [43.252, -126.453]];
+    $route = Geo::encode($points);
+    if (iterator_to_array($csv->rows($export)) !== $rows || Geo::decode($route) !== $points) {
+        throw new RuntimeException('CSV or polyline round trip failed');
+    }
+    $pdf = Pdf::text("Report\fPage 2");
     $result = [
+        'csv' => hash('sha256', $export),
+        'pdf' => hash('sha256', $pdf),
+        'route' => $route,
+        'overlap' => Timezone::instants('America/New_York', '2024-11-03 01:30:00'),
         'storage' => $pass === 1 ? 'written' : 'restored and removed',
         'qr' => hash('sha256', QrGenerator::svg('Проверка QR — 東京', 'Q')),
         'zip' => extension_loaded('zip'),
         'openssl' => extension_loaded('openssl'),
     ];
-    $pending = ['info' => true, 'directory' => true, 'battery' => true];
+    $pending = array_fill_keys(['info', 'directory', 'battery', 'zone', 'paths'], true);
     $complete = static function (string $key, mixed $value, ?string $error = null) use (
         &$pending, &$result, $save, $pass,
     ): void {
@@ -87,6 +105,37 @@ try {
     };
     AppInfo::current(static fn(?AppInfo $info, ?string $error) => $complete('info', $info, $error));
     AppInfo::dataDirectory(static fn(?string $path, ?string $error) => $complete('directory', $path, $error));
+    Timezone::device(1704067200)->then(
+        static fn($zone) => $complete('zone', $zone),
+        static fn(Throwable $e) => $complete('zone', null, $e->getMessage()),
+    );
+    Paths::mobile()->then(static function ($paths) use ($complete, $data, $pdf, $export): void {
+        try {
+            if (realpath($paths['data']) !== realpath($data) || count(array_unique(array_map('realpath', $paths))) !== 3) {
+                throw new RuntimeException('Unexpected application roots');
+            }
+            foreach (['cache' => $export, 'temporary' => $pdf] as $root => $bytes) {
+                $dir = Paths::scratch($paths[$root]);
+                $path = "$dir/probe";
+                try {
+                    if (file_put_contents($path, $bytes) !== strlen($bytes) || file_get_contents($path) !== $bytes) {
+                        throw new RuntimeException("Cannot write and read $root");
+                    }
+                } finally {
+                    if (is_file($path)) {
+                        unlink($path);
+                    }
+                    if (!rmdir($dir)) {
+                        throw new RuntimeException('Scratch cleanup failed');
+                    }
+                }
+            }
+        } catch (Throwable $error) {
+            $complete('paths', null, $error->getMessage());
+            return;
+        }
+        $complete('paths', 'verified data, cache and temporary');
+    }, static fn(Throwable $e) => $complete('paths', null, $e->getMessage()));
     $failed = static function (Throwable $error) use ($complete): void {
         if ($error instanceof NativePluginException && $error->plugin === 'battery' && $error->operation === 'status'
             && $error->reason === 'System battery unavailable') {
