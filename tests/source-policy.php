@@ -50,6 +50,13 @@ checkSourceText('screen.rs', 'let (features, multi, pip) = (Vec::new(), false, f
 checkSourceText('window.php', "new Button('pip', 'Mini player');");
 checkSourceText('guide.md', 'Request activity PiP on supported devices');
 checkSourceText('policy', file_get_contents(ROOT . '/scripts/source-policy.php'));
+$language = ucfirst($command);
+$credit = "This library is heavily inspired by {$language}'s [Logbook](https://logbook.readthedocs.io/en/stable/)";
+$readme = 'sdk/vendor/monolog/monolog/README.md';
+checkSourceText($readme, $credit);
+rejectSource(fn() => checkSourceText($readme, "$credit; $command -V"));
+rejectSource(fn() => checkSourceText($readme, "$credit\n$command -V"));
+rejectSource(fn() => checkSourceText($readme, "run: '$command'"));
 $comment = ' * Based on https://github.com/jquast/wcwidth, a ' . ucfirst($command) . ' implementation of wcwidth';
 $finder = ' *     $finder->name([\'test' . $ext . '\', \'test.php\'])';
 foreach (['string/AbstractUnicodeString.php' => $comment, 'finder/Finder.php' => $finder] as $name => $doc) {

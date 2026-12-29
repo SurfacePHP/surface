@@ -18,8 +18,10 @@ function checkSourceText(string $path, string $bytes): void
     }
     // A configure switch disabling a binding is intentional.
     $text = str_replace('--without-python', '', $bytes);
-    // Symfony documents a reference implementation and an example Finder pattern.
-    // Only remove these specific PHPDoc fragments, preserving the rest of each line.
+    // Preserve commands even on lines containing known upstream documentation.
+    if (str_ends_with($path, '/monolog/monolog/README.md')) {
+        $text = preg_replace('~^This library is heavily inspired by P[y]thon\'s \[Logbook\]\(https://logbook\.readthedocs\.io/en/stable/\)~m', '', $text);
+    }
     if (str_ends_with($path, '/symfony/string/AbstractUnicodeString.php')) {
         $text = preg_replace('~^([ \t]*\* Based on https://github\.com/jquast/wcwidth, a )P[y]thon implementation of ~m', '$1', $text);
     }
