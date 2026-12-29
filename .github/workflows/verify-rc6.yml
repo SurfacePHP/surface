@@ -6,6 +6,69 @@ permissions:
   actions: read
   contents: read
 jobs:
+  performance:
+    if: github.repository == 'SurfacePHP/surface' && github.event.repository.private == false && contains(github.event.head_commit.message, '[measure]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      TZ: UTC
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: observer
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ci/rc/1.0.0-rc.5
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ci/rc/1.0.0-rc.6
+          path: candidate
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.5'
+          extensions: zip, dom, mbstring
+          coverage: none
+      - name: Check exact revisions, benchmark sources and inputs
+        run: |
+          test "$(git -C baseline rev-parse HEAD)" = 04e12d9d4d29e58d577efb34daad36ff1ce3fb95
+          test "$(git -C baseline rev-parse 'HEAD^{tree}')" = 7183a44c9a4e82bad50db1d49f763337bc25dd97
+          test "$(git -C candidate rev-parse HEAD)" = 7068930e4a00845854f5fa986cafa22b4b4514af
+          test "$(git -C candidate rev-parse 'HEAD^{tree}')" = bf83cde4d2605a7099356a594d2c713c250cd914
+          php observer/scripts/rc-source.php ci/rc/1.0.0-rc.6
+          php baseline/scripts/rc-source.php ci/rc/1.0.0-rc.5
+          php candidate/scripts/rc-source.php ci/rc/1.0.0-rc.6
+          php -l observer/scripts/verify-rc6.php observer/scripts/rc6-performance.php
+          bash -n observer/scripts/rc6-performance.sh
+      - name: Prepare the private display and OCR
+        working-directory: candidate
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libsecret-1-0 libgtk-4-1 libwebkitgtk-6.0-4 libasound2t64 xvfb xauth \
+            libzip4t64 libonig5 libsodium23 libcurl4t64 libicu74 imagemagick tesseract-ocr fonts-dejavu-core dbus-x11
+          bash tests/ci-image-tools.sh
+          cargo build --locked --manifest-path tests/x11/Cargo.toml --target-dir tests/x11/target
+      - name: Verify both Linux downloads and their original hosted jobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd baseline && php ../observer/scripts/verify-rc6.php bench5 "$RUNNER_TEMP/bench5")
+          (cd candidate && php ../observer/scripts/verify-rc6.php bench6 "$RUNNER_TEMP/bench6")
+      - name: Compare offline installs, reload, launch, idle and sustained operation
+        working-directory: candidate
+        run: bash ../observer/scripts/rc6-performance.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: linux-benchmark-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/measure/**/*.json
+            ${{ runner.temp }}/measure/**/*.png
+          if-no-files-found: error
+          retention-days: 14
   verify:
     if: github.repository == 'SurfacePHP/surface' && github.event.repository.private == false
     runs-on: ubuntu-24.04

@@ -6,6 +6,8 @@ declare(strict_types=1);
 const COMMIT = '7068930e4a00845854f5fa986cafa22b4b4514af';
 const PRODUCER = 52613453353;
 const PLUGINS_RUN = 52613453366;
+const BASELINE = '04e12d9d4d29e58d577efb34daad36ff1ce3fb95';
+const BASELINE_RUN = 52603559517;
 const GENERATION = 'e356f6522c1ac3e4d6cb8d5d2e85a5ef7145b5da1af886cd0dc1ab4e807251fa';
 require_once getcwd() . '/scripts/rc-kit.php';
 require_once ROOT . '/packages/mobile/check.php';
@@ -64,11 +66,21 @@ function downloadVerified(object $receipt, string $dir): string
     return $data;
 }
 
-function candidateArtifact(object $source, string $name, string $root): string
+function candidateArtifact(object $source, string $name, string $root, int $id = PRODUCER): string
 {
     [$producer, $runner] = RC_JOBS[$name];
-    [$run, $job, $items] = originalJob($source, PRODUCER, $producer, $runner);
-    $receipt = rcMetadata(PRODUCER, COMMIT, $name, $run, [$job], $items, readJson(ROOT . '/scripts/component-versions.json'));
+    [$run, $job, $items] = originalJob($source, $id, $producer, $runner);
+    $receipt = rcMetadata($id, $source->sha, $name, $run, [$job], $items, readJson(ROOT . '/scripts/component-versions.json'));
+    if ($id === BASELINE_RUN) {
+        ensure($name === 'linux-sdk' && $source->sha === BASELINE && $job->id === 162787924413
+            && $receipt->artifact->id === 18180583563
+            && $receipt->artifact->digest === 'sha256:a638b064ce2c6a4a90abc39bf761adb4ee413307803c7fe24f12712f5933f6d5',
+            'Different benchmark baseline');
+    } elseif ($name === 'linux-sdk') {
+        ensure($job->id === 162822032657 && $receipt->artifact->id === 18185907577
+            && $receipt->artifact->digest === 'sha256:36da441b48671d458997f8867551962fd7be9255cbed570300a834c0f376d35d',
+            'Different candidate Linux SDK');
+    }
     $receipt->job->logSha256 = rcVerifyUpload($receipt, rcApi("jobs/$job->id/logs", limit: 128 << 20));
     $data = downloadVerified($receipt, "$root/$name");
     if ($name === 'rc-catalog') {
@@ -179,11 +191,22 @@ function catalogProof(string $root, string $data): array
 
 umask(0077);
 [, $suite, $root] = $argv;
+$benchmark = in_array($suite, ['bench5', 'bench6'], true);
+$baseline = $suite === 'bench5';
 ensure(getenv('GITHUB_ACTIONS') === 'true' && getenv('GITHUB_REPOSITORY') === RC_REPO
-    && $root === getenv('RUNNER_TEMP') . '/verify' && !file_exists($root), 'Expected a fresh disposable workspace');
-$source = rcPinnedSource(ROOT, COMMIT);
+    && $root === getenv('RUNNER_TEMP') . '/' . ($benchmark ? $suite : 'verify') && !file_exists($root),
+    'Expected a fresh disposable workspace');
+$source = rcPinnedSource(ROOT, $baseline ? BASELINE : COMMIT);
 directory("$root/verified");
-if ($suite === 'catalog') {
+if ($benchmark) {
+    $data = candidateArtifact($source, 'linux-sdk', $root, $baseline ? BASELINE_RUN : PRODUCER);
+    $kit = "$data/release";
+    $sdk = (new RcStream())->digest("$kit/surface-sdk-linux-x64.zip");
+    ensure(file_get_contents("$kit/install-linux-x64.txt") === "$source->version $sdk\n"
+        && hash_file('sha256', "$kit/install.sh") === hash_file('sha256', ROOT . '/installer/install.sh'),
+        'Different installer or SDK manifest');
+    $result = compact('sdk');
+} elseif ($suite === 'catalog') {
     $result = catalogProof($root, candidateArtifact($source, 'rc-catalog', $root));
     $result['php'] = rcFetchRun($source, 52613453436, true);
 } elseif (in_array($suite, ['mobile-ios', 'mobile-android'], true)) {
