@@ -257,6 +257,9 @@ if ($benchmark) {
         && hash_file('sha256', "$kit/install.sh") === hash_file('sha256', ROOT . '/installer/install.sh'),
         'Different installer or SDK manifest');
     $result = compact('sdk');
+} elseif ($suite === 'sources') {
+    require_once __DIR__ . '/rc6-restore.php';
+    $result = restoreProof($source, $root, candidateArtifact($source, 'rc-catalog', $root));
 } elseif ($suite === 'runs') {
     require_once __DIR__ . '/rc6-profiles.php';
     require_once __DIR__ . '/rc6-runs.php';

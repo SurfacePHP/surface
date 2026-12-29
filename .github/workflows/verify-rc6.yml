@@ -93,13 +93,14 @@ jobs:
       matrix:
         # Larger checks are requested independently as each producer finishes.
         suite: >-
-          ${{ fromJSON(format('["catalog","split","rc-macos-probes","mobile-android","mobile-ios"{0}{1}{2}{3}{4}{5}]',
+          ${{ fromJSON(format('["catalog","split","rc-macos-probes","mobile-android","mobile-ios"{0}{1}{2}{3}{4}{5}{6}]',
               contains(github.event.head_commit.message, '[linux-kit]') && ',"linux-x64"' || '',
               contains(github.event.head_commit.message, '[windows-kit]') && ',"windows-x64"' || '',
               contains(github.event.head_commit.message, '[profiles]') && ',"profiles"' || '',
               contains(github.event.head_commit.message, '[apple-kit]') && ',"macos-arm64","ios-native-smoke","rc-ios-probes"' || '',
               contains(github.event.head_commit.message, '[extended]') && ',"extended"' || '',
-              contains(github.event.head_commit.message, '[runs]') && ',"runs"' || '')) }}
+              contains(github.event.head_commit.message, '[runs]') && ',"runs"' || '',
+              contains(github.event.head_commit.message, '[sources]') && ',"sources"' || '')) }}
     env:
       TZ: UTC
       SUITE: ${{ matrix.suite }}
@@ -123,7 +124,7 @@ jobs:
         run: |
           test "$(git -C candidate rev-parse HEAD)" = "$SHA"
           test "$(git -C candidate rev-parse 'HEAD^{tree}')" = bf83cde4d2605a7099356a594d2c713c250cd914
-          php -l observer/scripts/verify-rc6.php observer/scripts/rc6-{profiles,guides,runs}.php
+          php -l observer/scripts/verify-rc6.php observer/scripts/rc6-{profiles,guides,runs,restore}.php
           php observer/scripts/rc-source.php ci/rc/1.0.0-rc.6
           php candidate/scripts/rc-source.php ci/rc/1.0.0-rc.6
           if [[ "$SUITE" == catalog || "$SUITE" == *-x64 || "$SUITE" == macos-arm64 ]]; then
@@ -133,6 +134,13 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends libplist-utils
           fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: matrix.suite == 'sources'
+        with:
+          repository: SurfacePHP/studio
+          ref: 2bd736a4592c1457e436dca802fcd4f9425cc446
+          path: studio
+          persist-credentials: false
       - name: Validate original producer, SHA-256, inventory and observations
         working-directory: candidate
         env:

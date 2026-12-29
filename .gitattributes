@@ -2,3 +2,5 @@
 scripts/studio-catalog.php text eol=lf
 scripts/studio-build.php text eol=lf
 scripts/studio-formats.patch text eol=lf whitespace=-blank-at-eol
+scripts/rc6-guides.php text eol=lf
+examples/nsh-shortcut.php text eol=lf
