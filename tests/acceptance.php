@@ -26,6 +26,31 @@ function assetHashes(string $path, array $platforms): array
     return $assets;
 }
 
+function verifyIosLinkInputs(array $entries, string $output): array
+{
+    $expected = [];
+    foreach ($entries as $meta) {
+        if (!isset($meta->plugin)) {
+            continue;
+        }
+        foreach (['libraries', 'frameworks', 'weakFrameworks'] as $type) {
+            foreach ($meta->ios->$type ?? [] as $value) {
+                $expected["$type $value"] = true;
+            }
+        }
+        foreach ($meta->ios->xcframeworks ?? [] as $name => $archive) {
+            $expected["xcframeworks $name $archive->sha256 $archive->url"] = true;
+        }
+    }
+    $lines = $output === '' ? [] : explode("\n", str_replace("\r\n", "\n", $output));
+    foreach ($lines as $line) {
+        ensure(isset($expected[$line]), "Unexpected iOS link input: $line");
+        unset($expected[$line]);
+    }
+    ensure(!$expected, 'Missing iOS link input: ' . array_key_first($expected));
+    return $lines;
+}
+
 function projectGroups(array $selected, bool $combined, array $subset): array
 {
     $groups = ['empty' => []];
@@ -533,13 +558,8 @@ class Acceptance
                 "Missing Apple backend: $slug",
             );
             $sources[$slug] = hash_file('sha256', $source);
-            foreach (['libraries', 'frameworks', 'weakFrameworks', 'xcframeworks'] as $type) {
-                foreach ($meta->ios->$type ?? [] as $value) {
-                    ensure(str_contains($link, "$type $value"), "Missing link input: $value");
-                }
-            }
         }
-        return ['sources' => (object) $sources, 'link' => $link === '' ? [] : explode("\n", $link)];
+        return ['sources' => (object) $sources, 'link' => verifyIosLinkInputs($this->entries, $link)];
     }
 
     public function group(string $group, array $packages): void

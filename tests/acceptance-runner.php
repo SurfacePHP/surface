@@ -163,6 +163,33 @@ function runFixture(string $name, Closure $test): void
 }
 
 umask(0077);
+runFixture('iOS link lists and pinned XCFrameworks', function ($root) {
+    $sha = str_repeat('a', 64);
+    $url = 'https://example.org/Ads.zip';
+    $ios = [
+        'libraries' => ['z'],
+        'frameworks' => ['StoreKit'],
+        'weakFrameworks' => ['MarketplaceKit'],
+        'xcframeworks' => ['Ads' => ['sha256' => $sha, 'url' => $url]],
+    ];
+    $packages = [
+        ['extra' => ['surfacephp' => ['plugin' => 'ads', 'ios' => $ios]]],
+        ['extra' => ['surfacephp' => ['plugin' => 'shared', 'ios' => ['libraries' => ['z']]]]],
+    ];
+    directory("$root/vendor/composer");
+    touch("$root/app.php");
+    $file = "$root/vendor/composer/installed.json";
+    writeJson($file, compact('packages'));
+    $entries = array_map(fn($item) => $item->extra->surfacephp, readJson($file)->packages);
+    $link = trim(output([PHP_BINARY, ROOT . '/scripts/mobile.php', 'ios-link', $root]));
+    $check = fn(string $text) => verifyIosLinkInputs($entries, $text);
+    ensure(count($check($link)) === 4 && verifyIosLinkInputs([], '') === [], 'Wrong iOS link set');
+    foreach (['Ads', $sha, $url, 'StoreKit', 'MarketplaceKit'] as $part) {
+        refused(fn() => $check(str_replace($part, $part . 'X', $link)), 'Unexpected iOS link input');
+    }
+    refused(fn() => $check($link . "\nlibraries z"), 'Unexpected iOS link input');
+    refused(fn() => $check('libraries z'), 'Missing iOS link input');
+});
 runFixture('Android version ordering and badging', function () {
     foreach ([
         '1.0.0-beta.99' => 2000099,
@@ -723,5 +750,5 @@ runFixture('exit codes', function ($root) {
     );
 });
 $count = fixtureCount();
-ensure($count === 27, 'Incomplete acceptance self-test suite');
+ensure($count === 28, 'Incomplete acceptance self-test suite');
 echo "$count acceptance runner tests passed\n";
