@@ -8,6 +8,7 @@ const PRODUCER = 52613453353;
 const PLUGINS_RUN = 52613453366;
 const GENERATION = 'e356f6522c1ac3e4d6cb8d5d2e85a5ef7145b5da1af886cd0dc1ab4e807251fa';
 require_once getcwd() . '/scripts/rc-kit.php';
+require_once ROOT . '/packages/mobile/check.php';
 
 function originalJob(object $source, int $id, string $name, string $runner): array
 {
@@ -81,7 +82,6 @@ function candidateArtifact(object $source, string $name, string $root): string
 
 function mobileProof(object $source, string $os, string $root): array
 {
-    require_once ROOT . '/packages/mobile/check.php';
     [$runner, $arch] = $os === 'ios' ? ['macos-15', 'aarch64-apple-ios-sim'] : ['ubuntu-24.04', 'x86_64-linux-android'];
     [$run, $job, $items] = originalJob($source, PLUGINS_RUN, "mobile ($runner, $os, $arch)", $runner);
     $item = rcOne($items, "mobile-probes-$os");
@@ -171,7 +171,8 @@ function catalogProof(string $root, string $data): array
     $portable = require ROOT . '/packages/portable.php';
     $counts = array_map('count', $api);
     $new = array_sum(array_intersect_key($counts, $portable));
-    ensure(count($api) === 84 && count($portable) === 31 && $new === 82, 'Review public API inventory');
+    ensure(count($api) === 84 && count($portable) === 31 && $new === 82 && array_sum($counts) === 271,
+        'Review public API inventory');
     echo 'Rebuilt 85 ZIPs, counted ', array_sum($counts), " public methods in 84 plugins; $new in the 31 portable plugins\n";
     return ['catalog' => GENERATION, 'methods' => $api, 'count' => array_sum($counts)];
 }
