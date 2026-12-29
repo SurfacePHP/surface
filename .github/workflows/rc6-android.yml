@@ -1,0 +1,88 @@
+name: Inspect installed Android native scenarios
+on:
+  push:
+    branches: [ci/verify-rc6]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  native:
+    if: github.repository == 'SurfacePHP/surface' && github.event.repository.private == false && contains(github.event.head_commit.message, '[adaptive]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      SDK_SHA: 7068930e4a00845854f5fa986cafa22b4b4514af
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ci/rc/1.0.0-rc.6
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.5'
+          extensions: zip, mbstring
+          coverage: none
+          tools: composer:v2
+      - name: Verify the exact SDK and original test sources
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$SDK_SHA"
+          php scripts/rc-source.php ci/rc/1.0.0-rc.6
+          gh api repos/SurfacePHP/surface/actions/jobs/162822032657 | jq -e '
+            .name=="sdk / linux" and .conclusion=="success" and .head_sha==env.SDK_SHA and .run_id==52613453353'
+          gh api repos/SurfacePHP/surface/actions/artifacts/18185907577 | jq -e '
+            .name=="linux-sdk" and .workflow_run.head_sha==env.SDK_SHA and .workflow_run.id==52613453353 and .expired==false'
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 --limit-rate 3M \
+            -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/18185907577/zip" \
+            -o "$RUNNER_TEMP/linux.zip"
+          echo "36da441b48671d458997f8867551962fd7be9255cbed570300a834c0f376d35d  $RUNNER_TEMP/linux.zip" | sha256sum -c -
+          php -r 'require "scripts/rc-archive.php"; rcUnpack($argv[1], "candidate", null, new RcStream(1));' "$RUNNER_TEMP/linux.zip"
+          cmp installer/install.sh candidate/release/install.sh
+      - name: Prepare a disposable Android emulator
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libsecret-1-0 libgtk-4-1 libwebkitgtk-6.0-4 libasound2t64 \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good xvfb xauth at-spi2-core mesa-vulkan-drivers \
+            libzip4t64 libonig5 libsodium23 libcurl4t64 libicu74 imagemagick tesseract-ocr tesseract-ocr-rus \
+            zbar-tools qrencode fonts-dejavu-core dbus-x11 libglib2.0-bin gnome-keyring xclip
+          bash tests/ci-image-tools.sh
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" platform-tools 'platforms;android-36' 'build-tools;36.0.0'
+          test -c /dev/kvm
+          sudo chgrp kvm /dev/kvm
+          sudo usermod -aG kvm "$USER"
+          sudo chmod g+rw /dev/kvm
+          export SURFACE_ANDROID_EMULATOR_SDK="$ANDROID_HOME" SURFACE_ANDROID_PARTITION_MB=2048
+          sg kvm -c 'exec bash tests/setup-android-emulator.sh'
+      - name: Run the entire installed native profile
+        run: |
+          git diff --exit-code
+          jq -n --arg sdk "$SDK_SHA" --arg observer "$GITHUB_SHA" \
+            '{sdkCommit:$sdk,observerCommit:$observer,producer:52613453353,artifact:18185907577}' > revisions.json
+          bash tests/ci-installed.sh android-native
+      - name: Report the last observed UI state for each native case
+        if: always()
+        run: |
+          dir=observations/profiles/profiles/android-native-main
+          test -s "$dir/results.json"
+          jq -c '.cases | map_values({status,exit,seconds,apkSha256,testSha256,logSha256})' "$dir/results.json"
+          for test in "$dir"/*/test.log; do
+            echo "${test%/*}"
+            grep -E '^surface: (Timed out: Missing|Window did not|Brightness|Hinge|Detail)' "$test" || true
+          done
+          for shot in "$dir"/adaptive/*.png; do
+            test -s "$shot"
+            echo "${shot##*/}"
+            tesseract "$shot" stdout --psm 11 2>/dev/null | grep -Ei 'compact|portrait|landscape|typing|count:|halfopened|fold|hinge|increment|keyboard|imm[e]rsive|awake|sleep|restore' || true
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: native-cases-${{ github.run_attempt }}
+          path: |
+            revisions.json
+            observations/input.json
+            observations/profiles/results.json
+            observations/profiles/profiles/android-native-main/results.json
+          retention-days: 7
+          if-no-files-found: error
