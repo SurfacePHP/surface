@@ -26,6 +26,14 @@ function probeArchive(string $root, int $pass): string
             || $entries[0]['size'] !== strlen($data) || filesize($path) >= strlen($data)) {
             throw new RuntimeException('Incorrect ZIP directory or compression');
         }
+        try {
+            (new Archive(maxFileBytes: strlen($data) - 1))->extract($path, $out);
+            throw new RuntimeException('Oversized ZIP entry accepted');
+        } catch (UnexpectedValueException $error) {
+            if ($error->getMessage() !== 'ZIP data exceeds the byte limits.' || file_exists($out)) {
+                throw $error;
+            }
+        }
         $archive->extract($path, $out);
         if (file_get_contents("$out/data/test.bin") !== $data) {
             throw new RuntimeException('Incorrect ZIP payload');
@@ -91,6 +99,16 @@ function exerciseExtensions(string $data, int $pass): array
             throw new RuntimeException('Test root outside validity period');
         }
         error_clear_last();
+        // Withhold the HTTP upgrade on a real TLS stream. Retry on a fresh connection.
+        $client = WebSocket::connect($url, 2);
+        try {
+            probeEvent($client);
+            throw new RuntimeException('Expected upgrade timeout');
+        } catch (RuntimeException $error) {
+            if ($error->getMessage() !== 'WebSocket timed out while upgrading.' || !$client->isClosed()) {
+                throw $error;
+            }
+        }
         $client = WebSocket::connect($url, 4);
         if (probeEvent($client) !== ['type' => 'open'] || !$client->isOpen() || !$client->canSend()) {
             throw new RuntimeException('WSS handshake failed');
@@ -100,11 +118,39 @@ function exerciseExtensions(string $data, int $pass): array
         if ($reply !== ['type' => 'text', 'data' => "echo:mobile-$pass"]) {
             throw new RuntimeException('Unexpected WSS response');
         }
+        $binary = "\0\xff$pass";
+        $client->sendBinary($binary);
+        if (probeEvent($client) !== ['type' => 'binary', 'data' => strrev($binary)]) {
+            throw new RuntimeException('Wrong binary reply');
+        }
+        try {
+            $client->ping(str_repeat('x', 126));
+            throw new RuntimeException('Oversized ping accepted');
+        } catch (InvalidArgumentException) {
+            if (!$client->canSend()) {
+                throw new RuntimeException('Invalid ping changed state');
+            }
+        }
+        $client->ping("ping-$pass");
+        if (probeEvent($client) !== ['type' => 'pong', 'data' => "ping-$pass"]) {
+            throw new RuntimeException('Missing pong');
+        }
         $client->close();
         if (probeEvent($client) !== ['type' => 'close', 'code' => 1000, 'reason' => ''] || !$client->isClosed()) {
             throw new RuntimeException('Unclean WSS shutdown');
         }
-        return ['zip' => true, 'openssl' => true, 'archive' => $digest, 'websocket' => $reply['data'], 'untrusted' => true];
+        $client = WebSocket::connect($url, 4);
+        if (probeEvent($client) !== ['type' => 'open']) {
+            throw new RuntimeException('Reconnect failed');
+        }
+        $client->abort();
+        $client->abort();
+        if (!$client->isClosed() || $client->isOpen() || $client->canSend() || $client->poll() !== null) {
+            throw new RuntimeException('Abort left a live socket');
+        }
+        return ['zip' => true, 'openssl' => true, 'archive' => $digest, 'websocket' => $reply['data'], 'untrusted' => true,
+            'zipLimit' => true, 'timeout' => 'upgrading', 'binary' => bin2hex(strrev($binary)), 'pong' => "ping-$pass",
+            'invalidPing' => true, 'abort' => 'closed'];
     } catch (Throwable $error) {
         $reason = error_get_last()['message'] ?? 'no stream warning';
         throw new RuntimeException($error->getMessage() . ' ' . $reason . ' UTC: ' . gmdate('c'), previous: $error);

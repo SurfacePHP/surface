@@ -1,7 +1,7 @@
 name: SurfacePHP v1 plugin candidates
 on:
   push:
-    branches: [ci/v1-plugins, 'ci/rc/1.0.0-rc.*']
+    branches: [ci/v1-plugins, 'ci/rc/1.0.0-rc.*', ci/rc6-mobile-api]
 permissions:
   contents: read
 jobs:
@@ -15,6 +15,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 8
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
         with:
           php-version: '8.5'
@@ -23,8 +24,19 @@ jobs:
         env:
           TZ: UTC
         run: |
+          if [[ "$GITHUB_REF_NAME" == ci/rc6-mobile-api ]]; then
+            git cat-file -e '7068930e4a00845854f5fa986cafa22b4b4514af^{commit}'
+            git diff --exit-code 7068930e4a00845854f5fa986cafa22b4b4514af HEAD -- . \
+              ':(exclude).github/workflows/v1-plugins.yml' ':(exclude)packages/mobile/extensions.php' \
+              ':(exclude)packages/mobile/peer.php' ':(exclude)packages/mobile/check.php' ':(exclude)packages/mobile/test.php'
+            php scripts/rc-source.php ci/rc/1.0.0-rc.6
+          fi
           php -d date.timezone=UTC scripts/package-catalog.php delivery/catalog --group mirrors --dev-client tools/local-dev-client
           php -d date.timezone=UTC scripts/package-catalog.php delivery/extra --group embedded
+          if [[ "$GITHUB_REF_NAME" == ci/rc6-mobile-api ]]; then
+            echo '6f268f83ad46a18ae5283ff4b7ae0a65238d4b63f6a03967f6419c10cbcc038f  delivery/catalog/catalog.json' | sha256sum -c -
+            echo 'dccbb92efacdfd92868f2a7fb5e784918d54ca7d520ae35d327077842512aa64  delivery/extra/catalog.json' | sha256sum -c -
+          fi
           echo "base=$(sha256sum delivery/catalog/catalog.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           echo "extra=$(sha256sum delivery/extra/catalog.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

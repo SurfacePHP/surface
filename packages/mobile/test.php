@@ -52,6 +52,8 @@ foreach ([1, 2] as $pass) {
     $invalid = ['portable' => array_slice($row->portable, 1), 'pass' => 0, 'battery' => 'unavailable', 'info' => null, 'directory' => null,
         'storage' => 'stale', 'qr' => 'wrong', 'error' => 'failed',
         'zip' => false, 'openssl' => false, 'archive' => 'wrong', 'websocket' => 'wrong', 'untrusted' => false,
+        'zipLimit' => false, 'timeout' => 'connecting', 'binary' => 'stale', 'pong' => 'wrong',
+        'invalidPing' => false, 'abort' => 'open',
         'csv' => 'wrong', 'pdf' => 'wrong', 'route' => '', 'paths' => false, 'overlap' => [1730611800],
         'zone' => (object) ['id' => 'UTC', 'offsetSeconds' => 3600],
         'audio' => (object) ['state' => 'idle', 'granted' => true], 'pauseError' => 'busy',
@@ -78,7 +80,7 @@ foreach ([1, 2] as $pass) {
         throw new RuntimeException("Accepted modified $key");
     }
 }
-ensure($rejected === 72, 'Missing negative fixture');
+ensure($rejected === 84, 'Missing negative fixture');
 echo "Mobile fixture: two PHP processes, simulated callbacks, $rejected rejected reports\n";
 
 $project = "$data/target";

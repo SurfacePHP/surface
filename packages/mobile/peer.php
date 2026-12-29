@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/../../scripts/cli.php';
 
-// The disposable client only sends short, masked text and close frames.
+// The disposable client only sends short masked frames.
 function readWire($peer, int $length): string
 {
     $result = '';
@@ -33,13 +33,13 @@ $server = stream_socket_server('tcp://127.0.0.1:18766', $code, $reason, STREAM_S
 ensure($server !== false, "Cannot start WSS fixture: $reason");
 touch($ready);
 foreach ([1, 2] as $pass) {
-    foreach ([false, true] as $trusted) {
+    foreach (['reject', 'timeout', 'exchange', 'abort'] as $scenario) {
         $peer = stream_socket_accept($server, 1200);
         ensure($peer !== false && stream_set_timeout($peer, 8), 'Missing WSS connection');
         try {
             error_clear_last();
             $tls = @stream_socket_enable_crypto($peer, true, STREAM_CRYPTO_METHOD_TLS_SERVER);
-            if (!$trusted) {
+            if ($scenario === 'reject') {
                 ensure(!$tls || !@fread($peer, 1), 'Received application data before trust was established');
                 continue;
             }
@@ -52,12 +52,29 @@ foreach ([1, 2] as $pass) {
             }
             ensure(str_starts_with($request, "GET /phase-$pass HTTP/1.1\r\nHost: 127.0.0.1:18766\r\n")
                 && preg_match('/^Sec-WebSocket-Key: (\S+)\r$/m', $request, $match) === 1, 'Wrong upgrade request');
+            if ($scenario === 'timeout') {
+                ensure(@fread($peer, 1) === '' && feof($peer) && !stream_get_meta_data($peer)['timed_out'],
+                    'Client did not close after timeout');
+                continue;
+            }
             $accept = base64_encode(sha1($match[1] . '258EAFA5-E914-47DA-95CA-C5AB0DC85B11', true));
             fwrite($peer, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                 . "Sec-WebSocket-Accept: $accept\r\n\r\n");
+            if ($scenario === 'abort') {
+                ensure(@fread($peer, 1) === '' && feof($peer) && !stream_get_meta_data($peer)['timed_out'],
+                    'Client did not abort immediately');
+                continue;
+            }
             readMasked($peer, 1, "mobile-$pass");
             $reply = "echo:mobile-$pass";
             fwrite($peer, "\x81" . chr(strlen($reply)) . $reply);
+            $binary = "\0\xff$pass";
+            readMasked($peer, 2, $binary);
+            fwrite($peer, "\x82\x03" . strrev($binary));
+            readMasked($peer, 9, "ping-$pass");
+            fwrite($peer, "\x89\x04peer");
+            readMasked($peer, 10, 'peer');
+            fwrite($peer, "\x8a\x06ping-$pass");
             readMasked($peer, 8, pack('n', 1000));
             fwrite($peer, "\x88\x02" . pack('n', 1000));
         } finally {
@@ -65,4 +82,5 @@ foreach ([1, 2] as $pass) {
         }
     }
     echo "WSS phase $pass: trust rejection, TLS, HTTP upgrade, masked text and close verified\n";
+    echo "Extra phase $pass: upgrade timeout, retry, binary, ping/pong in both directions and abort verified\n";
 }

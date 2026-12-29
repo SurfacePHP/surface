@@ -74,6 +74,9 @@ function verifyMobile(object $report, string $os, int $pass): void
         && ($report->archive ?? null) === hash('sha256', str_repeat("ZIP $pass\0東京\n", 512))
         && ($report->websocket ?? null) === "echo:mobile-$pass" && ($report->untrusted ?? null) === true,
         'Missing ZIP round trip, WSS echo or untrusted certificate rejection');
+    ensure(($report->zipLimit ?? null) === true && ($report->timeout ?? null) === 'upgrading'
+        && ($report->binary ?? null) === bin2hex("$pass\xff\0") && ($report->pong ?? null) === "ping-$pass"
+        && ($report->invalidPing ?? null) === true && ($report->abort ?? null) === 'closed', 'Missing extension checks');
     ensure(($report->csv ?? null) === '24f15c5d9dadc9975e19674851929133ce68f72993d8bc4e06ff9548d09921c4'
         && ($report->pdf ?? null) === 'a6e7e00b672ac1c64a2f03b0d5b542c3a00fbecfb6d4fcdc91c92d988ee6b587'
         && ($report->route ?? null) === '_p~iF~ps|U_ulLnnqC_mqNvxq`@'
