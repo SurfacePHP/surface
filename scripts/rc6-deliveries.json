@@ -1,0 +1,12 @@
+{
+    "windows-x64": {
+        "run": 52624995114,
+        "revision": "8cfc95142614c7681597c3efcd66f0a63606c5be",
+        "job": 162848732431,
+        "artifact": 18187569929,
+        "digest": "3ed50b1bcba4735dc85f36f683a243cb5c1fd5d72ea68aba854b46fb6db77a55",
+        "report": "a8a77478eade6806d9bc8937a5873433c31f92db14ba36e50a87853080a3bd0e",
+        "archive": "9cd06455c479a3873509c529d20a06df6ec9bcbf9dda77f6840a804a1c2d7a9a",
+        "checksums": "647fcd0eb8ded860c890470fa60b4a2706993a8561d359bfa0a59096ef88b93e"
+    }
+}

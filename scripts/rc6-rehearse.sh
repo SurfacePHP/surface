@@ -18,6 +18,7 @@ umask 077
 mkdir "$HOME"
 out="$RUNNER_TEMP/rehearsal"
 tests="$PWD/tests"
+scripts="$PWD/scripts"
 kit="$out/clean/SurfacePHP-1.0.0-rc.6-linux-x64"
 cd "$kit"
 sha256sum --quiet -c SHA256SUMS
@@ -47,5 +48,6 @@ SURFACE_CHROMIUM="$(command -v google-chrome)"
 SURFACE_TEST_MAGICK="$(command -v magick)"
 export SURFACE_CHROMIUM SURFACE_TEST_MAGICK SURFACE_TEST_STUDIO_DEB=1
 php "$tests/studio-browser.php" "$out/studio" "$kit/start-studio.sh"
+php "$scripts/rc6-shortcut.php" "$out/shortcut"
 sha256sum --quiet -c SHA256SUMS
 echo 'PASS Linux clean kit, Android APK, Studio ZIP and DEB'
