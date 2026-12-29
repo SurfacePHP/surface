@@ -13,7 +13,7 @@ final class FormValidator
     {
         $errors = [];
         foreach ($schema as $field => $rules) {
-            if (!is_array($rules) || !array_is_list($rules) || !array_all($rules, 'is_string')) {
+            if (!is_array($rules) || !array_is_list($rules) || !array_all($rules, static fn($rule) => is_string($rule))) {
                 throw new InvalidArgumentException('Expected a list of rules');
             }
             $value = $values[$field] ?? null;

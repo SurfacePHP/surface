@@ -17,7 +17,8 @@ final class FeatureFlags
             }
         }
         foreach ($overrides as $settings) {
-            if (!is_array($settings) || array_diff_key($settings, $rollouts) || !array_all($settings, 'is_bool')) {
+            if (!is_array($settings) || array_diff_key($settings, $rollouts)
+                || !array_all($settings, static fn($value) => is_bool($value))) {
                 throw new InvalidArgumentException('Unknown or non-boolean override');
             }
         }

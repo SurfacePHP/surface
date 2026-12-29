@@ -6,6 +6,7 @@ require __DIR__ . '/../tests/support.php';
 
 $packages = require __DIR__ . '/portable.php';
 ensure(count($packages) === 31, 'Unexpected portable inventory');
+$failed = [];
 foreach ($packages as $slug => $class) {
     $root = __DIR__ . "/$slug";
     $examples = file_get_contents("$root/README.md");
@@ -17,6 +18,12 @@ foreach ($packages as $slug => $class) {
     ensure(str_starts_with($program, $prefix) && str_ends_with($program, $suffix)
         && str_contains(str_replace("\r\n", "\n", $api), substr($program, strlen($prefix), -strlen($suffix))),
         "README and tests differ for $slug");
-    output([PHP_BINARY, '-d', 'error_reporting=-1', "$root/tests/api.php"]);
+    try {
+        output([PHP_BINARY, '-d', 'error_reporting=-1', "$root/tests/api.php"]);
+    } catch (RuntimeException $e) {
+        $failed[] = $slug;
+        continue;
+    }
     echo "Portable API passed: $slug\n";
 }
+ensure(!$failed, 'Failed portable tests: ' . implode(', ', $failed));

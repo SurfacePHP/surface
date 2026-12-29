@@ -31,4 +31,5 @@ $check($result === ['newMenu' => true] && !$flags->enabled('newMenu', 'visitor')
 $check(!$flags->enabled('missing', 'tester') && (new FeatureFlags(['x' => 100]))->enabled('x', 'any'));
 $reject(fn() => new FeatureFlags(['x' => -1]));
 $reject(fn() => new FeatureFlags([], ['a' => ['x' => true]]));
+$reject(fn() => new FeatureFlags(['x' => 0], ['a' => ['x' => 1]]));
 return true;

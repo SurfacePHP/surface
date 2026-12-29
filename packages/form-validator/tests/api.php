@@ -32,4 +32,5 @@ $check(FormValidator::errors([], ['tos' => ['accepted']]) === ['tos' => ['accept
 $check(!FormValidator::errors(['a' => '0', 'b' => '0'], ['a' => ['integer', 'same:b', 'max:1', 'required']]));
 $reject(fn() => FormValidator::errors([], ['a' => ['max:-1']]));
 $reject(fn() => FormValidator::errors([], ['a' => ['unknown']]));
+$reject(fn() => FormValidator::errors([], ['a' => [false]]));
 return true;

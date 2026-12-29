@@ -106,8 +106,7 @@ $cli(['add', ...array_keys((array) $base->packages)]);
 $verify((array) $base->packages);
 $cli(['add', ...$candidates]);
 $verify($packages);
-$run = __DIR__ . '/exercise.php';
-output([PHP_BINARY, $run, $project]);
+echo output([PHP_BINARY, __DIR__ . '/exercise.php', $project]);
 foreach (['android', 'ios'] as $platform) {
     $stage = "$root/$platform";
     $prepare = $platform === 'android'
