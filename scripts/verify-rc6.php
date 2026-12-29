@@ -22,6 +22,7 @@ function originalJob(object $source, int $id, string $name, string $runner, ?arr
 {
     static $runs = [], $history = [], $artifacts = [];
     [$workflow, $file, $event] = match ($id) {
+        52630920335, 52630695762 => [473544598, 'verify-rc6', 'push'],
         52634229179 => [473572705, 'rc6-rehearse', 'push'],
         52633119363 => [473611375, 'rc6-desktop', 'push'],
         WEB_RUN => [446470115, 'native-sdk', 'workflow_dispatch'],
@@ -267,6 +268,13 @@ if ($benchmark) {
         && hash_file('sha256', "$kit/install.sh") === hash_file('sha256', ROOT . '/installer/install.sh'),
         'Different installer or SDK manifest');
     $result = compact('sdk');
+} elseif ($suite === 'rebuild-index') {
+    require_once __DIR__ . '/rc6-index.php';
+    $result = rebuildIndex($source, $root);
+    $zip = "$root/rc-catalog.zip";
+    $item = $result['inputs']['rc-catalog'];
+    ensure($item['id'] === 18183118107 && $item['bytes'] === 820891, 'Unexpected catalog input');
+    rcApi("artifacts/$item[id]/zip", $zip, $item['bytes']);
 } elseif (str_starts_with($suite, 'replay-')) {
     require_once __DIR__ . '/rc6-rebuild.php';
     $target = substr($suite, 7);

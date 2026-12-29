@@ -20,6 +20,35 @@ The expected artifact, report, kit and internal checksum digests are in
 | `macos-arm64` | `macos-native-smoke`, `rc-catalog` |
 | `linux-x64` | `linux-sdk`, `rc-catalog`, `rc-installed-desktop`, `rc-installed-android` |
 
+### Restoring a cache from saved Actions ZIPs
+
+Save the `verified-rebuild-index-7068930e4a00845854f5fa986cafa22b4b4514af`
+artifact and the six original ZIP downloads from run `52613453353` before
+they expire. The index contains receipts and hashes, not the SDK binaries.
+Check the verifier job's upload digest against your separate trusted record.
+Extract that artifact into `$receipts` and use the digest printed by the
+job as `PASS rebuild-index` for `$index_sha256`. Keep each original download
+intact in `$downloads`, named after its input, for example `rc-catalog.zip`.
+Run this from the clean candidate checkout with `jq` and absolute paths.
+
+```sh
+set -euo pipefail
+index="$receipts/rebuild-index.json"
+echo "$index_sha256  $index" | sha256sum --strict -c -
+mkdir "$cache"
+for name in $(jq -r '.result.inputs | keys[]' "$index"); do
+  php "$verifier/scripts/rc6-cache.php" "$index" "$index_sha256" \
+    "$name" "$downloads/$name.zip" "$cache"
+done
+```
+
+Each import checks the receipt, original ZIP, exact version, source tree
+and complete extracted inventory. It prints the `NAME=SHA256` argument for
+the next command. The catalog is imported once and shared by all targets.
+The importer refuses occupied cache slots.
+
+### Building a kit
+
 Example with absolute paths to the verifier, existing cache and empty output
 directory, and the two previously recorded receipt hashes:
 
