@@ -13,9 +13,26 @@ $ui = new TestDisplay($argv[1]);
 $ui->start([SDK, 'run', $example], 'Surface Shortcuts');
 $pid = $ui->pid();
 $initial = $ui->visible('initial', 'Unassigned');
+[, $y] = $ui->point('Unassigned');
 $ui->command('key', 'tab');
+$ui->shot('focused');
 $ui->command('key', 'ctrl', 'k');
-$recorded = $ui->visible('recorded', 'Recorded: ctrl+k');
+// Read the PHP value on its own line. The widget above it renders a
+// platform-specific shortcut label even when no change handler ran.
+$recorded = until(static function () use ($ui, $y) {
+    $shot = $ui->shot('recorded');
+    $target = "$ui->dir/line.png";
+    $crop = getimagesize($shot)[0] . 'x28+0+' . max(0, $y - 14);
+    foreach ([400, 300, 500] as $scale) {
+        run(['magick', $shot, '-crop', $crop, '+repage', '-colorspace', 'gray', '-resize', "$scale%", $target]);
+        $line = textOf(words($target, 7));
+        echo "Shortcut line ($scale%): ", json_encode($line, JSON_THROW_ON_ERROR), "\n";
+        if (str_replace(' ', '', $line) === 'Recorded:ctrl+k') {
+            return $line;
+        }
+    }
+    return null;
+}, 'Missing Recorded: ctrl+k', 15);
 $ui->command('key', 'backspace');
 $cleared = $ui->visible('cleared', 'Unassigned');
 ensure($pid === $ui->pid(), 'Example restarted');

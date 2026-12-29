@@ -40,6 +40,24 @@ jobs:
           php -l scripts/rc6-{rehearse,shortcut,host,links}.php
           bash -n scripts/rc6-rehearse.sh
           bash -n scripts/rc6-rehearse-mac.sh
+      - name: Read text from the original Linux shortcut failure
+        if: runner.os == 'Linux' && contains(github.event.head_commit.message, '[inspect-shortcut]')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          gh api repos/SurfacePHP/surface/actions/artifacts/18191363112/zip > old.zip
+          unset GH_TOKEN
+          echo '0357e6b86f6cb1825851dca72cc66a82891da03abe5a381e76173b04d33d22b5  old.zip' | sha256sum -c -
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends imagemagick tesseract-ocr
+          for shot in initial recorded; do
+            unzip -p old.zip "shortcut/$shot.png" > "$shot.png"
+            sha256sum "$shot.png"
+            for scale in 200 300 400; do
+              convert "$shot.png" -resize "$scale%" png:- | tesseract stdin stdout --psm 6
+            done
+          done
       - name: Verify the archive producer and extract both ZIP layers into a fresh workspace
         env:
           GH_TOKEN: ${{ github.token }}
