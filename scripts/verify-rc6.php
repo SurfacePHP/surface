@@ -1,0 +1,220 @@
+<?php
+
+declare(strict_types=1);
+
+// Only validators from the pinned checkout run here. Never load PHP from an artifact.
+const COMMIT = '7068930e4a00845854f5fa986cafa22b4b4514af';
+const PRODUCER = 52613453353;
+const PLUGINS_RUN = 52613453366;
+const GENERATION = 'e356f6522c1ac3e4d6cb8d5d2e85a5ef7145b5da1af886cd0dc1ab4e807251fa';
+require_once getcwd() . '/scripts/rc-kit.php';
+
+function originalJob(object $source, int $id, string $name, string $runner): array
+{
+    $plugins = $id === PLUGINS_RUN;
+    $run = rcGet("runs/$id");
+    rcRepository($run);
+    ensure($run->id === $id && $run->head_sha === $source->sha && $run->head_commit->tree_id === $source->tree
+        && $run->head_branch === $source->branch && $run->event === 'push'
+        && $run->workflow_id === ($plugins ? 470483903 : RC_WORKFLOW)
+        && $run->path === ($plugins ? '.github/workflows/v1-plugins.yml' : '.github/workflows/rc.yml')
+        && $run->run_attempt >= 1 && $run->run_attempt <= 10, 'Wrong producer');
+    $latest = null;
+    for ($attempt = $run->run_attempt; $attempt >= 1; --$attempt) {
+        $job = rcOne(rcList(rcGet("runs/$id/attempts/$attempt/jobs?per_page=100"), 'jobs'), $name);
+        ensure($job->run_attempt === $attempt && $job->run_id === $id && $job->head_sha === $source->sha
+            && $job->head_branch === $source->branch && $job->labels === [$runner]
+            && $job->status === 'completed' && $job->conclusion === 'success'
+            && $job->runner_group_name === 'GitHub Actions' && $job->runner_id > 0, "Unverified job: $name");
+        $execution = rcFields($job, ['name', 'steps', 'started_at', 'completed_at', 'runner_id', 'runner_name']);
+        $latest ??= $execution;
+        ensure($execution == $latest, 'Different producer across attempts');
+        if ($job->runner_group_id === 0) {
+            break;
+        }
+        ensure($job->runner_group_id === null && rcTimestamp($job->created_at) > rcTimestamp($job->completed_at),
+            'Invalid copied job');
+    }
+    ensure($attempt >= 1 && rcTimestamp($job->created_at) <= rcTimestamp($job->started_at), 'No original execution');
+    $steps = $plugins ? ['Install supported candidates and test the two-launch fixture', $runner === 'macos-15'
+        ? 'Test both launches on the iPhone simulator' : 'Test persistence and simulated battery transitions on Android']
+        : rcJobPolicy(false)[$name][1];
+    foreach ($steps as $step) {
+        ensure(rcOne($job->steps, $step)->conclusion === 'success', "Missing step: $step");
+    }
+    $artifacts = rcList(rcGet("runs/$id/artifacts?per_page=100"), 'artifacts');
+    return [$run, $job, array_filter($artifacts, fn($item) => rcTimestamp($item->created_at) >= rcTimestamp($job->started_at)
+        && rcTimestamp($item->created_at) <= rcTimestamp($job->completed_at))];
+}
+
+function downloadVerified(object $receipt, string $dir): string
+{
+    $item = $receipt->artifact;
+    directory($dir);
+    $zip = "$dir/github.zip";
+    echo "$item->name: job {$receipt->job->id}, attempt {$receipt->job->run_attempt}, artifact $item->id $item->digest\n";
+    rcApi("artifacts/$item->id/zip", $zip, $item->size_in_bytes);
+    $rate = new RcStream();
+    ensure(filesize($zip) === $item->size_in_bytes && 'sha256:' . $rate->digest($zip) === $item->digest, 'Corrupt download');
+    $data = "$dir/data";
+    rcUnpack($zip, $data, RC_JOBS[$item->name][2] ?? null, new RcStream(1));
+    $receipt->files = (object) rcInventory($data, $rate);
+    unlink($zip);
+    return $data;
+}
+
+function candidateArtifact(object $source, string $name, string $root): string
+{
+    [$producer, $runner] = RC_JOBS[$name];
+    [$run, $job, $items] = originalJob($source, PRODUCER, $producer, $runner);
+    $receipt = rcMetadata(PRODUCER, COMMIT, $name, $run, [$job], $items, readJson(ROOT . '/scripts/component-versions.json'));
+    $receipt->job->logSha256 = rcVerifyUpload($receipt, rcApi("jobs/$job->id/logs", limit: 128 << 20));
+    $data = downloadVerified($receipt, "$root/$name");
+    if ($name === 'rc-catalog') {
+        rcValidateCatalog($data, readJson(ROOT . '/scripts/component-versions.json'));
+        ensure(hash_file('sha256', "$data/catalog/catalog.json") === GENERATION, 'Wrong combined catalog');
+    }
+    writeJson("$root/$name/receipt.json", $receipt);
+    ensure(copy("$root/$name/receipt.json", "$root/verified/$name-receipt.json"), 'Cannot save receipt');
+    return $data;
+}
+
+function mobileProof(object $source, string $os, string $root): array
+{
+    require_once ROOT . '/packages/mobile/check.php';
+    [$runner, $arch] = $os === 'ios' ? ['macos-15', 'aarch64-apple-ios-sim'] : ['ubuntu-24.04', 'x86_64-linux-android'];
+    [$run, $job, $items] = originalJob($source, PLUGINS_RUN, "mobile ($runner, $os, $arch)", $runner);
+    $item = rcOne($items, "mobile-probes-$os");
+    $origin = $item->workflow_run;
+    ensure($origin->id === PLUGINS_RUN && $origin->head_sha === COMMIT && $origin->head_branch === $source->branch
+        && $origin->head_repository_id === RC_REPO_ID && $origin->repository_id === RC_REPO_ID
+        && !$item->expired && $item->size_in_bytes > 0 && $item->size_in_bytes < 65536, 'Wrong mobile artifact');
+    $proof = (object) ['source' => $source, 'run' => $run->id, 'workflow' => $run->workflow_id,
+        'job' => rcFields($job, ['id', 'name', 'run_attempt', 'runner_id', 'labels', 'started_at', 'completed_at']),
+        'artifact' => rcFields($item, ['name', 'id', 'digest', 'size_in_bytes'])];
+    $log = rcApi("jobs/$job->id/logs", limit: 128 << 20);
+    $proof->job->logSha256 = rcVerifyUpload($proof, $log);
+    $data = downloadVerified($proof, "$root/$os");
+    ensure(count((array) $proof->files) === 2, 'Expected exactly two observations');
+    $lines = [];
+    foreach (explode("\n", $log) as $line) {
+        if (preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+Z (Mobile project:|Mobile fixture:|WSS phase |PASS (?:ios|android) phase |\\{"pass":)/', $line)) {
+            $lines[] = rtrim(explode(' ', $line, 2)[1], "\r");
+        }
+    }
+    $peer = fn($i) => "WSS phase $i: trust rejection, TLS, HTTP upgrade, masked text and close verified";
+    $expected = ['Mobile project: 50 managed packages from the producer ZIPs', $peer(1), $peer(2),
+        'Mobile fixture: two PHP processes, simulated callbacks, 72 rejected reports'];
+    foreach ([1, 2] as $phase) {
+        $path = "$data/probe-$phase.json";
+        ensure(filesize($path) <= 8192, 'Oversized observation');
+        $row = readJson($path);
+        verifyMobile($row, $os, $phase);
+        $raw = json_encode($row, JSON_THROW_ON_ERROR);
+        ensure($raw === file_get_contents($path), 'Noncanonical report');
+        array_push($expected, $peer($phase), $raw, "PASS $os phase $phase: storage, QR, native callbacks and extension inventory");
+        $results[$phase] = ['archive' => $row->archive, 'websocket' => $row->websocket, 'untrusted' => $row->untrusted,
+            'storage' => $row->storage, 'portable' => count($row->portable)];
+        $directory ??= $row->directory;
+        ensure($directory === $row->directory, 'Different app container');
+    }
+    ensure($lines === $expected, 'Wrong peer sequence or mismatched native observations');
+    return ['proof' => $proof, 'results' => $results];
+}
+
+function catalogProof(string $root, string $data): array
+{
+    $rebuilt = "$root/rebuilt";
+    run([PHP_BINARY, '-d', 'date.timezone=UTC', 'scripts/package-catalog.php', "$rebuilt/catalog",
+        '--dev-client', 'tools/local-dev-client'], ROOT);
+    $budget = new RcStream();
+    ensure(rcInventory($rebuilt, $budget) === rcInventory($data, $budget), 'Different rebuilt catalog');
+    $api = [];
+    foreach (readJson("$data/catalog/catalog.json")->packages as $name => $entry) {
+        $slug = basename($name);
+        if ($slug === 'dev-client') {
+            continue;
+        }
+        $zip = new ZipArchive();
+        ensure($zip->open("$data/catalog/packages/$slug-$entry->version.zip", ZipArchive::RDONLY | ZipArchive::CHECKCONS) === true,
+            "Wrong ZIP: $slug");
+        $methods = [];
+        foreach (rcZipMembers($zip, true) as $file => [$index, , $size]) {
+            rcZipDigest($zip, $index, $budget);
+            if (!str_starts_with($file, 'src/') || !str_ends_with($file, '.php')) {
+                continue;
+            }
+            ensure($size <= 1048576, 'Oversized source');
+            $php = $zip->getFromIndex($index);
+            if (in_array("$slug/$file", ['websocket/src/Frames.php', 'websocket/src/Handshake.php',
+                'pdf/src/TrueType.php', 'qr-generator/src/Codewords.php'], true) && str_contains($php, '@internal')) {
+                continue;
+            }
+            $tokens = array_values(array_filter(PhpToken::tokenize($php, TOKEN_PARSE), fn($t) => !$t->isIgnorable()));
+            $public = true;
+            foreach ($tokens as $n => $token) {
+                if ($token->is([T_PRIVATE, T_PROTECTED])) {
+                    $public = false;
+                } elseif ($token->is([T_PUBLIC, ';', '{', '}'])) {
+                    $public = true;
+                } elseif ($public && $token->is(T_FUNCTION) && $tokens[$n + 1]->is(T_STRING)) {
+                    $method = $tokens[$n + 1]->text;
+                    ensure(!isset($methods[$method]), "Ambiguous public API: $name/$method");
+                    $methods[$method] = "$file:$token->line";
+                }
+            }
+        }
+        $zip->close();
+        ensure($methods !== [], "Missing API: $name");
+        $api[$slug] = $methods;
+    }
+    $portable = require ROOT . '/packages/portable.php';
+    $counts = array_map('count', $api);
+    $new = array_sum(array_intersect_key($counts, $portable));
+    ensure(count($api) === 84 && count($portable) === 31 && $new === 82, 'Review public API inventory');
+    echo 'Rebuilt 85 ZIPs, counted ', array_sum($counts), " public methods in 84 plugins; $new in the 31 portable plugins\n";
+    return ['catalog' => GENERATION, 'methods' => $api, 'count' => array_sum($counts)];
+}
+
+umask(0077);
+[, $suite, $root] = $argv;
+ensure(getenv('GITHUB_ACTIONS') === 'true' && getenv('GITHUB_REPOSITORY') === RC_REPO
+    && $root === getenv('RUNNER_TEMP') . '/verify' && !file_exists($root), 'Expected a fresh disposable workspace');
+$source = rcPinnedSource(ROOT, COMMIT);
+directory("$root/verified");
+if ($suite === 'catalog') {
+    $result = catalogProof($root, candidateArtifact($source, 'rc-catalog', $root));
+    $result['php'] = rcFetchRun($source, 52613453436, true);
+} elseif (in_array($suite, ['mobile-ios', 'mobile-android'], true)) {
+    $result = mobileProof($source, substr($suite, 7), $root);
+} elseif (in_array($suite, ['rc-macos-probes', 'rc-ios-probes'], true)) {
+    $data = candidateArtifact($source, $suite, $root);
+    $result = rcApple(readJson("$data/probes.json"), explode('-', $suite)[1]);
+} elseif ($suite === 'ios-native-smoke') {
+    $data = candidateArtifact($source, $suite, $root);
+    $result = rcIosCheck($data);
+    ensure(file_get_contents("$data/ios-verified.json") === testReportJson($result), 'Different iOS observations');
+} else {
+    ensure(isset(RC_TARGETS[$suite]), 'Unknown target');
+    $inputs = [RC_TARGETS[$suite], 'rc-catalog'];
+    if ($suite === 'linux-x64') {
+        $inputs[] = 'rc-installed-desktop';
+    }
+    foreach ($inputs as $name) {
+        $folders[$name] = candidateArtifact($source, $name, $root);
+        $pins[$name] = hash_file('sha256', "$root/$name/receipt.json");
+    }
+    [$roots, $origins] = rcKitReceipts($root, $source, PRODUCER, $pins, $inputs);
+    [$entries, $result] = rcPrepareKit(ROOT, $source, $suite, PRODUCER, $roots);
+    $result['origins'] = $origins;
+    if ($suite === 'linux-x64') {
+        $android = candidateArtifact($source, 'rc-installed-android', $root);
+        $result['android'] = rcInstalledReport('android', COMMIT, $roots['linux-sdk'], $android);
+    }
+    $result['archive'] = rcKitArchive("$root/verified", rcIdentity($source->version, $suite), $entries, $result['files']);
+    ensure($result['archive']['checksums'] === hash('sha256', rcKitSums($result['files'])), 'Changed kit checksums');
+    echo json_encode($result['archive'], JSON_THROW_ON_ERROR), "\n";
+}
+$report = "$root/verified/$suite.json";
+testReport($report, compact('source', 'suite', 'result'));
+echo "PASS $suite ", hash_file('sha256', $report), "\n";

@@ -1,0 +1,61 @@
+name: Verify RC.6 public artifacts
+on:
+  push:
+    branches: [ci/verify-rc6]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'SurfacePHP/surface' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [catalog, rc-macos-probes, mobile-android]
+    env:
+      TZ: UTC
+      SUITE: ${{ matrix.suite }}
+      SHA: 7068930e4a00845854f5fa986cafa22b4b4514af
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: observer
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ci/rc/1.0.0-rc.6
+          path: candidate
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.5'
+          extensions: zip, dom, mbstring
+          coverage: none
+      - name: Check both source trees before reading artifacts
+        run: |
+          test "$(git -C candidate rev-parse HEAD)" = "$SHA"
+          test "$(git -C candidate rev-parse 'HEAD^{tree}')" = bf83cde4d2605a7099356a594d2c713c250cd914
+          php -l observer/scripts/verify-rc6.php
+          php observer/scripts/rc-source.php ci/rc/1.0.0-rc.6
+          php candidate/scripts/rc-source.php ci/rc/1.0.0-rc.6
+          if [[ "$SUITE" == ios-native-smoke ]]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends libplist-utils
+          fi
+      - name: Validate original producer, SHA-256, inventory and observations
+        working-directory: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          php -d date.timezone=UTC -d memory_limit=768M ../observer/scripts/verify-rc6.php "$SUITE" "$RUNNER_TEMP/verify"
+          git diff --exit-code
+          test -z "$(git status --porcelain=v1 -uall)"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: verified-${{ matrix.suite }}-${{ env.SHA }}
+          path: ${{ runner.temp }}/verify/verified
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
