@@ -91,6 +91,18 @@ jobs:
           flatpak --user install -y --noninteractive --no-related flathub org.gnome.Platform//50
           flatpak --user info --show-commit org.gnome.Platform//50
           dbus-run-session -- bash observer/scripts/rc6-formats.sh flatpak
+      - name: Check all five deliveries against the same installed runtime
+        if: contains(github.event.head_commit.message, '[formats]')
+        run: |
+          cd "$RUNNER_TEMP/formats"
+          jq -se '
+            (map(.format) | sort) == ["appimage","deb","flatpak","pacman","rpm"] and
+            (map(.runtime) | unique | length) == 1 and (map(.sha256) | unique | length) == 5 and
+            all(.[]; (.runtime | test("^[a-f0-9]{64}$")) and (.sha256 | test("^[a-f0-9]{64}$"))
+              and .extract=="PASS" and .signature=="PASS" and .tamper=="PASS"
+              and .sandbox==(if .format=="flatpak" then "PASS" else "N/A" end))
+          ' ./*.json
+          sha256sum ./*.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:

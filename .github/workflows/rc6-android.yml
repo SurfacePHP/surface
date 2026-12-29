@@ -7,11 +7,14 @@ permissions:
   contents: read
 jobs:
   native:
-    if: github.repository == 'SurfacePHP/surface' && github.event.repository.private == false && contains(github.event.head_commit.message, '[fold-trace]')
+    if: >-
+      github.repository == 'SurfacePHP/surface' && github.event.repository.private == false &&
+      (contains(github.event.head_commit.message, '[fold-trace]') || contains(github.event.head_commit.message, '[fold-stock]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       SDK_SHA: 7068930e4a00845854f5fa986cafa22b4b4514af
+      STOCK: ${{ contains(github.event.head_commit.message, '[fold-stock]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -62,8 +65,16 @@ jobs:
       - name: Run three full native profiles with separate installations and emulators
         run: |
           git diff --exit-code
-          jq -n --arg sdk "$SDK_SHA" --arg observer "$GITHUB_SHA" \
-            '{sdkCommit:$sdk,observerCommit:$observer,producer:52613453353,artifact:18185907577}' > revisions.json
+          if [[ "$STOCK" == true ]]; then
+            # Use the original APK builder, including its exact app.php and
+            # plugin choices. The external ADB driver still runs all cycles.
+            git show "$SDK_SHA:tests/android-apps.php" > tests/android-apps.php
+            git diff --exit-code "$SDK_SHA" -- tests/android-apps.php examples/window
+          fi
+          builder="$(git hash-object tests/android-apps.php)"
+          echo "Stock builder: $STOCK, blob $builder"
+          jq -n --arg sdk "$SDK_SHA" --arg observer "$GITHUB_SHA" --arg builder "$builder" --argjson stock "$STOCK" \
+            '{sdkCommit:$sdk,observerCommit:$observer,stock:$stock,builder:$builder,producer:52613453353,artifact:18185907577}' > revisions.json
           status=0
           for sample in 1 2 3; do
             echo "Native sample $sample"
@@ -76,6 +87,7 @@ jobs:
         if: always()
         run: |
           export OMP_THREAD_LIMIT=1 MAGICK_THREAD_LIMIT=1
+          complete=0
           for dir in sample-*/profiles/profiles/android-native-main; do
             test -s "$dir/results.json"
             echo "$dir"
@@ -90,8 +102,18 @@ jobs:
               done
               grep -Eo 'Window layout extension unavailable|Cannot read folding features|Activity configuration changed without recreation|Activity create' "$dir/$case/logcat.txt" || true
               if [[ "$case" == window ]]; then
-                grep -Eo 'FoldTrace .*' "$dir/$case/logcat.txt"
-                if [[ -f "$dir/$case/cycles.json" ]]; then jq -c . "$dir/$case/cycles.json"; fi
+                if [[ "$STOCK" == true ]]; then
+                  if grep -F 'FoldTrace ' "$dir/$case/logcat.txt"; then exit 1; fi
+                else
+                  grep -Eo 'FoldTrace .*' "$dir/$case/logcat.txt"
+                fi
+                if [[ -f "$dir/$case/cycles.json" ]]; then
+                  jq -c . "$dir/$case/cycles.json"
+                  if jq -e 'map(.index)==[0,1,2,3,4,5] and map(.idleMs)==[0,0,250,1000,2000,5000]
+                    and all(.[]; .splitMs>0 and .singleMs>0 and .display[0]>550)' "$dir/$case/cycles.json"; then
+                    complete=$((complete + 1))
+                  fi
+                fi
               fi
               for shot in "$dir/$case"/*.png; do
                 [[ -s "$shot" && "${shot##*/}" != failure.png ]] || continue
@@ -110,6 +132,8 @@ jobs:
                 tesseract stdin stdout --psm 6 2>/dev/null | grep -Eio 'Display|Tablet|Compact|Back|Protect|Details' || true
             done
           done
+          test "$complete" -eq 3
+          echo "PASS 18 fold and unfold cycles, stock=$STOCK"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
