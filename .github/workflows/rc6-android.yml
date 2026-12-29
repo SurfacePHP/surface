@@ -54,26 +54,52 @@ jobs:
           sudo chmod g+rw /dev/kvm
           export SURFACE_ANDROID_EMULATOR_SDK="$ANDROID_HOME" SURFACE_ANDROID_PARTITION_MB=2048
           sg kvm -c 'exec bash tests/setup-android-emulator.sh'
-      - name: Run the entire installed native profile
+      - name: Run three full native profiles with separate installations and emulators
         run: |
           git diff --exit-code
           jq -n --arg sdk "$SDK_SHA" --arg observer "$GITHUB_SHA" \
             '{sdkCommit:$sdk,observerCommit:$observer,producer:52613453353,artifact:18185907577}' > revisions.json
-          bash tests/ci-installed.sh android-native
+          status=0
+          for sample in 1 2 3; do
+            echo "Native sample $sample"
+            mkdir "$RUNNER_TEMP/trial-$sample"
+            RUNNER_TEMP="$RUNNER_TEMP/trial-$sample" bash tests/ci-installed.sh android-native || status=1
+            mv observations "sample-$sample"
+          done
+          exit "$status"
       - name: Report the last observed UI state for each native case
         if: always()
         run: |
-          dir=observations/profiles/profiles/android-native-main
-          test -s "$dir/results.json"
-          jq -c '.cases | map_values({status,exit,seconds,apkSha256,testSha256,logSha256})' "$dir/results.json"
-          for test in "$dir"/*/test.log; do
-            echo "${test%/*}"
-            grep -E '^surface: (Timed out: Missing|Window did not|Brightness|Hinge|Detail)' "$test" || true
-          done
-          for shot in "$dir"/adaptive/*.png; do
-            test -s "$shot"
-            echo "${shot##*/}"
-            tesseract "$shot" stdout --psm 11 2>/dev/null | grep -Ei 'compact|portrait|landscape|typing|count:|halfopened|fold|hinge|increment|keyboard|imm[e]rsive|awake|sleep|restore' || true
+          export OMP_THREAD_LIMIT=1 MAGICK_THREAD_LIMIT=1
+          for dir in sample-*/profiles/profiles/android-native-main; do
+            test -s "$dir/results.json"
+            echo "$dir"
+            jq -c '.cases | map_values({status,exit,seconds,apkSha256,testSha256,logSha256})' "$dir/results.json"
+            for test in "$dir"/*/test.log; do
+              echo "${test%/*}"
+              grep -E '^surface: (Timed out: Missing|Window did not|Brightness|Hinge|Detail)' "$test" || true
+            done
+            for case in window adaptive; do
+              for marker in hinge-unchanged hinge-unreadable; do
+                if [[ -s "$dir/$case/$marker.json" ]]; then echo "$case: $marker"; fi
+              done
+              grep -Eo 'Window layout extension unavailable|Cannot read folding features|Activity configuration changed without recreation|Activity create' "$dir/$case/logcat.txt" || true
+              for shot in "$dir/$case"/*.png; do
+                [[ -s "$shot" && "${shot##*/}" != failure.png ]] || continue
+                echo "$case/${shot##*/}"
+                tesseract "$shot" stdout --psm 11 tsv 2>/dev/null | awk -F '\t' '
+                  $1==5 && tolower($12) ~ /^(display|tablet|compact|portrait|landscape|typing|count:|[01]|halfopened|fold|hinge|flat|increment|keyboard|immersive|awake|sleep|restore|fullscreen|applied|details|ready|protect|back|mini)$/ {
+                    print $12, "x=" $7, "y=" $8
+                  }'
+              done
+            done
+            for shot in "$dir/window/Protect.png" "$dir/window/panes.png"; do
+              [[ -s "$shot" ]] || continue
+              echo "Content below status bar: ${shot##*/}"
+              magick "$shot" -crop 1080x2100+0+120 +repage -depth 8 rgb:- | sha256sum
+              magick "$shot" -crop 530x900+550+100 +repage -resize 200% png:- |
+                tesseract stdin stdout --psm 6 2>/dev/null | grep -Eio 'Display|Tablet|Compact|Back|Protect|Details' || true
+            done
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
@@ -81,8 +107,9 @@ jobs:
           name: native-cases-${{ github.run_attempt }}
           path: |
             revisions.json
-            observations/input.json
-            observations/profiles/results.json
-            observations/profiles/profiles/android-native-main/results.json
+            sample-*/input.json
+            sample-*/profiles/results.json
+            sample-*/profiles/profiles/android-native-main/results.json
+            sample-*/profiles/profiles/android-native-main/window/hinge-*.json
           retention-days: 7
           if-no-files-found: error
