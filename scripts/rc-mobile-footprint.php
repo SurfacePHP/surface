@@ -23,7 +23,7 @@ function measureCounter(string $path, bool $ios, bool $current): array
     $hashes = [];
     foreach (rcZipMembers($zip) as $name => [$index, , $size, $directory]) {
         checkSourceName($name);
-        ensure(!preg_match('~(?:^|/)(?:probe-ca\.txt|[^/]+\.(?:key|pem|p12|keystore|jks))$~iD', $name),
+        ensure(!preg_match('~(?:^|/)(?:probe-ca\.txt|[^/]+\.(?:key|pem|p8|p12|pfx|keystore|jks|mobileprovision))$~iD', $name),
             'Unexpected test certificate or signing material');
         if (!$directory) {
             $bytes['unpacked files'] += $size;
@@ -57,8 +57,19 @@ function measureCounter(string $path, bool $ios, bool $current): array
             'Expected the counter for the ARM64 iOS Simulator');
         echo 'iOS Simulator SDK ', $info['DTPlatformVersion'], ", UUID $uuid\n";
     } else {
-        ensure($hashes['assets/surface-app/app/counter.php'] === hash_file('sha256', ROOT . '/examples/counter.php'),
+        ensure($hashes['assets/surface-app/app/counter.php'] === hash_file('sha256', ROOT . '/examples/counter.php')
+            && trim($zip->getFromName('assets/surface-runtime-features')) === 'full'
+            && count(preg_grep('~^lib/~', array_keys($hashes))) === 4,
             'Expected the dual-ABI Android counter');
+        foreach (['arm64-v8a' => 183, 'x86_64' => 62] as $abi => $machine) {
+            foreach (['libphp.so', 'libnsh.so'] as $lib) {
+                $name = "lib/$abi/$lib";
+                $header = $zip->getFromName($name, 20);
+                ensure(is_string($header) && strlen($header) === 20 && str_starts_with($header, "\x7fELF\x02\x01\x01")
+                    && substr($header, 16) === pack('vv', 3, $machine), "Expected 64-bit shared library: $name");
+                echo "$name SHA-256 $hashes[$name]\n";
+            }
+        }
     }
     $zip->close();
     echo basename($path), ' SHA-256 ', $budget->digest($path), "\n";

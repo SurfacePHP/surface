@@ -17,7 +17,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: ios, artifact: ios-native-smoke, counter: SurfacePHP.app.zip, producer: 'apple / ios'}
+          - {os: android, artifact: android-apks, counter: surface-android.apk, producer: 'sdk / android-template / build'}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -45,28 +45,31 @@ jobs:
           php scripts/rc-source.php ci/rc/1.0.0-rc.6
           api="repos/$GITHUB_REPOSITORY/actions"
           fetch() {
-            local rc="$1" run="$2" sha="$3" expected="$4" id digest
+            local rc="$1" run="$2" sha="$3" expected="${4:-}" id digest
             gh api "$api/runs/$run" | jq -e --arg sha "$sha" --arg branch "ci/rc/1.0.0-rc.$rc" '
               .workflow_id == 468184542 and .event == "push" and .head_sha == $sha and
               .head_branch == $branch and .head_repository.id == 1486497706'
             gh api "$api/runs/$run/jobs?filter=latest&per_page=100" | jq -e --arg producer "$PRODUCER" --arg sha "$sha" '
-              [.jobs[] | select(.name == $producer and .head_sha == $sha and
-                (.conclusion == "success" or (.id == 162797585972 and .conclusion == "cancelled")) and
-                any(.steps[]; .name == "Package interactive counter using the simulator smoke runtime" and .conclusion == "success") and
-                any(.steps[]; .name == "Launch iOS simulator application" and .conclusion == "success"))] | length == 1'
+              [.jobs[] | select(.name == $producer and .head_sha == $sha and .conclusion == "success" and
+                (if env.OS == "ios" then
+                  any(.steps[]; .name == "Package interactive counter using the simulator smoke runtime" and .conclusion == "success") and
+                  any(.steps[]; .name == "Launch iOS simulator application" and .conclusion == "success")
+                else
+                  any(.steps[]; .name == "Build counter APK" and .conclusion == "success") and
+                  any(.steps[]; .name == "Match both ABIs to the original binaries, source PHP and exported template" and .conclusion == "success")
+                end))] | length == 1'
             gh api "$api/runs/$run/artifacts?per_page=100" | jq -er --arg artifact "$ARTIFACT" --arg sha "$sha" '
               [.artifacts[] | select(.name == $artifact and .workflow_run.head_sha == $sha and
                 .expired == false and .size_in_bytes < 200000000 and (.digest | test("^sha256:[0-9a-f]{64}$")))]
               | if length == 1 then .[0] | [.id, .digest[7:]] | @tsv else error("Ambiguous or missing input") end' > "$RUNNER_TEMP/input"
             read -r id digest < "$RUNNER_TEMP/input"
-            test "$digest" = "$expected"
+            if [[ -n "$expected" ]]; then test "$digest" = "$expected"; fi
             echo "RC.$rc $sha artifact $id SHA-256 $digest"
             curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 --limit-rate 3M \
               -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/$api/artifacts/$id/zip" -o "$RUNNER_TEMP/$rc.zip"
             echo "$digest  $RUNNER_TEMP/$rc.zip" | sha256sum -c -
             unzip -p "$RUNNER_TEMP/$rc.zip" "$COUNTER" > "$RUNNER_TEMP/$rc-$COUNTER"
           }
-          echo "Preliminary iOS size only: RC.4 vs first RC.6. The RC.6 job was cancelled after the counter was packaged."
-          fetch 4 52569293094 7363ea98ee1bd8b0df953c751e5ef1c6e7cf708d af47d8f0c6a5432c503397407c8b192b8e57659d39238e0c214948689e1e9cef
-          fetch 6 52609907203 d0227db1e4aaa3e9ed121f9788acdc3a2867ff24 986f206682075c1dd9e137db49bae6ec3135bd0f203919abd5d1c09afc471aea
-          php scripts/rc-mobile-footprint.php "$OS" "$RUNNER_TEMP/4-$COUNTER" "$RUNNER_TEMP/6-$COUNTER"
+          fetch 5 52603559517 04e12d9d4d29e58d577efb34daad36ff1ce3fb95 02b6704b8ae3f0af36cac2edb8a2b2eeaa1c6140aeb9540386f6fc9affa532ff
+          fetch 6 52613453353 7068930e4a00845854f5fa986cafa22b4b4514af
+          php scripts/rc-mobile-footprint.php "$OS" "$RUNNER_TEMP/5-$COUNTER" "$RUNNER_TEMP/6-$COUNTER"
