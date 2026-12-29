@@ -22,9 +22,11 @@ scripts="$PWD/scripts"
 kit="$out/clean/SurfacePHP-1.0.0-rc.6-linux-x64"
 cd "$kit"
 sha256sum --quiet -c SHA256SUMS
+echo 'Checking documented default, selected and combined installations'
 sh verify.sh
 sh verify.sh --package files --package clipboard
 sh verify.sh --combined-only
+echo 'Checking the six Device scenarios'
 php checks/acceptance.php . --platform linux --package device --report "$out/device"
 jq -e '.counts=={"PASS":6} and .tests["linux/device"].status=="PASS"' "$out/device/results.json"
 sh start-studio.sh --install-only
@@ -51,6 +53,13 @@ status=0
 php "$tests/studio-browser.php" "$out/studio" "$kit/start-studio.sh" || status=1
 php "$scripts/rc6-shortcut.php" "$out/shortcut" || status=1
 php "$scripts/rc6-links.php" "$out/links" || status=1
+if (( status )); then
+    for log in "$out/shortcut/app.log" "$out/links"/host-*.log; do
+        if [[ -f "$log" ]]; then
+            grep -E 'PHP (Warning|Fatal error)|^surface: |Gtk-WARNING|Gdk-WARNING' "$log" | head -c 2048 || true
+        fi
+    done
+fi
 sha256sum --quiet -c SHA256SUMS
 [[ $status == 0 ]]
 echo 'PASS Linux clean kit, Android APK, Studio ZIP and DEB'

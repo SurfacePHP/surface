@@ -1,4 +1,14 @@
 {
+    "linux-x64": {
+        "run": 52624995114,
+        "revision": "8cfc95142614c7681597c3efcd66f0a63606c5be",
+        "job": 162848732521,
+        "artifact": 18190082665,
+        "digest": "9eca6b729371fb7efd86f3ce3702bb919e521215ef16e2127ff51e9095ffb595",
+        "report": "1ff73c36547ea85f7d6deba28aff010f487d7c8fd34ce4d7e4d24b5c641358e1",
+        "archive": "bddf35be03b2fac02c3bab73a0133d6d5da19e6eca6298cd0feee469720db4bd",
+        "checksums": "ba68c973f42c913f7b99ae3a7b5978f8c96eae15120b1814118418222a2270c4"
+    },
     "macos-arm64": {
         "run": 52626271595,
         "revision": "3c2dcd7e2f7fab2145bc2c4e39fab79144899e14",
