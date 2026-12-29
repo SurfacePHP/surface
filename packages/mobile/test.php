@@ -80,3 +80,40 @@ foreach (['example/tool requires ext-zip', 'Project requires ext-openssl'] as $e
     writeJson("$project/composer.json", ['require' => ['ext-openssl' => '*']]);
 }
 echo "Verified native mobile PHP requirements for project, production and development dependencies\n";
+
+// Exercise the installed SDK stager before compiling the native runtime.
+// AGP requires the package attribute to be absent from the input manifest.
+$sdk = "$data/sdk";
+directory("$sdk/android");
+directory("$sdk/src");
+directory("$sdk/vendor/composer");
+foreach (['plugins.php', 'cli.php'] as $script) {
+    ensure(copy(ROOT . "/scripts/$script", "$sdk/$script"), "Cannot stage $script");
+}
+ensure(copy(ROOT . '/platform/android/prepare-app.php', "$sdk/android/prepare-app.php"), 'Cannot stage builder');
+file_put_contents("$sdk/autoload.php", "<?php\n");
+file_put_contents("$sdk/vendor/composer/autoload_real.php", "<?php\n");
+writeJson("$project/composer.json", ['name' => 'example/empty']);
+file_put_contents("$project/app.php", "<?php\n");
+foreach (['plain' => $project, 'maven' => $argv[1]] as $mode => $input) {
+    $stage = "$data/stage-$mode";
+    $id = "dev.surfacephp.test.$mode";
+    directory("$stage/assets/surface-app/app");
+    output([PHP_BINARY, "$sdk/android/prepare-app.php", $sdk, $stage, $input, ROOT . '/platform/android/AndroidManifest.xml'],
+        null, ['SURFACE_ANDROID_APP_ID' => $id, 'SURFACE_ANDROID_LABEL' => 'Probe Ω',
+            'SURFACE_ANDROID_VERSION_CODE' => '71', 'SURFACE_ANDROID_VERSION_NAME' => '2.3.1',
+            'SURFACE_ANDROID_UNSIGNED' => '0', 'SURFACE_DEV_CLIENT' => '0', 'SURFACE_ANDROID_GO' => '0'] + getenv());
+    $xml = new DOMDocument();
+    ensure($xml->load("$stage/AndroidManifest.xml", LIBXML_NONET), 'Invalid staged Android manifest');
+    $manifest = $xml->documentElement;
+    if ($mode === 'maven') {
+        ensure(!$manifest->hasAttribute('package') && file_get_contents("$stage/application-id") === $id
+            && readJson("$stage/maven.json") === ['com.google.android.play:review:2.0.2'], 'Wrong Gradle inputs');
+    } else {
+        ensure($manifest->getAttribute('package') === $id && !file_exists("$stage/maven.json"), 'Wrong plain APK inputs');
+    }
+    $info = readJson("$stage/assets/surface-app/app/app-info.json");
+    ensure($info->id === $id && $info->name === 'Probe Ω' && $info->version === '2.3.1'
+        && $info->build === 71 && $info->development === true, "Lost Android metadata: $mode");
+}
+echo "Android App Info agrees with plain and Maven build inputs\n";

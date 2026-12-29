@@ -235,7 +235,8 @@ $app = "$stage/assets/surface-app";
 stagePhpSdk($root, $app, $prebuilt);
 // The same native template can be repackaged with a different manifest.
 writeJson("$app/app/app-info.json", [
-    'id' => $manifest->getAttribute('package'),
+    // Gradle gets the same ID via application-id, without a manifest package.
+    'id' => $appId,
     'name' => $application->getAttributeNS(ANDROID_NS, 'label'),
     'version' => $manifest->getAttributeNS(ANDROID_NS, 'versionName'),
     'build' => (int) $manifest->getAttributeNS(ANDROID_NS, 'versionCode'),
