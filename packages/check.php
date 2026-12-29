@@ -8,19 +8,28 @@ require __DIR__ . '/../scripts/package-catalog.php';
 $root = workspace('candidate-catalog');
 $versions = __DIR__ . '/versions.json';
 $expected = [
+    'surfacephp/app-info' => 'Surface\\AppInfo\\AppInfo',
+    'surfacephp/archive' => 'Surface\\Archive\\Archive',
     'surfacephp/battery' => 'Surface\\Battery\\Battery',
+    'surfacephp/cache' => 'Surface\\Cache\\Cache',
     'surfacephp/preferences' => 'Surface\\Preferences\\Preferences',
+    'surfacephp/qr-generator' => 'Surface\\QrGenerator\\QrGenerator',
     'surfacephp/url-launcher' => 'Surface\\UrlLauncher\\UrlLauncher',
+    'surfacephp/websocket' => 'Surface\\WebSocket\\WebSocket',
 ];
+$sources = array_keys((array) readJson($versions));
+$discovered = array_map('dirname', glob('packages/*/composer.json'));
+sort($discovered, SORT_STRING);
+ensure($sources === $discovered, 'Candidate directories and version pins differ');
+foreach ($sources as $source) {
+    ensure(is_file("$source/tests/api.php"), "Missing PHP API test: $source");
+}
 foreach (['first', 'second'] as $pass) {
     buildCatalog(["$root/$pass", 'additional' => $versions]);
 }
 ensure(file_get_contents("$root/first/catalog.json") === file_get_contents("$root/second/catalog.json"), 'Unstable catalog');
 $catalog = readJson("$root/first/catalog.json");
 ensure(array_keys((array) $catalog->packages) === array_keys($expected), 'Unexpected candidate set');
-if (PHP_OS_FAMILY !== 'Linux') {
-    exit(0);
-}
 
 // Install from local archives only. The fixture provides the SDK version for dependency
 // resolution; PHP API tests use the actual SDK checkout in separate processes.
@@ -31,9 +40,21 @@ foreach ($catalog->packages as $name => $pin) {
     $zip = new ZipArchive();
     ensure($zip->open($path) === true, 'Cannot open archive');
     $manifest = json_decode($zip->getFromName('composer.json'), true, flags: JSON_THROW_ON_ERROR);
+    $source = 'packages/' . basename($name);
+    $files = packageSources($source, readJson("$source/composer.json"));
+    ensure($zip->numFiles === count($files) && $manifest['name'] === $name
+        && $manifest['version'] === $pin->version, "Archive inventory mismatch: $name");
+    foreach ($files as $entry => $file) {
+        if ($entry !== 'composer.json') {
+            ensure($zip->getFromName($entry) === file_get_contents($file), "Archive differs: $source/$entry");
+        }
+    }
     $zip->close();
     $manifest['dist'] = ['type' => 'zip', 'url' => "file://$path", 'shasum' => sha1_file($path)];
     $repos[] = ['type' => 'package', 'package' => $manifest];
+}
+if (PHP_OS_FAMILY !== 'Linux') {
+    exit(0);
 }
 $groups = array_map(static fn($name) => [$name], array_keys($expected));
 $groups[] = array_keys($expected);
@@ -55,5 +76,15 @@ foreach ($groups as $i => $group) {
     $probe = 'require "vendor/autoload.php"; foreach (json_decode($argv[1], true) as $name => $class) {'
         . 'if (class_exists($class) !== in_array($name, array_slice($argv, 2), true)) exit(1); }';
     output([PHP_BINARY, '-r', $probe, json_encode($expected, JSON_THROW_ON_ERROR), ...$group], $project);
+    foreach ($group as $name) {
+        $source = 'packages/' . basename($name);
+        foreach (packageSources($source, readJson("$source/composer.json")) as $entry => $file) {
+            if ($entry !== 'composer.json') {
+                $installed = "$project/vendor/$name/$entry";
+                ensure(is_file($installed) && !is_link($installed)
+                    && hash_file('sha256', $file) === hash_file('sha256', $installed), "Wrong installed file: $name/$entry");
+            }
+        }
+    }
     echo "Offline install and autoload passed: ", implode(', ', $group), "\n";
 }

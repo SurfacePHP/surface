@@ -1,0 +1,15 @@
+{
+    "name": "surfacephp/qr-generator",
+    "description": "Generate QR Code matrices and SVG images in PHP for SurfacePHP",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4",
+        "surfacephp/surface": ">=1.0.0-rc.2 <2.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Surface\\QrGenerator\\": "src/"
+        }
+    }
+}

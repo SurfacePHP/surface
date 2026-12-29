@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 jobs:
-  battery:
+  packages:
     strategy:
       fail-fast: false
       matrix:
@@ -25,19 +25,23 @@ jobs:
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
         with:
           php-version: '8.5'
-          extensions: ffi, zip, fileinfo
+          extensions: ffi, zip, fileinfo, openssl
           tools: composer:v2
       - run: |
           composer install --no-dev --no-interaction --prefer-dist
-          composer validate --strict packages/battery/composer.json
-          composer validate --strict packages/preferences/composer.json
-          composer validate --strict packages/url-launcher/composer.json
+          git ls-files -z -- 'packages/*.php' | xargs -0 -n 50 php -l
+          for manifest in packages/*/composer.json; do
+            composer validate --strict "$manifest"
+          done
           php packages/check.php
-          php packages/preferences/tests/api.php
-          php packages/url-launcher/tests/api.php
-          php packages/battery/tests/api.php
+          for test in packages/*/tests/api.php; do
+            php "$test"
+          done
       - if: runner.os == 'Linux'
         run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends zbar-tools
+          bash packages/qr-generator/tests/decode.sh
           javac -cp "$ANDROID_HOME/platforms/android-35/android.jar" -d "$RUNNER_TEMP/classes" \
             platform/android/SurfacePlugin.java packages/battery/android/dev/surfacephp/plugins/battery/Battery.java
       - if: runner.os == 'macOS'

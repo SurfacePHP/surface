@@ -1,0 +1,16 @@
+{
+    "name": "surfacephp/archive",
+    "description": "Create, inspect and extract bounded ZIP archives for SurfacePHP",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4",
+        "ext-zip": "*",
+        "surfacephp/surface": ">=1.0.0-rc.2 <2.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Surface\\Archive\\": "src/"
+        }
+    }
+}
