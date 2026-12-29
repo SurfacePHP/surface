@@ -99,6 +99,10 @@ function candidateArtifact(object $source, string $name, string $root, int $id =
             && $receipt->artifact->id === 18180583563
             && $receipt->artifact->digest === 'sha256:a638b064ce2c6a4a90abc39bf761adb4ee413307803c7fe24f12712f5933f6d5',
             'Different benchmark baseline');
+    } elseif ($name === 'macos-native-smoke') {
+        ensure($job->id === 162831994696 && $receipt->artifact->id === 18187239838
+            && $receipt->artifact->digest === 'sha256:51f39b7c0660becb87e185965e7a808c66ff7fa0d700b84e769c046e438b268f',
+            'Different candidate macOS SDK');
     } elseif ($name === 'rc-ios-probes') {
         ensure($job->id === 162831993801 && $receipt->artifact->id === 18188485584
             && $receipt->artifact->digest === 'sha256:93d884d039bf1a1da8411c41730fefbf00563de3cc09039e5772d59f7f4f8c95',

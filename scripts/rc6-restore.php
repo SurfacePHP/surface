@@ -84,6 +84,11 @@ function restoreProof(object $source, string $root, string $data): array
     output(['git', '-c', 'core.autocrlf=false', 'apply', ROOT . '/scripts/studio-formats.patch'], $app, $env);
     foreach ($ui as $key => $mode) {
         $file = "$app/$key";
+        // git apply recreates edited files under the runner's 0077 umask.
+        // Preserve the pinned executable bit and put back the Git read modes.
+        clearstatcache(true, $file);
+        ensure(is_file($file) && !is_link($file) && (fileperms($file) & 0100) === ($mode & 0100)
+            && chmod($file, $mode), "Changed Studio file type or executable bit: $key");
         if ($key === 'src/Release.php') {
             file_put_contents($file, studioCatalogWorker(file_get_contents($file)));
         } elseif (in_array($key, ['src/Workspace.php', 'templates/surface-build.yml'], true)) {

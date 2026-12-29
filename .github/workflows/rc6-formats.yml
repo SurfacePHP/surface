@@ -1,0 +1,81 @@
+name: Exercise signed Linux application packages with the RC.6 runtime
+on:
+  push:
+    branches: [ci/verify-rc6]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  packages:
+    if: github.repository == 'SurfacePHP/surface' && github.event.repository.private == false && contains(github.event.head_commit.message, '[formats]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: observer
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ci/rc/1.0.0-rc.6
+          path: candidate
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.5'
+          extensions: zip, mbstring
+          coverage: none
+      - name: Check both source trees and the original SDK
+        working-directory: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash -n ../observer/scripts/rc6-formats.sh
+          php ../observer/scripts/rc-source.php ci/rc/1.0.0-rc.6
+          php scripts/rc-source.php ci/rc/1.0.0-rc.6
+          php ../observer/scripts/verify-rc6.php bench6 "$RUNNER_TEMP/bench6"
+          echo "5727e7f5d062e8556dbbcf81ed115a118ff8a3bfe963d2c0fd7c57ce6eb4bf27  $RUNNER_TEMP/bench6/linux-sdk/data/release/surface-sdk-linux-x64.zip" | sha256sum -c -
+      - name: Install packaging tools on the disposable VM
+        id: setup
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libgtk-4-1 libwebkitgtk-6.0-4 libasound2t64 libsecret-1-0 \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good libzip4t64 libonig5 libsodium23 libcurl4t64 libicu74 \
+            dbus-x11 makepkg pacman-package-manager zstd libarchive-tools rpm flatpak ostree librsvg2-bin \
+            desktop-file-utils gnupg squashfs-tools
+          cd "$RUNNER_TEMP"
+          curl --proto '=https' --proto-redir '=https' --retry 3 --limit-rate 3M -fsSL \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -o appimagetool
+          curl --proto '=https' --proto-redir '=https' --retry 3 --limit-rate 3M -fsSL \
+            https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64 -o runtime-x86_64
+          echo 'e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03  appimagetool' | sha256sum -c -
+          echo '617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46  runtime-x86_64' | sha256sum -c -
+          chmod +x appimagetool
+          mkdir -m 700 formats
+      - name: Test packaged apps independently
+        run: |
+          status=0
+          for fmt in appimage pacman deb rpm; do
+            bash observer/scripts/rc6-formats.sh "$fmt" || status=1
+          done
+          exit "$status"
+      - name: Install GNOME runtime in an isolated user directory and test the Flatpak sandbox
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: |
+          test -d "$RUNNER_TEMP/formats"
+          export HOME="$RUNNER_TEMP/formats/flatpak-home"
+          export XDG_DATA_HOME="$HOME/data" XDG_CONFIG_HOME="$HOME/config" XDG_CACHE_HOME="$HOME/cache"
+          mkdir -p "$HOME"
+          flatpak --user remote-add flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak --user install -y --noninteractive --no-related flathub org.gnome.Platform//50
+          flatpak --user info --show-commit org.gnome.Platform//50
+          dbus-run-session -- bash observer/scripts/rc6-formats.sh flatpak
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: signed-formats-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/bench6/verified/*.json
+            ${{ runner.temp }}/formats/*.json
+          if-no-files-found: error
+          retention-days: 14
