@@ -93,6 +93,10 @@ function candidateArtifact(object $source, string $name, string $root, int $id =
         ensure($job->id === 162822032657 && $receipt->artifact->id === 18185907577
             && $receipt->artifact->digest === 'sha256:' . LINUX_DOWNLOAD,
             'Different candidate Linux SDK');
+    } elseif ($name === 'windows-sdk') {
+        ensure($job->id === 162810048672 && $receipt->artifact->id === 18184779001
+            && $receipt->artifact->digest === 'sha256:be3e66d948846d89c12ae156ec84e385d565e8fae44a9e74cc7c61e578de7d05',
+            'Different candidate Windows SDK');
     }
     $receipt->job->logSha256 = rcVerifyUpload($receipt, rcApi("jobs/$job->id/logs", limit: 128 << 20));
     $data = downloadVerified($receipt, "$root/$name");

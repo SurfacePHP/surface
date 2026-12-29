@@ -6,6 +6,21 @@ permissions:
   actions: read
   contents: read
 jobs:
+  diagnostics:
+    if: github.repository == 'SurfacePHP/surface' && github.event.repository.private == false && contains(github.event.head_commit.message, '[diagnose]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Read case status from the original public Android report
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/SurfacePHP/surface/actions/artifacts/18185934216/zip > report.zip
+          echo '4bc1b2d20f1af3e001405c0fa573e4b3296a6d142a66a6ac8f5610b065717e6a  report.zip' | sha256sum -c -
+          unzip -p report.zip profiles/results.json > results.json
+          echo 'f73d9a7a752359da4f94034aad84ca14b2cc040cff7b581490fd4e8d42e7d385  results.json' | sha256sum -c -
+          jq -ce '.tests["profile/android-native-main"] | select(.status=="FAIL") |
+            {status,reason,commands:[.commands[]|{exit,interrupted,stdoutSha256}]}' results.json
   performance:
     if: github.repository == 'SurfacePHP/surface' && github.event.repository.private == false && contains(github.event.head_commit.message, '[measure]')
     runs-on: ubuntu-24.04
