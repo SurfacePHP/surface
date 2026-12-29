@@ -72,11 +72,11 @@ jobs:
   verify:
     if: github.repository == 'SurfacePHP/surface' && github.event.repository.private == false
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
-        suite: [catalog, rc-macos-probes, mobile-android]
+        suite: ${{ fromJSON(contains(github.event.head_commit.message, '[linux-kit]') && '["catalog","rc-macos-probes","mobile-android","linux-x64"]' || '["catalog","rc-macos-probes","mobile-android"]') }}
     env:
       TZ: UTC
       SUITE: ${{ matrix.suite }}

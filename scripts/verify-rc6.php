@@ -59,9 +59,11 @@ function downloadVerified(object $receipt, string $dir): string
     rcApi("artifacts/$item->id/zip", $zip, $item->size_in_bytes);
     $rate = new RcStream();
     ensure(filesize($zip) === $item->size_in_bytes && 'sha256:' . $rate->digest($zip) === $item->digest, 'Corrupt download');
+    echo "Verified $item->name download: $item->size_in_bytes bytes\n";
     $data = "$dir/data";
     rcUnpack($zip, $data, RC_JOBS[$item->name][2] ?? null, new RcStream(1));
     $receipt->files = (object) rcInventory($data, $rate);
+    echo "$item->name inventory: ", count((array) $receipt->files), " files\n";
     unlink($zip);
     return $data;
 }
@@ -229,11 +231,14 @@ if ($benchmark) {
         $pins[$name] = hash_file('sha256', "$root/$name/receipt.json");
     }
     [$roots, $origins] = rcKitReceipts($root, $source, PRODUCER, $pins, $inputs);
+    echo "Verified receipt inventories for $suite\n";
     [$entries, $result] = rcPrepareKit(ROOT, $source, $suite, PRODUCER, $roots);
+    echo "Verified $suite SDK $result[sdk] and catalog $result[catalog]\n";
     $result['origins'] = $origins;
     if ($suite === 'linux-x64') {
         $android = candidateArtifact($source, 'rc-installed-android', $root);
         $result['android'] = rcInstalledReport('android', COMMIT, $roots['linux-sdk'], $android);
+        echo "Verified installed desktop and Android observations\n";
     }
     $result['archive'] = rcKitArchive("$root/verified", rcIdentity($source->version, $suite), $entries, $result['files']);
     ensure($result['archive']['checksums'] === hash('sha256', rcKitSums($result['files'])), 'Changed kit checksums');
