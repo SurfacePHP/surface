@@ -127,11 +127,12 @@ jobs:
         run: |
           test "$(git -C candidate rev-parse HEAD)" = "$SHA"
           test "$(git -C candidate rev-parse 'HEAD^{tree}')" = bf83cde4d2605a7099356a594d2c713c250cd914
-          php -l observer/scripts/verify-rc6.php observer/scripts/rc6-{profiles,guides,runs,restore,samples}.php
+          php -l observer/scripts/verify-rc6.php observer/scripts/rc6-{profiles,guides,runs,restore,samples,rebuild}.php
           php observer/scripts/rc-source.php ci/rc/1.0.0-rc.6
           php candidate/scripts/rc-source.php ci/rc/1.0.0-rc.6
           if [[ "$SUITE" == catalog || "$SUITE" == *-x64 || "$SUITE" == macos-arm64 ]]; then
             php observer/tests/rc-kit.php
+            (cd candidate && php ../observer/scripts/rc6-rebuild-test.php)
           fi
           if [[ "$SUITE" == ios-native-smoke ]]; then
             sudo apt-get update -qq

@@ -262,6 +262,12 @@ function buildAndroidApp(string $cli, string $out, string $name, array $env): ar
         $folder = basename($helper);
         copyTree(__DIR__ . '/runtime/' . ($trace ? 'fold-probe' : 'keystore-fixture'), "$out/$folder");
         $manifest = readJson("$project/composer.json");
+        // Window starts without managed packages, repositories or a lock file.
+        if ($trace) {
+            ensure(!$required && !file_exists("$project/composer.lock"), 'Unexpected window dependencies');
+            $manifest->repositories = [['packagist.org' => false]];
+            $manifest->provide = ['surfacephp/surface' => trim(file_get_contents("$sdk/sdk-version"))];
+        }
         array_unshift($manifest->repositories, [
             'type' => 'path',
             'url' => "../$folder",
@@ -275,7 +281,7 @@ function buildAndroidApp(string $cli, string $out, string $name, array $env): ar
                 '-n',
                 "$sdk/composer.phar",
                 'update',
-                $helper,
+                ...($trace ? [] : [$helper]),
                 '--no-scripts',
                 '--no-plugins',
                 '--no-cache',
