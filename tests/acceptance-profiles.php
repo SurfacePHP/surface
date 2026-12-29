@@ -89,6 +89,7 @@ final class Profiles
             'GRADLE_USER_HOME',
             'TESSDATA_PREFIX',
             'SURFACE_TEST_XVFB',
+            'SURFACE_TEST_GLIB',
             'SURFACE_PLAYWRIGHT',
             'SURFACE_CHROMIUM',
             'SURFACE_ANDROID_EMULATOR_SDK',

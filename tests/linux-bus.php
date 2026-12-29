@@ -30,13 +30,24 @@ function busFixture(array &$argv, string $fixture, array $packages, Closure $exe
         }
         $cmd = ['dbus-run-session', '--', PHP_BINARY, realpath($argv[0]), $sdk];
         if ($portal) {
+            touch("$work/.portal-fixture");
             mkdir($report, 0700, true);
             $cmd[] = realpath($report);
         }
-        $flags = preg_split(
-            '/\s+/',
-            trim(testProcess(['pkg-config', '--cflags', '--libs', 'gio-2.0'], 10, $work, $env)[1]),
-        );
+        if ($headers = getenv('SURFACE_TEST_GLIB')) {
+            $flags = [
+                "-I$headers/include/glib-2.0",
+                "-I$headers/lib/x86_64-linux-gnu/glib-2.0/include",
+                '-l:libgio-2.0.so.0',
+                '-l:libgobject-2.0.so.0',
+                '-l:libglib-2.0.so.0',
+            ];
+        } else {
+            $flags = preg_split(
+                '/\s+/',
+                trim(testProcess(['pkg-config', '--cflags', '--libs', 'gio-2.0'], 10, $work, $env)[1]),
+            );
+        }
         testProcess(
             ['cc', '-Wall', '-Werror', __DIR__ . '/linux-bus.c', '-o', "$work/service", ...$flags],
             45,

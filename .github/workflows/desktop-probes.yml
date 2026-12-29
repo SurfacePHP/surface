@@ -98,6 +98,14 @@ jobs:
           fi
           if [[ '${{ matrix.suite }}' == plugins ]]; then
             sudo apt-get install -y desktop-file-utils libglib2.0-bin zenity file
+            # Only the two header trees are needed alongside the installed GIO runtime.
+            (
+              cd "$RUNNER_TEMP"
+              apt-get download libglib2.0-dev
+              mkdir glib
+              dpkg-deb --fsys-tarfile libglib2.0-dev_*.deb | tar -x -C glib \
+                ./usr/include/glib-2.0 ./usr/lib/x86_64-linux-gnu/glib-2.0/include
+            )
           fi
           bash tests/ci-image-tools.sh
           cargo build --locked --manifest-path tests/x11/Cargo.toml --target-dir tests/x11/target

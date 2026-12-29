@@ -97,12 +97,11 @@ function pairingPreview(string $sdk, string $work, ?string $source, string $entr
                 'SURFACE_PREVIEW_PID' => (string) proc_get_status($server)['pid'],
             ]);
         } finally {
+            // stopTest calls proc_close, which also closes the process pipes.
             stopTest($wrong);
-            fclose($control[1]);
         }
     } finally {
         stopTest($server);
-        fclose($pipes[1]);
     }
 }
 

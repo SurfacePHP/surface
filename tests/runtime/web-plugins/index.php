@@ -49,8 +49,9 @@ if ($action === 'disabled') {
     verifyBridge(!$socket && !function_exists('surface_native_call'), 'Bridge enabled by default');
     $checks[] = 'disabled';
 } else {
+    $root = $action === 'restart' ? '/tmp' : $home;
     verifyBridge(
-        str_starts_with($socket, "$home/surface-")
+        preg_match('~^' . preg_quote($root, '~') . '/surface-[0-9a-f]{24}/native$~D', $socket) === 1
         && filetype($socket) === 'socket'
         && (fileperms(dirname($socket)) & 0777) === 0700,
         'Unprotected socket',

@@ -56,6 +56,9 @@ if [[ "$suite" != desktop && "$suite" != android ]]; then
         done
     fi
     opts=(--platform linux --report "$PWD/observations/profiles")
+    if [[ "$suite" == plugins ]]; then
+        export SURFACE_TEST_GLIB="$RUNNER_TEMP/glib/usr"
+    fi
     if [[ "$suite" == apks || "$suite" == android-* ]]; then
         export ANDROID_SDK_ROOT="$ANDROID_HOME"
         if [[ "$suite" == apks ]]; then
