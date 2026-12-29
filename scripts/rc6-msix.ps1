@@ -17,7 +17,48 @@ if (Get-AppxPackage -Name $id) { throw 'Existing package' }
 & $cli new $project
 if ($LASTEXITCODE) { throw 'Project creation failed' }
 $source = [IO.File]::ReadAllText("$project\app.php")
-if (!$source.Contains('Hello, SurfacePHP!')) { throw 'Unexpected template' }
+$increment = 'fn () => $count->value++'
+if (!$source.Contains('Hello, SurfacePHP!') -or !$source.Contains($increment)) { throw 'Unexpected template' }
+# WindowsApps executables must be activated by their registered app ID. Use
+# the shell API to pass --check and get the PID, without changing any ACL.
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+[ComImport, Guid("45BA127D-10A8-46EA-8AB7-56EA9078943C")]
+class ActivationManager {}
+[ComImport, Guid("2E941141-7F97-4756-BA1D-9DECDE894A3D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IApplicationActivationManager {
+    void ActivateApplication([MarshalAs(UnmanagedType.LPWStr)] string app,
+        [MarshalAs(UnmanagedType.LPWStr)] string args, uint options, out uint process);
+}
+public static class ProbeLauncher {
+    public static uint Launch(string id) {
+        var manager = (IApplicationActivationManager)new ActivationManager();
+        uint process;
+        manager.ActivateApplication(id, "--check", 0, out process);
+        return process;
+    }
+}
+'@
+# Shell activation has no redirected standard handles. Record each actual
+# runtime click in the disposable workspace and bind it to the returned PID.
+$probe = @'
+static function () use ($count) {
+        ++$count->value;
+        $dir = '__OUT__';
+        if (is_file("$dir/armed")) {
+            // Keep a fast first click alive until the harness has a process handle.
+            $deadline = microtime(true) + 10;
+            while (!is_file("$dir/__VERSION__.attached") && microtime(true) < $deadline) {
+                usleep(20000);
+            }
+            $record = ['pid'=>getmypid(), 'entry'=>__FILE__, 'app'=>getenv('SURFACE_APP_ID'),
+                'version'=>'__VERSION__', 'text'=>"Count: {$count->value}"];
+            file_put_contents("$dir/__VERSION__.log", json_encode($record, JSON_THROW_ON_ERROR)."\n", FILE_APPEND);
+        }
+    }
+'@
+$probe = $probe.Replace('__OUT__', $out.Replace('\','/').Replace("'", "\'"))
 $events = @()
 $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=$id" -CertStoreLocation 'Cert:\CurrentUser\My' `
     -NotAfter (Get-Date).AddDays(1) -KeyExportPolicy NonExportable
@@ -29,13 +70,15 @@ try {
     $env:SURFACE_MSIX_PUBLISHER = $cert.Subject
     foreach ($version in '1.2.3','1.2.4') {
         $env:SURFACE_APP_VERSION = $version
-        [IO.File]::WriteAllText("$project\app.php", $source.Replace('Hello, SurfacePHP!', "Installed $version"))
+        $code = $source.Replace('Hello, SurfacePHP!', "Installed $version").Replace($increment, $probe.Replace('__VERSION__', $version))
+        [IO.File]::WriteAllText("$project\app.php", $code)
         & $cli build $project "$out\$version.msix" --platform windows --format msix --release
         if ($LASTEXITCODE) { throw "Build failed: $version" }
     }
     Move-Item $project "$project-moved"
     Move-Item $sdk "$sdk-moved"
     Move-Item $kit "$kit-moved"
+    New-Item -ItemType File "$out\armed" | Out-Null
     foreach ($version in '1.2.3','1.2.4') {
         $file = "$out\$version.msix"
         $hash = (Get-FileHash -LiteralPath $file).Hash
@@ -50,14 +93,22 @@ try {
         if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $thumb) {
             throw 'Wrong installed signature'
         }
-        $process = Start-Process -FilePath "$app\app.exe" -ArgumentList '--check' -PassThru `
-            -RedirectStandardOutput "$out\$version.log" -RedirectStandardError "$out\$version.err"
+        if (Test-Path "$out\$version.log") { throw 'Unexpected prior click log' }
+        $appId = $installed[0].PackageFamilyName + '!App'
+        $activated = [ProbeLauncher]::Launch($appId)
+        Write-Host "Activated $appId PID $activated"
+        if (!$activated) { throw 'No activated process' }
+        $process = [Diagnostics.Process]::GetProcessById($activated)
         try {
+            $null = $process.Handle
+            New-Item -ItemType File "$out\$version.attached" | Out-Null
             if (!$process.WaitForExit(45000)) { $process.Kill(); throw 'MSIX launch timed out' }
-            $process.WaitForExit()
-            $snapshot = [IO.File]::ReadAllText("$out\$version.log")
-            if ($process.ExitCode -ne 0 -or !$snapshot.Contains("Installed $version") -or !$snapshot.Contains('Count: 2')) {
-                throw "Installed app failed: $version"
+            if ($process.ExitCode -ne 0) { throw "Installed app failed: $version exit $($process.ExitCode)" }
+            $rows = @(Get-Content -LiteralPath "$out\$version.log" | ForEach-Object { $_ | ConvertFrom-Json })
+            if ($rows.Count -ne 2 -or ($rows.text -join ',') -cne 'Count: 1,Count: 2') { throw 'Wrong click sequence' }
+            foreach ($row in $rows) {
+                if ($row.pid -ne $activated -or $row.version -cne $version -or $row.app -cne $id -or
+                    $row.entry -ne "$app\app\app.php") { throw 'Mismatched MSIX launch' }
             }
         } finally { $process.Dispose() }
         $events += [ordered]@{version=$version; sha256=$hash; installed=$installed[0].PackageFullName; count=2}

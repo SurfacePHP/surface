@@ -22,6 +22,8 @@ function originalJob(object $source, int $id, string $name, string $runner, ?arr
 {
     static $runs = [], $history = [], $artifacts = [];
     [$workflow, $file, $event] = match ($id) {
+        52634229179 => [473572705, 'rc6-rehearse', 'push'],
+        52633119363 => [473611375, 'rc6-desktop', 'push'],
         WEB_RUN => [446470115, 'native-sdk', 'workflow_dispatch'],
         GO_RUN => [446470113, 'android-native', 'workflow_dispatch'],
         PROFILE_RUN => [460705971, 'desktop-probes', 'workflow_dispatch'],
@@ -274,6 +276,9 @@ if ($benchmark) {
         $pins[$name] = hash_file('sha256', "$root/$name/receipt.json");
     }
     $result = compact('target', 'pins');
+} elseif (str_starts_with($suite, 'host-')) {
+    require_once __DIR__ . '/rc6-host-proof.php';
+    $result = hostProof(substr($suite, 5), $root);
 } elseif ($suite === 'samples') {
     require_once __DIR__ . '/rc6-samples.php';
     $result = checkSamples($root);
