@@ -105,6 +105,13 @@ foreach (array_keys(RC_TARGETS) as $target) {
         "Missing kit sources: $target",
     );
     $start = file_get_contents(ROOT . '/' . $docs['START-HERE.md']);
+    $index = file_get_contents(ROOT . '/' . $docs['packages/README.md']);
+    foreach (readJson(ROOT . '/' . $docs['packages/versions.json']) as $dir => $_) {
+        ensure(
+            isset($docs["$dir/README.md"]) && str_contains($index, '(' . basename($dir) . '/)'),
+            "Missing package guide: $dir",
+        );
+    }
     foreach (['docs/release-1.0.0.md', 'docs/migration-1.0.md', 'docs/compatibility.md'] as $key) {
         ensure(
             str_contains($start, "($key)")

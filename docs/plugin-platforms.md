@@ -1,5 +1,16 @@
 # Platform plugins
 
+## RC.4 additions
+
+See the [package index](../packages/README.md) for the 19 additions. Audio
+Recorder, Geocoding, Image Cropper, In-App Review, Printing and Sensors target
+Android and iOS only. Battery needs a native backend and a power source that
+reports a charge level. Archive requires ZIP; WebSocket requires OpenSSL and
+Filter. Stock mobile PHP lacks ZIP and OpenSSL. Checking a project reports
+these missing dependencies before a native mobile build.
+
+## Android hardware probe
+
 For the 13-plugin Android hardware probe, run `composer install` in
 `tests/runtime/android-checks` and build the dual-ABI APK with
 `SURFACE_ANDROID_PROJECT=$PWD/tests/runtime/android-checks`,

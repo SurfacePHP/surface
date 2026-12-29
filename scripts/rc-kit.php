@@ -26,7 +26,11 @@ function rcKitDocuments(string $target): array
         $docs["checks/$key"] = "tests/$key";
     }
     foreach (['LICENSE', 'NSH-LICENSE', 'docs/release-1.0.0.md', 'docs/migration-1.0.md', 'docs/compatibility.md',
-        'docs/wiki/Native-API.md', 'examples/nsh-shortcut.php'] as $key) {
+        'docs/wiki/Native-API.md', 'examples/nsh-shortcut.php', 'packages/versions.json', 'packages/README.md'] as $key) {
+        $docs[$key] = $key;
+    }
+    foreach (inTreePlugins() as $slug => $_) {
+        $key = "packages/$slug/README.md";
         $docs[$key] = $key;
     }
     if ($target !== 'windows-x64') {
@@ -237,7 +241,7 @@ function rcPrepareKit(string $snapshot, object $source, string $target, int $run
     $tested = rcRelease($platform, $target, $roots['rc-catalog']);
     ensure($source->version === $tested['version'] && $tested['target'] === $target, 'Wrong platform or version');
     $docs = rcKitDocuments($target);
-    $sources = [...array_values($docs), ...array_values(rcSourceMap($target)), 'scripts/component-versions.json', 'packages/versions.json',
+    $sources = [...array_values($docs), ...array_values(rcSourceMap($target)), 'scripts/component-versions.json',
         'scripts/studio-revision', 'scripts/package-sdk-release.php', 'scripts/studio-catalog.php', 'scripts/studio-formats.patch',
         'scripts/studio-build.php', 'installer/install.sh', 'tests/desktop-probes.php', 'tests/package-abi.php'];
     if ($target === 'windows-x64') {
@@ -254,7 +258,8 @@ function rcPrepareKit(string $snapshot, object $source, string $target, int $run
     } elseif ($target === 'macos-arm64') {
         array_push($sources, 'platform/macos/stage-ios.php', ...array_keys(iosBuilderSources()));
     } else {
-        array_push($sources, 'tests/studio-browser.php', 'tests/studio-browser.mjs', 'tests/linux-app-formats.sh');
+        array_push($sources, 'tests/studio-browser.php', 'tests/studio-browser.mjs', 'tests/linux-app-formats.sh',
+            'tests/catalog-baseline.php', 'tests/catalog-upgrade.php', 'tests/ci-installed.sh');
     }
     $pins = readJson(__DIR__ . '/component-versions.json');
     foreach ($pins->plugins as $slug => $_) {

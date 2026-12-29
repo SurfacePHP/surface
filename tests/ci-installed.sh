@@ -97,6 +97,7 @@ if [[ "$suite" == desktop ]]; then
     php tests/dev-client.php "$SURFACE_INSTALL_DIR" || status=1
     php tests/local-plugins.php "$SURFACE_SDK" || status=1
     php tests/local-version-guard.php "$SURFACE_SDK" || status=1
+    php tests/catalog-baseline.php "$SURFACE_SDK" "$kit" || status=1
     php tests/acceptance.php "$kit" --platform linux --profile cli --profile pairing \
         --profiles-only --report "$PWD/observations/profiles" || status=1
 else
