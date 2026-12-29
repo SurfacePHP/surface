@@ -91,6 +91,7 @@ jobs:
               grep -Eo 'Window layout extension unavailable|Cannot read folding features|Activity configuration changed without recreation|Activity create' "$dir/$case/logcat.txt" || true
               if [[ "$case" == window ]]; then
                 grep -Eo 'FoldTrace .*' "$dir/$case/logcat.txt"
+                if [[ -f "$dir/$case/cycles.json" ]]; then jq -c . "$dir/$case/cycles.json"; fi
               fi
               for shot in "$dir/$case"/*.png; do
                 [[ -s "$shot" && "${shot##*/}" != failure.png ]] || continue
@@ -119,6 +120,8 @@ jobs:
             sample-*/profiles/results.json
             sample-*/profiles/profiles/android-native-main/results.json
             sample-*/profiles/profiles/android-native-main/window/hinge-*.json
+            sample-*/profiles/profiles/android-native-main/window/cycles.json
+            sample-*/profiles/profiles/android-native-main/window/before-input.png
             sample-*/profiles/profiles/android-native-main/window/after-*.png
           retention-days: 7
           if-no-files-found: error

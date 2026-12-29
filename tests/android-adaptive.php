@@ -68,34 +68,25 @@ function windowTest(): void
     tap(...$protect);
     waitForProtection(false);
     button(1, 'Protect');
-    $hinge = 'hinge-[530,0,550,2400]-flat';
-    deviceShell('settings', 'put', 'global', 'display_features', $hinge);
-    ensure(deviceShell('settings', 'get', 'global', 'display_features') === $hinge, 'Hinge setting missing');
-    try {
-        $display = locate('Display', 'panes');
-    } catch (RuntimeException $error) {
-        if ($error->getMessage() !== 'Timed out: Missing Display') {
-            throw $error;
+    // Alternate between the original and idle states. Never retry a missing
+    // transition: retain the first failure with the callback and frame trace.
+    $cycles = [];
+    foreach ([0, 0, 250, 1000, 2000, 5000] as $index => $idleMs) {
+        if ($idleMs) {
+            usleep($idleMs * 1000);
         }
-        $same = hash_file('sha256', ARTIFACTS . '/Protect.png') === hash_file('sha256', ARTIFACTS . '/panes.png');
-        writeJson(ARTIFACTS . ($same ? '/hinge-unchanged.json' : '/hinge-unreadable.json'), ['status' => 'FAIL']);
-        // Keep the original timeout. Record whether a separate input or a second
-        // geometry notification makes an already-delivered feature visible.
-        tap(...button(0, 'Dim'));
-        usleep(1000000);
-        capture('after-input');
-        deviceShell('settings', 'put', 'global', 'display_features', 'hinge-[524,0,556,2400]-flat');
-        usleep(1500000);
-        capture('after-second-hinge');
-        deviceShell('wm', 'user-rotation', 'lock', '1');
-        usleep(1500000);
-        deviceShell('wm', 'user-rotation', 'lock', '0');
-        usleep(2000000);
-        capture('after-rotation');
-        throw $error;
+        $start = hrtime(true);
+        $display = openHinge();
+        $splitMs = (hrtime(true) - $start) / 1e6;
+        $start = hrtime(true);
+        deviceShell('settings', 'delete', 'global', 'display_features');
+        ensure(deviceShell('settings', 'get', 'global', 'display_features') === 'null', 'Hinge not cleared');
+        // The centre of the Protect button is in the gap when split.
+        button(1, 'Protect');
+        $singleMs = (hrtime(true) - $start) / 1e6;
+        $cycles[] = compact('index', 'idleMs', 'display', 'splitMs', 'singleMs');
+        writeJson(ARTIFACTS . '/cycles.json', $cycles);
     }
-    ensure($display[0] > 550, 'Detail crossed hinge');
-    deviceShell('settings', 'delete', 'global', 'display_features');
     tap(...button(2, 'Mini'));
     until(
         function () {
@@ -110,6 +101,44 @@ function windowTest(): void
         12,
     );
     capture('pip');
+}
+
+function openHinge(): array
+{
+    $hinge = 'hinge-[530,0,550,2400]-flat';
+    deviceShell('settings', 'put', 'global', 'display_features', $hinge);
+    ensure(deviceShell('settings', 'get', 'global', 'display_features') === $hinge, 'Hinge setting missing');
+    try {
+        $display = locate('Display', 'panes');
+    } catch (RuntimeException $error) {
+        if ($error->getMessage() !== 'Timed out: Missing Display') {
+            throw $error;
+        }
+        $same = hash_file('sha256', ARTIFACTS . '/Protect.png') === hash_file('sha256', ARTIFACTS . '/panes.png');
+        writeJson(ARTIFACTS . ($same ? '/hinge-unchanged.json' : '/hinge-unreadable.json'), ['status' => 'FAIL']);
+        // Keep the original timeout. Record whether a separate input or a second
+        // geometry notification makes an already-delivered feature visible.
+        // A stale two-pane view can hide the centre of the button.
+        capture('before-input');
+        try {
+            tap(...button(0, 'Dim'));
+        } catch (RuntimeException $diagnostic) {
+            fwrite(STDERR, 'Diagnostic input failed: ' . $diagnostic->getMessage() . "\n");
+        }
+        usleep(1000000);
+        capture('after-input');
+        deviceShell('settings', 'put', 'global', 'display_features', 'hinge-[524,0,556,2400]-flat');
+        usleep(1500000);
+        capture('after-second-hinge');
+        deviceShell('wm', 'user-rotation', 'lock', '1');
+        usleep(1500000);
+        deviceShell('wm', 'user-rotation', 'lock', '0');
+        usleep(2000000);
+        capture('after-rotation');
+        throw $error;
+    }
+    ensure($display[0] > 550, 'Detail crossed hinge');
+    return $display;
 }
 
 adb('install', '-r', $apk);

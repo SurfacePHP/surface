@@ -51,7 +51,7 @@ public final class FoldProbe implements SurfacePlugin {
                 + " view=" + view.getWidth() + "x" + view.getHeight() + " php=" + count + " callback=" + current;
             if (!value.equals(last) || samples % 25 == 0) Log.i("SurfacePHP", "FoldTrace " + samples + " " + value);
             last = value;
-            if (++samples < 300) main.postDelayed(() -> observe(activity, folds), 200);
+            if (++samples < 600) main.postDelayed(() -> observe(activity, folds), 200);
         } catch (Exception error) {
             Log.e("SurfacePHP", "FoldTrace error", error);
         }
