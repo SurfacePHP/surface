@@ -25,7 +25,7 @@ const FEATURES = [
     'emoji-picker',
 ];
 
-function installedPackages(string $project): array
+function installedPackages(string $project, bool $productionOnly = false): array
 {
     $file = "$project/vendor/composer/installed.json";
     if (!$project || !is_file($file)) {
@@ -33,7 +33,36 @@ function installedPackages(string $project): array
     }
     $metadata = readJson($file);
     ensure(is_array($metadata->packages ?? null), "Expected Composer 2 installed.json: $file");
+    if ($productionOnly) {
+        $dev = $metadata->{'dev-package-names'} ?? [];
+        ensure(is_array($dev), "Invalid Composer dev-package-names: $file");
+        return array_values(array_filter($metadata->packages, static fn($pkg) => !in_array($pkg->name ?? '', $dev, true)));
+    }
     return $metadata->packages;
+}
+
+// Composer runs on the host. The stock native mobile PHP builds omit these
+// extensions even when the host satisfies every dependency.
+function checkMobileExtensions(string $project, string $platform): void
+{
+    if ($project === '') {
+        return;
+    }
+    $missing = [];
+    $check = static function (object $package, string $name) use (&$missing): void {
+        foreach (['ext-zip', 'ext-openssl'] as $extension) {
+            if (isset($package->require->$extension)) {
+                $missing[] = "$name requires $extension";
+            }
+        }
+    };
+    if (is_file("$project/composer.json")) {
+        $check(readJson("$project/composer.json"), 'Project');
+    }
+    foreach (installedPackages($project, productionOnly: true) as $package) {
+        $check($package, $package->name ?? 'Dependency');
+    }
+    ensure(!$missing, "Unavailable in the stock $platform native PHP runtime: " . implode('; ', $missing));
 }
 
 function nativeFeatures(string $project): array

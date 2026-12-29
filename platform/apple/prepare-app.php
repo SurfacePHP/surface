@@ -9,6 +9,8 @@ $label = getenv('SURFACE_APPLE_LABEL') ?: 'SurfacePHP';
 $devClient = getenv('SURFACE_DEV_CLIENT') === '1';
 if ($devClient) {
     $label .= ' (Dev)';
+} elseif (str_starts_with($platform, 'iPhone')) {
+    checkMobileExtensions($project, 'ios');
 }
 ensure(
     preg_match('/^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/D', $id) && trim($label) !== '',

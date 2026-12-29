@@ -25,6 +25,7 @@ if ($checking) {
             'Missing Composer packages. Run composer install in the project.');
     }
     echo "Checking $mode plugin configuration\n";
+    checkMobileExtensions($project, $mode);
     echo 'Runtime: ' . (implode(', ', nativeFeatures($project)) ?: 'core') . "\n";
 }
 if ($mode === 'android') {

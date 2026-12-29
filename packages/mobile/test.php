@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/../../tests/support.php';
 require __DIR__ . '/check.php';
+require_once ROOT . '/scripts/plugins.php';
 
 $data = workspace('mobile-results');
 $rejected = 0;
@@ -47,3 +48,27 @@ foreach ([1, 2] as $pass) {
 }
 ensure($rejected === 26, 'Missing negative fixture');
 echo "Mobile fixture: two PHP processes, simulated callbacks, $rejected rejected reports\n";
+
+$project = "$data/target";
+directory("$project/vendor/composer");
+$installed = "$project/vendor/composer/installed.json";
+$tool = ['name' => 'example/tool', 'require' => ['ext-zip' => '*']];
+writeJson($installed, ['packages' => [$tool], 'dev-package-names' => ['example/tool']]);
+writeJson("$project/composer.json", ['require' => ['ext-filter' => '*'], 'require-dev' => ['ext-openssl' => '*']]);
+foreach (['android', 'ios'] as $platform) {
+    checkMobileExtensions($project, $platform);
+}
+writeJson($installed, ['packages' => [$tool]]);
+foreach (['example/tool requires ext-zip', 'Project requires ext-openssl'] as $expected) {
+    foreach (['android', 'ios'] as $platform) {
+        try {
+            checkMobileExtensions($project, $platform);
+            throw new LogicException("Expected rejection on $platform: $expected");
+        } catch (RuntimeException $error) {
+            ensure(str_contains($error->getMessage(), $expected), $error->getMessage());
+        }
+    }
+    writeJson($installed, ['packages' => []]);
+    writeJson("$project/composer.json", ['require' => ['ext-openssl' => '*']]);
+}
+echo "Verified native mobile PHP requirements for project, production and development dependencies\n";

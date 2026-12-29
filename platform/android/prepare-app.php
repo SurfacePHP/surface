@@ -64,6 +64,8 @@ ensure(trim($label) !== '', 'Android application label must not be empty');
 $devClient = getenv('SURFACE_DEV_CLIENT') === '1';
 if ($devClient) {
     $label .= ' (Dev)';
+} else {
+    checkMobileExtensions($project, 'android');
 }
 ensure(
     (bool) preg_match('/^[a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z][a-zA-Z0-9_]*)+$/D', $appId),

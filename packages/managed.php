@@ -56,6 +56,7 @@ ksort($packages);
 file_put_contents("$sdk/sdk-version", $base->sdk);
 file_put_contents("$sdk/catalog.sha256", hash_file('sha256', "$root/catalog/catalog.json"));
 writeJson("$project/composer.json", ['name' => 'fixture/application']);
+file_put_contents("$project/app.php", "<?php\n");
 $env = [
     'SURFACE_LOCAL_RELEASE' => $root,
     'SURFACE_PLUGIN_CATALOG' => "$root/extra",
@@ -100,6 +101,18 @@ $cli(['add', ...array_keys((array) $base->packages)]);
 $verify((array) $base->packages);
 $cli(['add', ...$candidates]);
 $verify($packages);
+foreach (['android', 'ios'] as $platform) {
+    $stage = "$root/$platform";
+    $prepare = $platform === 'android'
+        ? [ROOT . '/platform/android/prepare-app.php', ROOT, $stage, $project]
+        : [ROOT . '/platform/apple/prepare-app.php', ROOT, $stage, $project, 'iPhoneSimulator', '17.0', '18.5'];
+    foreach ([[ROOT . '/scripts/mobile.php', 'check', $project, '--platform', $platform], $prepare] as $command) {
+        [$status, , $reason] = testProcess([PHP_BINARY, ...$command], 15, $root, ['SURFACE_DEV_CLIENT' => '0'] + $env, false);
+        ensure($status !== 0 && !file_exists($stage) && str_contains($reason, "stock $platform native PHP runtime")
+            && str_contains($reason, 'surfacephp/archive requires ext-zip')
+            && str_contains($reason, 'surfacephp/websocket requires ext-openssl'), "Missing mobile diagnostics: $reason");
+    }
+}
 $before = $snapshot();
 ensure(str_contains($cli(['update', '--dry-run']), 'Verified local artifacts for ' . count($packages) . ' packages.'), 'Dry run failed');
 ensure($snapshot() === $before, 'Dry run changed the project');
