@@ -18,6 +18,16 @@ function checkSourceText(string $path, string $bytes): void
     }
     // A configure switch disabling a binding is intentional.
     $text = str_replace('--without-python', '', $bytes);
+    // Preserve commands even on lines containing known upstream documentation.
+    if (str_ends_with($path, '/monolog/monolog/README.md')) {
+        $text = preg_replace('~^This library is heavily inspired by P[y]thon\'s \[Logbook\]\(https://logbook\.readthedocs\.io/en/stable/\)~m', '', $text);
+    }
+    if (str_ends_with($path, '/symfony/string/AbstractUnicodeString.php')) {
+        $text = preg_replace('~^([ \t]*\* Based on https://github\.com/jquast/wcwidth, a )P[y]thon implementation of ~m', '$1', $text);
+    }
+    if (str_ends_with($path, '/symfony/finder/Finder.php')) {
+        $text = preg_replace('~^[ \t]*\*[ \t]+\$finder->name\(\[\'test\.p[y]\', \'test\.php\'\]\)~m', '', $text);
+    }
     // Distinguish package commands from the picture-in-picture state used by the native runtime.
     $binary = '(?:p[y]thon|p[y]py)(?:\d+(?:\.\d+)*)?(?:\.exe)?';
     $manager = 'p[i]p(?:\d+(?:\.\d+)*)?(?:\.exe)?';
