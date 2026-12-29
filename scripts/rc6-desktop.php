@@ -35,9 +35,54 @@ foreach ([1, 2] as $pass) {
     $path = '/' . bin2hex(random_bytes(16));
     $env['RC6_OUTPUT'] = $out;
     $env['RC6_URL'] = "http://$address$path";
-    // Listen before launch; a request may already be in the backlog at exit.
+    // Service the browser while the application is still running. Closing
+    // the last window is not equivalent to quitting on every platform.
+    $proc = proc_open([$exe], [['pipe', 'r'], ['file', "$out/stdout", 'xb'], ['file', "$out/stderr", 'xb']],
+        $pipes, $root, $env, ['bypass_shell' => true]);
+    ensure(is_resource($proc), 'Cannot start standalone application');
+    fclose($pipes[0]);
     try {
-        testProcess([$exe], 45, $root, $env);
+        $received = false;
+        $deadline = hrtime(true) + 45_000_000_000;
+        $browserDeadline = null;
+        do {
+            $state = proc_get_status($proc);
+            if (!$state['running']) {
+                ensure($state['exitcode'] === 0, "Unexpected exit: {$state['exitcode']}");
+                $browserDeadline ??= hrtime(true) + 25_000_000_000;
+                if ($received || hrtime(true) >= $browserDeadline) {
+                    break;
+                }
+            }
+            $read = [$server];
+            $write = $except = [];
+            if (stream_select($read, $write, $except, 0, 200000) !== 1) {
+                continue;
+            }
+            $client = stream_socket_accept($server, 1);
+            try {
+                stream_set_timeout($client, 2);
+                $line = fgets($client, 512);
+                if ($line === false) {
+                    continue;
+                }
+                if ($line === "GET $path HTTP/1.1\r\n") {
+                    $received = true;
+                }
+                for ($i = 0; $i < 64 && ($header = fgets($client, 4096)) !== false && $header !== "\r\n"; ++$i) {
+                    // Do not retain browser headers or credentials.
+                }
+                fwrite($client, "HTTP/1.1 204 No Content\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n");
+            } finally {
+                fclose($client);
+            }
+        } while (hrtime(true) < $deadline);
+        $names = is_file("$out/events") ? file("$out/events", FILE_IGNORE_NEW_LINES) : [];
+        sort($names);
+        echo "Launch $pass: callbacks=", json_encode($names), ' HTTP=', (int) $received,
+            ' running=', (int) $state['running'], "\n";
+        ensure(!$state['running'], 'Application.quit timed out');
+        ensure($names === ['directory', 'info', 'web'], 'Incorrect callback set');
         ensure(is_file("$out/result.json"), 'Missing callbacks');
         $report = readJson("$out/result.json");
         $events = $report->callbacks;
@@ -59,34 +104,14 @@ foreach ([1, 2] as $pass) {
             ensure(file_get_contents($marker) === $fixture && unlink($marker), 'Cannot recover and delete marker');
         }
         $accepted = $events->web->value;
-        $received = false;
-        $deadline = hrtime(true) + 25_000_000_000;
-        while ($accepted && hrtime(true) < $deadline && !$received) {
-            $read = [$server];
-            $write = $except = [];
-            if (stream_select($read, $write, $except, 1) !== 1) {
-                continue;
-            }
-            $client = stream_socket_accept($server, 1);
-            try {
-                stream_set_timeout($client, 2);
-                $line = fgets($client, 512);
-                if ($line === false) {
-                    continue;
-                }
-                $received = $line === "GET $path HTTP/1.1\r\n";
-                for ($i = 0; $i < 64 && ($header = fgets($client, 4096)) !== false && $header !== "\r\n"; ++$i) {
-                    // Do not retain browser headers or credentials.
-                }
-                fwrite($client, "HTTP/1.1 204 No Content\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n");
-            } finally {
-                fclose($client);
-            }
-        }
         $results[] = ['pass' => $pass, 'metadata' => $metadata !== null, 'directory' => 'isolated',
             'storage' => $pass === 1 ? 'created' : 'restored and removed', 'accepted' => $accepted, 'received' => $received];
         echo "$os: ", json_encode(end($results), JSON_THROW_ON_ERROR), "\n";
     } finally {
+        if (proc_get_status($proc)['running']) {
+            proc_terminate($proc, 9);
+        }
+        proc_close($proc);
         fclose($server);
     }
 }

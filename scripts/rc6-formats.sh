@@ -61,6 +61,9 @@ case "$format" in
         if [[ "$format" == pacman ]]; then
             grep -Fx "pkgname = $SURFACE_APP_ID" extract/.PKGINFO
             grep -Fx 'pkgver = 1.2.3-1' extract/.PKGINFO
+            grep -Fx "pkgname = $SURFACE_APP_ID" extract/.BUILDINFO
+            grep -Fx 'pkgver = 1.2.3-1' extract/.BUILDINFO
+            pacman -Qp "$file" | grep -Fx "$SURFACE_APP_ID 1.2.3-1"
         fi
         root="$work/extract/opt/$SURFACE_APP_ID"
         share="$work/extract/usr/share"

@@ -7,7 +7,9 @@ permissions:
   actions: read
 jobs:
   packages:
-    if: github.repository == 'SurfacePHP/surface' && github.event.repository.private == false && contains(github.event.head_commit.message, '[formats]')
+    if: >-
+      github.repository == 'SurfacePHP/surface' && github.event.repository.private == false &&
+      (contains(github.event.head_commit.message, '[formats]') || contains(github.event.head_commit.message, '[pacman]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 65
     steps:
@@ -47,8 +49,16 @@ jobs:
           gdk-pixbuf-thumbnailer candidate/platform/linux/appimage-flatpak/surface.svg "$RUNNER_TEMP/icon.png"
           test -s "$RUNNER_TEMP/icon.png"
           # makepkg queries the local package DB to generate .BUILDINFO.
-          sudo mkdir -p /var/lib/pacman/local /var/lib/pacman/sync
-          test -d "$(pacman-conf DBPath)/local"
+          # Let libalpm create its own versioned local DB on this fresh VM.
+          test "$(pacman-conf DBPath | sed 's:/*$::')" = /var/lib/pacman
+          sudo mkdir -p /var/lib/pacman/sync
+          if test -d /var/lib/pacman/local; then sudo pacman-db-upgrade; fi
+          sudo pacman -Dk
+          test -s /var/lib/pacman/local/ALPM_DB_VERSION
+          pacman -Dk
+          cat /var/lib/pacman/local/ALPM_DB_VERSION
+          mkdir -m 700 "$RUNNER_TEMP/formats"
+          if [[ "$ALL_FORMATS" != true ]]; then exit 0; fi
           cd "$RUNNER_TEMP"
           curl --proto '=https' --proto-redir '=https' --retry 3 --limit-rate 3M -fsSL \
             https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -o appimagetool
@@ -57,16 +67,21 @@ jobs:
           echo 'e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03  appimagetool' | sha256sum -c -
           echo '617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46  runtime-x86_64' | sha256sum -c -
           chmod +x appimagetool
-          mkdir -m 700 formats
+        env:
+          ALL_FORMATS: ${{ contains(github.event.head_commit.message, '[formats]') }}
       - name: Test packaged apps independently
+        env:
+          ALL_FORMATS: ${{ contains(github.event.head_commit.message, '[formats]') }}
         run: |
           status=0
-          for fmt in appimage pacman deb rpm; do
+          formats=(pacman)
+          if [[ "$ALL_FORMATS" == true ]]; then formats=(appimage pacman deb rpm); fi
+          for fmt in "${formats[@]}"; do
             bash observer/scripts/rc6-formats.sh "$fmt" || status=1
           done
           exit "$status"
       - name: Install GNOME runtime in an isolated user directory and test the Flatpak sandbox
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && contains(github.event.head_commit.message, '[formats]') }}
         run: |
           test -d "$RUNNER_TEMP/formats"
           export HOME="$RUNNER_TEMP/formats/flatpak-home"

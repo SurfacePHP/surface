@@ -24,10 +24,11 @@ $observe = static function (string $name) use (&$callbacks, &$ids, $out): Closur
             throw new RuntimeException('Duplicate callback');
         }
         $callbacks[$name] = compact('value', 'error');
+        file_put_contents("$out/events", "$name\n", FILE_APPEND);
         if (count($callbacks) === 3) {
             file_put_contents("$out/result.tmp", json_encode(compact('callbacks', 'ids'), JSON_THROW_ON_ERROR));
             rename("$out/result.tmp", "$out/result.json");
-            Nsh::call('Window.close', ['main']);
+            Nsh::call('Application.quit');
         }
     };
 };
