@@ -6,6 +6,8 @@ declare(strict_types=1);
 const COMMIT = '7068930e4a00845854f5fa986cafa22b4b4514af';
 const PRODUCER = 52613453353;
 const PLUGINS_RUN = 52613453366;
+const EXTRA_RUN = 52618932380;
+const EXTRA_CATALOG = 'ddd3f646d8403da1585df98f3274de75bb8630449189f74ce75f729d4451422a';
 const PROFILE_RUN = 52618144829;
 const BASELINE = '04e12d9d4d29e58d577efb34daad36ff1ce3fb95';
 const BASELINE_RUN = 52603559517;
@@ -18,7 +20,7 @@ function originalJob(object $source, int $id, string $name, string $runner): arr
 {
     [$workflow, $file, $event] = match ($id) {
         PROFILE_RUN => [460705971, 'desktop-probes', 'workflow_dispatch'],
-        PLUGINS_RUN => [470483903, 'v1-plugins', 'push'],
+        PLUGINS_RUN, EXTRA_RUN => [470483903, 'v1-plugins', 'push'],
         PRODUCER, BASELINE_RUN => [RC_WORKFLOW, 'rc', 'push'],
     };
     $run = rcGet("runs/$id");
@@ -47,8 +49,9 @@ function originalJob(object $source, int $id, string $name, string $runner): arr
     $steps = match ($id) {
         PROFILE_RUN => ['Check the public Linux SDK producer and exact commit', 'Prepare test dependencies',
             'Test the public release in a disposable loopback namespace'],
-        PLUGINS_RUN => $name === 'catalogs'
-            ? ['Run php -d date.timezone=UTC scripts/package-catalog.php delivery/catalog --group mirrors --dev-client tools/local-dev-client']
+        PLUGINS_RUN, EXTRA_RUN => $name === 'catalogs'
+            ? [$id === EXTRA_RUN ? 'Run if [[ "$GITHUB_REF_NAME" == ci/rc6-mobile-api ]]; then'
+                : 'Run php -d date.timezone=UTC scripts/package-catalog.php delivery/catalog --group mirrors --dev-client tools/local-dev-client']
             : ['Install supported candidates and test the two-launch fixture', $runner === 'macos-15'
                 ? 'Test both launches on the iPhone simulator' : 'Test persistence and simulated battery transitions on Android'],
         default => rcJobPolicy(false)[$name][1],
@@ -109,13 +112,14 @@ function candidateArtifact(object $source, string $name, string $root, int $id =
     return $data;
 }
 
-function mobileProof(object $source, string $os, string $root): array
+function mobileProof(object $source, string $os, string $root, int $id = PLUGINS_RUN): array
 {
+    $extra = $id === EXTRA_RUN;
     [$runner, $arch] = $os === 'ios' ? ['macos-15', 'aarch64-apple-ios-sim'] : ['ubuntu-24.04', 'x86_64-linux-android'];
-    [$run, $job, $items] = originalJob($source, PLUGINS_RUN, "mobile ($runner, $os, $arch)", $runner);
+    [$run, $job, $items] = originalJob($source, $id, "mobile ($runner, $os, $arch)", $runner);
     $item = rcOne($items, "mobile-probes-$os");
     $origin = $item->workflow_run;
-    ensure($origin->id === PLUGINS_RUN && $origin->head_sha === COMMIT && $origin->head_branch === $source->branch
+    ensure($origin->id === $id && $origin->head_sha === $source->sha && $origin->head_branch === $source->branch
         && $origin->head_repository_id === RC_REPO_ID && $origin->repository_id === RC_REPO_ID
         && !$item->expired && $item->size_in_bytes > 0 && $item->size_in_bytes < 65536, 'Wrong mobile artifact');
     $proof = (object) ['source' => $source, 'run' => $run->id, 'workflow' => $run->workflow_id,
@@ -127,13 +131,18 @@ function mobileProof(object $source, string $os, string $root): array
     ensure(count((array) $proof->files) === 2, 'Expected exactly two observations');
     $lines = [];
     foreach (explode("\n", $log) as $line) {
-        if (preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+Z (Mobile project:|Mobile fixture:|WSS phase |PASS (?:ios|android) phase |\\{"pass":)/', $line)) {
+        if (preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+Z (Mobile project:|Mobile fixture:|WSS phase |Extra phase |PASS (?:ios|android) phase |\\{"pass":)/', $line)) {
             $lines[] = rtrim(explode(' ', $line, 2)[1], "\r");
         }
     }
-    $peer = fn($i) => "WSS phase $i: trust rejection, TLS, HTTP upgrade, masked text and close verified";
-    $expected = ['Mobile project: 50 managed packages from the producer ZIPs', $peer(1), $peer(2),
-        'Mobile fixture: two PHP processes, simulated callbacks, 72 rejected reports'];
+    if ($extra) {
+        ensure(substr_count($log, 'SHA256 digest of downloaded artifact is ' . EXTRA_CATALOG) === 1,
+            'Wrong input catalog for extended probes');
+    }
+    $peer = fn($i) => ["WSS phase $i: trust rejection, TLS, HTTP upgrade, masked text and close verified",
+        ...($extra ? ["Extra phase $i: upgrade timeout, retry, binary, ping/pong in both directions and abort verified"] : [])];
+    $expected = ['Mobile project: 50 managed packages from the producer ZIPs', ...$peer(1), ...$peer(2),
+        'Mobile fixture: two PHP processes, simulated callbacks, ' . ($extra ? 84 : 72) . ' rejected reports'];
     foreach ([1, 2] as $phase) {
         $path = "$data/probe-$phase.json";
         ensure(filesize($path) <= 8192, 'Oversized observation');
@@ -141,9 +150,17 @@ function mobileProof(object $source, string $os, string $root): array
         verifyMobile($row, $os, $phase);
         $raw = json_encode($row, JSON_THROW_ON_ERROR);
         ensure($raw === file_get_contents($path), 'Noncanonical report');
-        array_push($expected, $peer($phase), $raw, "PASS $os phase $phase: storage, QR, native callbacks and extension inventory");
+        $expected = [...$expected, ...$peer($phase), $raw, "PASS $os phase $phase: storage, QR, native callbacks and extension inventory"];
         $results[$phase] = ['archive' => $row->archive, 'websocket' => $row->websocket, 'untrusted' => $row->untrusted,
             'storage' => $row->storage, 'portable' => count($row->portable)];
+        if ($extra) {
+            $checks = ['zipLimit' => true, 'timeout' => 'upgrading', 'binary' => bin2hex("$phase\xff\0"),
+                'pong' => "ping-$phase", 'invalidPing' => true, 'abort' => 'closed'];
+            foreach ($checks as $key => $value) {
+                ensure(($row->$key ?? null) === $value, "Invalid $os phase $phase: $key");
+            }
+            $results[$phase] += $checks;
+        }
         $directory ??= $row->directory;
         ensure($directory === $row->directory, 'Different app container');
     }
@@ -232,6 +249,17 @@ if ($benchmark) {
     $result = $suite === 'split' ? splitProof($source, $root, $data) : profileProof($source, $root, $data);
 } elseif (in_array($suite, ['mobile-ios', 'mobile-android'], true)) {
     $result = mobileProof($source, substr($suite, 7), $root);
+} elseif ($suite === 'extended') {
+    require_once __DIR__ . '/rc6-profiles.php';
+    $tests = (object) ['sha' => '0349634b116ac025fd685691210698cecdf19ce9', 'branch' => 'ci/rc6-mobile-api',
+        'tree' => '26233a8e00299af1512dcaa91ca9c89802f9640c', 'version' => $source->version];
+    $data = candidateArtifact($source, 'rc-catalog', $root);
+    $result = splitProof($tests, $root, $data, EXTRA_RUN);
+    ensure($result['proof']->artifact->digest === 'sha256:' . EXTRA_CATALOG, 'Unexpected extended probe catalog');
+    foreach (['android', 'ios'] as $os) {
+        $result[$os] = mobileProof($tests, $os, $root, EXTRA_RUN);
+        echo "$os: ", json_encode($result[$os]['results'], JSON_THROW_ON_ERROR), "\n";
+    }
 } elseif (in_array($suite, ['rc-macos-probes', 'rc-ios-probes'], true)) {
     $data = candidateArtifact($source, $suite, $root);
     $result = rcApple(readJson("$data/probes.json"), explode('-', $suite)[1]);

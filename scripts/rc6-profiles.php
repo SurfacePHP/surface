@@ -20,7 +20,7 @@ function secondaryInput(object $source, int $id, string $jobName, string $name, 
     [$run, $job, $items] = originalJob($source, $id, $jobName, 'ubuntu-24.04');
     $item = rcOne($items, $name);
     $origin = $item->workflow_run;
-    ensure($origin->id === $id && $origin->head_sha === COMMIT && $origin->head_branch === $source->branch
+    ensure($origin->id === $id && $origin->head_sha === $source->sha && $origin->head_branch === $source->branch
         && $origin->head_repository_id === RC_REPO_ID && $origin->repository_id === RC_REPO_ID
         && !$item->expired && $item->size_in_bytes > 0 && $item->size_in_bytes < (4 << 20)
         && preg_match('/^sha256:[a-f0-9]{64}$/D', $item->digest), "Different input: $name");
@@ -33,9 +33,9 @@ function secondaryInput(object $source, int $id, string $jobName, string $name, 
     return [$proof, $dir, $log];
 }
 
-function splitProof(object $source, string $root, string $data): array
+function splitProof(object $source, string $root, string $data, int $id = PLUGINS_RUN): array
 {
-    [$proof, $dir] = secondaryInput($source, PLUGINS_RUN, 'catalogs', 'public-plugin-catalogs', $root);
+    [$proof, $dir] = secondaryInput($source, $id, 'catalogs', 'public-plugin-catalogs', $root);
     $groups = [
         'catalog' => [35, '6f268f83ad46a18ae5283ff4b7ae0a65238d4b63f6a03967f6419c10cbcc038f'],
         'extra' => [50, 'dccbb92efacdfd92868f2a7fb5e784918d54ca7d520ae35d327077842512aa64'],
