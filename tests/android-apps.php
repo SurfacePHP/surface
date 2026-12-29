@@ -243,13 +243,26 @@ function buildAndroidApp(string $cli, string $out, string $name, array $env): ar
     if ($name === 'checks' || $name === 'plugins') {
         file_put_contents("$project/vendor/surface-test-build.txt", $env['SURFACE_ANDROID_VERSION_CODE'] . "\n");
     }
-    if ($name === 'storage') {
-        $helper = 'fixture/test-storage';
-        copyTree(__DIR__ . '/runtime/keystore-fixture', "$out/test-storage");
+    $trace = $name === 'window' && is_file(__DIR__ . '/runtime/fold-probe/composer.json');
+    if ($trace) {
+        $file = "$project/app.php";
+        $code = str_replace('$screen = App::screen();', <<<'PHP'
+            $screen = App::screen();
+                $trace = getenv('SURFACE_DATA_DIR') . '/fold-count';
+                $features = $screen?->foldingFeatures ?? [];
+                file_put_contents($trace, (string) count($features));
+            PHP, file_get_contents($file), $hits);
+        ensure($hits === 1, 'Window example changed');
+        file_put_contents($file, $code . "\n\\Surface\\Native::request('test_folds', 'observe')->then(static fn() => null);\n");
+    }
+    if ($name === 'storage' || $trace) {
+        $helper = $trace ? 'fixture/test-folds' : 'fixture/test-storage';
+        $folder = basename($helper);
+        copyTree(__DIR__ . '/runtime/' . ($trace ? 'fold-probe' : 'keystore-fixture'), "$out/$folder");
         $manifest = readJson("$project/composer.json");
         array_unshift($manifest->repositories, [
             'type' => 'path',
-            'url' => '../test-storage',
+            'url' => "../$folder",
             'options' => ['symlink' => false, 'reference' => 'config', 'versions' => [$helper => '1.0.0']],
         ]);
         $manifest->require->$helper = '1.0.0';

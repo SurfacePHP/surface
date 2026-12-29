@@ -47,7 +47,10 @@ export SURFACE_SDK="$cli" SURFACE_PLAYWRIGHT="$RUNNER_TEMP/browser/node_modules/
 SURFACE_CHROMIUM="$(command -v google-chrome)"
 SURFACE_TEST_MAGICK="$(command -v magick)"
 export SURFACE_CHROMIUM SURFACE_TEST_MAGICK SURFACE_TEST_STUDIO_DEB=1
-php "$tests/studio-browser.php" "$out/studio" "$kit/start-studio.sh"
-php "$scripts/rc6-shortcut.php" "$out/shortcut"
+status=0
+php "$tests/studio-browser.php" "$out/studio" "$kit/start-studio.sh" || status=1
+php "$scripts/rc6-shortcut.php" "$out/shortcut" || status=1
+php "$scripts/rc6-links.php" "$out/links" || status=1
 sha256sum --quiet -c SHA256SUMS
+[[ $status == 0 ]]
 echo 'PASS Linux clean kit, Android APK, Studio ZIP and DEB'

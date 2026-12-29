@@ -79,6 +79,19 @@ function windowTest(): void
         }
         $same = hash_file('sha256', ARTIFACTS . '/Protect.png') === hash_file('sha256', ARTIFACTS . '/panes.png');
         writeJson(ARTIFACTS . ($same ? '/hinge-unchanged.json' : '/hinge-unreadable.json'), ['status' => 'FAIL']);
+        // Keep the original timeout. Record whether a separate input or a second
+        // geometry notification makes an already-delivered feature visible.
+        tap(...button(0, 'Dim'));
+        usleep(1000000);
+        capture('after-input');
+        deviceShell('settings', 'put', 'global', 'display_features', 'hinge-[524,0,556,2400]-flat');
+        usleep(1500000);
+        capture('after-second-hinge');
+        deviceShell('wm', 'user-rotation', 'lock', '1');
+        usleep(1500000);
+        deviceShell('wm', 'user-rotation', 'lock', '0');
+        usleep(2000000);
+        capture('after-rotation');
         throw $error;
     }
     ensure($display[0] > 550, 'Detail crossed hinge');

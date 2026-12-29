@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   native:
-    if: github.repository == 'SurfacePHP/surface' && github.event.repository.private == false && contains(github.event.head_commit.message, '[adaptive]')
+    if: github.repository == 'SurfacePHP/surface' && github.event.repository.private == false && contains(github.event.head_commit.message, '[fold-trace]')
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -15,7 +15,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ci/rc/1.0.0-rc.6
           persist-credentials: false
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
         with:
@@ -23,11 +22,17 @@ jobs:
           extensions: zip, mbstring
           coverage: none
           tools: composer:v2
-      - name: Verify the exact SDK and original test sources
+      - name: Verify the exact SDK and review the diagnostic test overlay
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          test "$(git rev-parse HEAD)" = "$SDK_SHA"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git fetch --no-tags --depth=1 https://github.com/SurfacePHP/surface.git "$SDK_SHA"
+          test "$(git rev-parse FETCH_HEAD)" = "$SDK_SHA"
+          git diff --exit-code "$SDK_SHA" HEAD -- platform runtime nsh-backend src examples
+          git diff --exit-code "$SDK_SHA" HEAD -- tests ':!tests/rc-kit.php' ':!tests/android-apps.php' \
+            ':!tests/android-adaptive.php' ':!tests/runtime/fold-probe'
+          php -l tests/android-apps.php tests/android-adaptive.php
           php scripts/rc-source.php ci/rc/1.0.0-rc.6
           gh api repos/SurfacePHP/surface/actions/jobs/162822032657 | jq -e '
             .name=="sdk / linux" and .conclusion=="success" and .head_sha==env.SDK_SHA and .run_id==52613453353'
@@ -84,6 +89,9 @@ jobs:
                 if [[ -s "$dir/$case/$marker.json" ]]; then echo "$case: $marker"; fi
               done
               grep -Eo 'Window layout extension unavailable|Cannot read folding features|Activity configuration changed without recreation|Activity create' "$dir/$case/logcat.txt" || true
+              if [[ "$case" == window ]]; then
+                grep -Eo 'FoldTrace .*' "$dir/$case/logcat.txt"
+              fi
               for shot in "$dir/$case"/*.png; do
                 [[ -s "$shot" && "${shot##*/}" != failure.png ]] || continue
                 echo "$case/${shot##*/}"
@@ -111,5 +119,6 @@ jobs:
             sample-*/profiles/results.json
             sample-*/profiles/profiles/android-native-main/results.json
             sample-*/profiles/profiles/android-native-main/window/hinge-*.json
+            sample-*/profiles/profiles/android-native-main/window/after-*.png
           retention-days: 7
           if-no-files-found: error
