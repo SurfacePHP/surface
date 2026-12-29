@@ -246,14 +246,16 @@ function buildAndroidApp(string $cli, string $out, string $name, array $env): ar
     $trace = $name === 'window' && is_file(__DIR__ . '/runtime/fold-probe/composer.json');
     if ($trace) {
         $file = "$project/app.php";
-        $code = str_replace('$screen = App::screen();', <<<'PHP'
+        $observer = <<<'PHP'
             $screen = App::screen();
                 $trace = getenv('SURFACE_DATA_DIR') . '/fold-count';
                 $features = $screen?->foldingFeatures ?? [];
                 file_put_contents($trace, (string) count($features));
-            PHP, file_get_contents($file), $hits);
+            PHP;
+        $code = str_replace('$screen = App::screen();', $observer, file_get_contents($file), $hits);
         ensure($hits === 1, 'Window example changed');
-        file_put_contents($file, $code . "\n\\Surface\\Native::request('test_folds', 'observe')->then(static fn() => null);\n");
+        $request = "\\Surface\\Native::request('test_folds', 'observe')->then(static fn() => null);";
+        file_put_contents($file, "$code\n$request\n");
     }
     if ($name === 'storage' || $trace) {
         $helper = $trace ? 'fixture/test-folds' : 'fixture/test-storage';

@@ -98,10 +98,11 @@ foreach (array_keys(RC_TARGETS) as $target) {
     $docs = rcKitNames(rcKitDocuments($target));
     $entries = array_map(static fn($path) => ROOT . "/$path", $docs) + rcGuideEntries();
     $project = rcShortcutProject($entries);
-    ensure($project['examples/nsh-shortcut/app.php'] === $entries['examples/nsh-shortcut.php']
-        && str_contains(str_replace('\\', '/', $project['START-HERE.md']->bytes),
-            $target === 'windows-x64' ? 'run ./examples/nsh-shortcut`' : 'run examples/nsh-shortcut'),
-        'Shortcut needs a project directory');
+    $command = $target === 'windows-x64' ? 'run ./examples/nsh-shortcut' : 'run examples/nsh-shortcut';
+    $guideText = str_replace('\\', '/', $project['START-HERE.md']->bytes);
+    $end = $target === 'linux-x64' ? "\n" : '`';
+    ensure(str_contains($guideText, $command . $end), 'Shortcut needs a project directory');
+    ensure($project['examples/nsh-shortcut/app.php'] === $entries['examples/nsh-shortcut.php'], 'Wrong shortcut');
     $entries = $project + $entries;
     rcRefuse(fn() => rcShortcutProject($entries), 'Shortcut project already exists');
     ensure(rcGuideLinks($entries) >= 50, 'Incomplete local link checks');
