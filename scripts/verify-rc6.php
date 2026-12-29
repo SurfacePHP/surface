@@ -265,6 +265,15 @@ if ($benchmark) {
         && hash_file('sha256', "$kit/install.sh") === hash_file('sha256', ROOT . '/installer/install.sh'),
         'Different installer or SDK manifest');
     $result = compact('sdk');
+} elseif (str_starts_with($suite, 'replay-')) {
+    require_once __DIR__ . '/rc6-rebuild.php';
+    $target = substr($suite, 7);
+    $pins = [];
+    foreach (rebuildInputs($target) as $name) {
+        candidateArtifact($source, $name, $root);
+        $pins[$name] = hash_file('sha256', "$root/$name/receipt.json");
+    }
+    $result = compact('target', 'pins');
 } elseif ($suite === 'samples') {
     require_once __DIR__ . '/rc6-samples.php';
     $result = checkSamples($root);

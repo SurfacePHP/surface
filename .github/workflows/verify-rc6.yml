@@ -93,7 +93,7 @@ jobs:
       matrix:
         # Larger checks are requested independently as each producer finishes.
         suite: >-
-          ${{ fromJSON(format('["catalog","split","rc-macos-probes","mobile-android","mobile-ios"{0}{1}{2}{3}{4}{5}{6}{7}]',
+          ${{ fromJSON(format('["catalog","split","rc-macos-probes","mobile-android","mobile-ios"{0}{1}{2}{3}{4}{5}{6}{7}{8}{9}{10}]',
               contains(github.event.head_commit.message, '[linux-kit]') && ',"linux-x64"' || '',
               contains(github.event.head_commit.message, '[windows-kit]') && ',"windows-x64"' || '',
               contains(github.event.head_commit.message, '[profiles]') && ',"profiles"' || '',
@@ -103,7 +103,10 @@ jobs:
               contains(github.event.head_commit.message, '[extended]') && ',"extended"' || '',
               contains(github.event.head_commit.message, '[runs]') && ',"runs"' || '',
               contains(github.event.head_commit.message, '[sources]') && ',"sources"' || '',
-              contains(github.event.head_commit.message, '[samples]') && ',"samples"' || '')) }}
+              contains(github.event.head_commit.message, '[samples]') && ',"samples"' || '',
+              contains(github.event.head_commit.message, '[replay-win]') && ',"replay-windows-x64"' || '',
+              contains(github.event.head_commit.message, '[replay-mac]') && ',"replay-macos-arm64"' || '',
+              contains(github.event.head_commit.message, '[replay-linux]') && ',"replay-linux-x64"' || '')) }}
     env:
       TZ: UTC
       SUITE: ${{ matrix.suite }}
@@ -130,7 +133,7 @@ jobs:
           php -l observer/scripts/verify-rc6.php observer/scripts/rc6-{profiles,guides,runs,restore,samples,rebuild}.php
           php observer/scripts/rc-source.php ci/rc/1.0.0-rc.6
           php candidate/scripts/rc-source.php ci/rc/1.0.0-rc.6
-          if [[ "$SUITE" == catalog || "$SUITE" == *-x64 || "$SUITE" == macos-arm64 ]]; then
+          if [[ "$SUITE" == catalog || "$SUITE" == *-x64 || "$SUITE" == *macos-arm64 ]]; then
             php observer/tests/rc-kit.php
             (cd candidate && php ../observer/scripts/rc6-rebuild-test.php)
           fi
@@ -158,6 +161,30 @@ jobs:
           php -d date.timezone=UTC -d memory_limit=768M ../observer/scripts/verify-rc6.php "$SUITE" "$RUNNER_TEMP/verify"
           git diff --exit-code
           test -z "$(git status --porcelain=v1 -uall)"
+      - name: Rebuild the original kit and report without network access
+        if: startsWith(matrix.suite, 'replay-')
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          target="${SUITE#replay-}"
+          cache="$RUNNER_TEMP/verify"
+          mkdir "$RUNNER_TEMP/replay"
+          mapfile -t pins < <(jq -r '.result.pins | to_entries[] | "\(.key)=\(.value)"' "$cache/verified/$SUITE.json")
+          sudo -n /usr/bin/unshare --net /bin/bash -euc '
+            /usr/sbin/ip link set lo up
+            exec /usr/bin/setpriv --reuid="$1" --regid="$2" --init-groups --bounding-set=-all \
+              --inh-caps=-all --ambient-caps=-all --no-new-privs -- /usr/bin/env -i \
+              "SURFACE_TEST_LOOPBACK_NS=$(readlink /proc/self/ns/net)" "${@:3}"
+          ' isolated "$UID" "$(id -g)" "HOME=$HOME" "PATH=$PATH" LANG=C.UTF-8 TZ=UTC \
+            /bin/bash tests/loopback-only.sh php -d date.timezone=UTC -d memory_limit=768M \
+            ../observer/scripts/rc6-rebuild.php "$target" "$cache" "$RUNNER_TEMP/replay" "${pins[@]}"
+          git diff --exit-code
+          test -z "$(git status --porcelain=v1 -uall)"
+          cd "$RUNNER_TEMP/replay/SurfacePHP-1.0.0-rc.6-$target"
+          sha256sum --strict -c SHA256SUMS
+          cat SHA256SUMS
+          cp SHA256SUMS "$cache/verified/$target.sha256"
+          cp "$target.json" "$cache/verified/"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: verified-${{ matrix.suite }}-${{ env.SHA }}
