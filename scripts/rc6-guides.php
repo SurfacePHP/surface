@@ -61,14 +61,32 @@ function rcGuideLinks(array $entries): int
     return $count;
 }
 
+function rcShortcutProject(array $entries): array
+{
+    $path = 'examples/nsh-shortcut/app.php';
+    ensure(!isset($entries[$path]), 'Shortcut project already exists');
+    $updates = [$path => $entries['examples/nsh-shortcut.php']];
+    foreach (['START-HERE.md', 'docs/release-1.0.0.md', 'docs/wiki/Native-API.md'] as $name) {
+        $text = file_get_contents($entries[$name]);
+        $text = str_replace(['run examples/nsh-shortcut.php', 'run .\examples\nsh-shortcut.php'],
+            ['run examples/nsh-shortcut', 'run .\examples\nsh-shortcut'], $text, $count);
+        ensure($count === 1, "Review shortcut command: $name");
+        $updates[$name] = new RcKitText(str_replace('(examples/nsh-shortcut.php)', "($path)", $text));
+    }
+    return $updates;
+}
+
 function rcCompleteGuides(array &$entries, array &$result, string $snapshot, object $source): void
 {
     $inputs = rcVerifyCheckout($snapshot, $source->sha, RC_GUIDES);
     $guides = rcGuideEntries();
     ensure(!array_intersect_key($entries, $guides), 'Kit guide would overwrite an existing file');
-    $entries += $guides;
+    $guides += rcShortcutProject($entries);
+    $entries = $guides + $entries;
     $result['inputs'] += $inputs;
-    $result['files'] += rcKitHashes($guides, new RcStream());
+    $result['files'] = rcKitHashes($guides, new RcStream()) + $result['files'];
+    ensure($result['files']['examples/nsh-shortcut/app.php'] === $result['inputs']['examples/nsh-shortcut.php'],
+        'Changed shortcut project');
     ksort($result['inputs'], SORT_STRING);
     ksort($result['files'], SORT_STRING);
     $result['guideLinks'] = rcGuideLinks($entries);

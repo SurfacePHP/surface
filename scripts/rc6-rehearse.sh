@@ -30,6 +30,7 @@ sh start-studio.sh --install-only
 read -r version digest < install-linux-x64.txt
 cli="$HOME/SurfacePHP-$version/sdk/surface"
 [[ "$("$cli" --version)" == "SurfacePHP 1.0.0-rc.6" ]]
+"$cli" check examples/nsh-shortcut | grep -F 'Unassigned'
 work="$(mktemp -d)"
 "$cli" new "$work/App"
 cd "$work/App"

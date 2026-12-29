@@ -70,6 +70,10 @@ jobs:
             }
           }
           Confirm-Checksums
+          $sdk = Join-Path $out 'shortcut-sdk'
+          .\install.ps1 -From $PWD.Path -Destination $sdk
+          $check = & "$sdk/surface.cmd" check .\examples\nsh-shortcut | Out-String
+          if ($LASTEXITCODE -ne 0 -or -not $check.Contains('Unassigned')) { throw 'Shortcut project failed' }
           $work = Join-Path $out 'portable'
           .\checks\windows-kit.ps1 -Release $PWD.Path -Work $work -Runtime
           $result = Get-Content (Join-Path $work 'runtime.json') -Raw | ConvertFrom-Json

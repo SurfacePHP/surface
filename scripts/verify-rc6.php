@@ -9,6 +9,8 @@ const PLUGINS_RUN = 52613453366;
 const EXTRA_RUN = 52618932380;
 const EXTRA_CATALOG = 'ddd3f646d8403da1585df98f3274de75bb8630449189f74ce75f729d4451422a';
 const PROFILE_RUN = 52618144829;
+const WEB_RUN = 52613550276;
+const GO_RUN = 52613550187;
 const BASELINE = '04e12d9d4d29e58d577efb34daad36ff1ce3fb95';
 const BASELINE_RUN = 52603559517;
 const GENERATION = 'e356f6522c1ac3e4d6cb8d5d2e85a5ef7145b5da1af886cd0dc1ab4e807251fa';
@@ -16,14 +18,17 @@ const LINUX_DOWNLOAD = '36da441b48671d458997f8867551962fd7be9255cbed570300a834c0
 require_once getcwd() . '/scripts/rc-kit.php';
 require_once ROOT . '/packages/mobile/check.php';
 
-function originalJob(object $source, int $id, string $name, string $runner): array
+function originalJob(object $source, int $id, string $name, string $runner, ?array $checks = null): array
 {
+    static $runs = [], $history = [], $artifacts = [];
     [$workflow, $file, $event] = match ($id) {
+        WEB_RUN => [446470115, 'native-sdk', 'workflow_dispatch'],
+        GO_RUN => [446470113, 'android-native', 'workflow_dispatch'],
         PROFILE_RUN => [460705971, 'desktop-probes', 'workflow_dispatch'],
         PLUGINS_RUN, EXTRA_RUN => [470483903, 'v1-plugins', 'push'],
         PRODUCER, BASELINE_RUN => [RC_WORKFLOW, 'rc', 'push'],
     };
-    $run = rcGet("runs/$id");
+    $run = $runs[$id] ??= rcGet("runs/$id");
     rcRepository($run);
     ensure($run->id === $id && $run->head_sha === $source->sha && $run->head_commit->tree_id === $source->tree
         && $run->head_branch === $source->branch && $run->event === $event
@@ -31,7 +36,8 @@ function originalJob(object $source, int $id, string $name, string $runner): arr
         && $run->run_attempt >= 1 && $run->run_attempt <= 10, 'Wrong producer');
     $latest = null;
     for ($attempt = $run->run_attempt; $attempt >= 1; --$attempt) {
-        $job = rcOne(rcList(rcGet("runs/$id/attempts/$attempt/jobs?per_page=100"), 'jobs'), $name);
+        $jobs = $history[$id][$attempt] ??= rcList(rcGet("runs/$id/attempts/$attempt/jobs?per_page=100"), 'jobs');
+        $job = rcOne($jobs, $name);
         ensure($job->run_attempt === $attempt && $job->run_id === $id && $job->head_sha === $source->sha
             && $job->head_branch === $source->branch && $job->labels === [$runner]
             && $job->status === 'completed' && $job->conclusion === 'success'
@@ -46,7 +52,7 @@ function originalJob(object $source, int $id, string $name, string $runner): arr
             'Invalid copied job');
     }
     ensure($attempt >= 1 && rcTimestamp($job->created_at) <= rcTimestamp($job->started_at), 'No original execution');
-    $steps = match ($id) {
+    $steps = $checks ?? match ($id) {
         PROFILE_RUN => ['Check the public Linux SDK producer and exact commit', 'Prepare test dependencies',
             'Test the public release in a disposable loopback namespace'],
         PLUGINS_RUN, EXTRA_RUN => $name === 'catalogs'
@@ -57,10 +63,11 @@ function originalJob(object $source, int $id, string $name, string $runner): arr
         default => rcJobPolicy(false)[$name][1],
     };
     foreach ($steps as $step) {
-        ensure(rcOne($job->steps, $step)->conclusion === 'success', "Missing step: $step");
+        $item = rcOne($job->steps, $step);
+        ensure($item->status === 'completed' && $item->conclusion === 'success', "Missing step: $step");
     }
-    $artifacts = rcList(rcGet("runs/$id/artifacts?per_page=100"), 'artifacts');
-    return [$run, $job, array_filter($artifacts, fn($item) => rcTimestamp($item->created_at) >= rcTimestamp($job->started_at)
+    $items = $artifacts[$id] ??= rcList(rcGet("runs/$id/artifacts?per_page=100"), 'artifacts');
+    return [$run, $job, array_filter($items, fn($item) => rcTimestamp($item->created_at) >= rcTimestamp($job->started_at)
         && rcTimestamp($item->created_at) <= rcTimestamp($job->completed_at))];
 }
 
@@ -92,6 +99,10 @@ function candidateArtifact(object $source, string $name, string $root, int $id =
             && $receipt->artifact->id === 18180583563
             && $receipt->artifact->digest === 'sha256:a638b064ce2c6a4a90abc39bf761adb4ee413307803c7fe24f12712f5933f6d5',
             'Different benchmark baseline');
+    } elseif ($name === 'rc-ios-probes') {
+        ensure($job->id === 162831993801 && $receipt->artifact->id === 18188485584
+            && $receipt->artifact->digest === 'sha256:93d884d039bf1a1da8411c41730fefbf00563de3cc09039e5772d59f7f4f8c95',
+            'Different iOS probes');
     } elseif ($name === 'linux-sdk') {
         ensure($job->id === 162822032657 && $receipt->artifact->id === 18185907577
             && $receipt->artifact->digest === 'sha256:' . LINUX_DOWNLOAD,
@@ -246,6 +257,10 @@ if ($benchmark) {
         && hash_file('sha256', "$kit/install.sh") === hash_file('sha256', ROOT . '/installer/install.sh'),
         'Different installer or SDK manifest');
     $result = compact('sdk');
+} elseif ($suite === 'runs') {
+    require_once __DIR__ . '/rc6-profiles.php';
+    require_once __DIR__ . '/rc6-runs.php';
+    $result = runProof($source);
 } elseif ($suite === 'catalog') {
     $result = catalogProof($root, candidateArtifact($source, 'rc-catalog', $root));
     $result['php'] = rcFetchRun($source, 52613453436, true);
