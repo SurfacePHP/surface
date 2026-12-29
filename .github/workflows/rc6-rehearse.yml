@@ -1,0 +1,91 @@
+name: Rehearse RC.6 from the verified offline ZIPs
+on:
+  push:
+    branches: [ci/verify-rc6]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  clean:
+    if: >-
+      github.repository == 'SurfacePHP/surface' && github.event.repository.private == false &&
+      (contains(github.event.head_commit.message, '[clean-linux]') || contains(github.event.head_commit.message, '[clean-windows]'))
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: >-
+          ${{ fromJSON(contains(github.event.head_commit.message, '[clean-linux]') &&
+            (contains(github.event.head_commit.message, '[clean-windows]') && '["linux-x64","windows-x64"]' || '["linux-x64"]')
+            || '["windows-x64"]') }}
+    runs-on: ${{ matrix.platform == 'linux-x64' && 'ubuntu-24.04' || 'windows-2022' }}
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.5'
+          extensions: zip, mbstring, ffi
+          coverage: none
+      - name: Check source and rehearsal scripts
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --exit-code
+          php -l scripts/rc6-rehearse.php
+          bash -n scripts/rc6-rehearse.sh
+      - name: Verify the archive producer and extract both ZIP layers into a fresh workspace
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: php scripts/rc6-rehearse.php ${{ matrix.platform }}
+      - name: Prepare the test display, Android tools and browser
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libsecret-1-0 libgtk-4-1 libwebkitgtk-6.0-4 libasound2t64 \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good xvfb xauth at-spi2-core mesa-vulkan-drivers \
+            libzip4t64 libonig5 libsodium23 libcurl4t64 libicu74 imagemagick tesseract-ocr tesseract-ocr-rus \
+            zbar-tools qrencode fonts-dejavu-core
+          bash tests/ci-image-tools.sh
+          cargo build --locked --manifest-path tests/x11/Cargo.toml --target-dir tests/x11/target
+          npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund --ignore-scripts --no-save playwright@1.64.1
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Run the documented Linux commands with only loopback networking
+        if: runner.os == 'Linux'
+        run: bash scripts/rc6-rehearse.sh
+      - name: Verify the extracted Windows kit and run the documented portable checks
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:RUNNER_TEMP 'rehearsal'
+          Set-Location -LiteralPath (Join-Path $out 'clean/SurfacePHP-1.0.0-rc.6-windows-x64')
+          function Confirm-Checksums {
+            Get-Content -LiteralPath .\SHA256SUMS | ForEach-Object {
+              $hash, $name = $_ -split '  ', 2
+              if ((Get-FileHash -Algorithm SHA256 -LiteralPath $name).Hash -ne $hash) {
+                throw "Different file: $name"
+              }
+            }
+          }
+          Confirm-Checksums
+          $work = Join-Path $out 'portable'
+          .\checks\windows-kit.ps1 -Release $PWD.Path -Work $work -Runtime
+          $result = Get-Content (Join-Path $work 'runtime.json') -Raw | ConvertFrom-Json
+          if ($result.status -cne 'PASS' -or $result.cases.Count -ne 7 -or
+              ($result.cases.case -join ',') -cne 'counter,extensions,device,create,isolated,restart-and-remove,absent' -or
+              @($result.cases | Where-Object status -cne 'PASS').Count -ne 0) { throw 'Incomplete Windows runtime observations' }
+          Confirm-Checksums
+          Write-Host 'PASS Windows clean kit, seven portable launches'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: clean-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/rehearsal/input.json
+            ${{ runner.temp }}/rehearsal/device/results.json
+            ${{ runner.temp }}/rehearsal/studio/observations.json
+            ${{ runner.temp }}/rehearsal/portable/runtime.json
+          retention-days: 14
+          if-no-files-found: error

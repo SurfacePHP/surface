@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ $# == 0 ]]; then
+    [[ "$UID" != 0 && "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_REPOSITORY" == SurfacePHP/surface ]]
+    exec sudo -n /usr/bin/unshare --net /bin/bash -euc '
+        /usr/sbin/ip link set lo up
+        exec /usr/bin/setpriv --reuid="$1" --regid="$2" --init-groups --bounding-set=-all \
+            --inh-caps=-all --ambient-caps=-all --no-new-privs -- /usr/bin/env -i "${@:3}"
+    ' isolated "$UID" "$(id -g)" "HOME=$RUNNER_TEMP/rehearsal/home" "PATH=$PATH" "LANG=C.UTF-8" \
+        "ANDROID_HOME=$ANDROID_HOME" "JAVA_HOME=$JAVA_HOME" "RUNNER_TEMP=$RUNNER_TEMP" \
+        "COMPOSER_DISABLE_NETWORK=1" "CARGO_NET_OFFLINE=true" "OMP_THREAD_LIMIT=1" "MAGICK_THREAD_LIMIT=1" \
+        "SURFACE_TEST_XVFB=/usr/bin/Xvfb" /bin/bash "$0" "$(readlink /proc/self/ns/net)"
+fi
+[[ $# == 1 && "$UID" != 0 && "$(readlink /proc/self/ns/net)" != "$1" && "$(ip -o link show | cut -d: -f2)" == " lo" &&
+    -z "$(ip route show)" && "$HOME" == "$RUNNER_TEMP/rehearsal/home" ]]
+umask 077
+mkdir "$HOME"
+out="$RUNNER_TEMP/rehearsal"
+tests="$PWD/tests"
+kit="$out/clean/SurfacePHP-1.0.0-rc.6-linux-x64"
+cd "$kit"
+sha256sum --quiet -c SHA256SUMS
+sh verify.sh
+sh verify.sh --package files --package clipboard
+sh verify.sh --combined-only
+php checks/acceptance.php . --platform linux --package device --report "$out/device"
+jq -e '.counts=={"PASS":6} and .tests["linux/device"].status=="PASS"' "$out/device/results.json"
+sh start-studio.sh --install-only
+read -r version digest < install-linux-x64.txt
+cli="$HOME/SurfacePHP-$version/sdk/surface"
+[[ "$("$cli" --version)" == "SurfacePHP 1.0.0-rc.6" ]]
+work="$(mktemp -d)"
+"$cli" new "$work/App"
+cd "$work/App"
+"$cli" plugin add device
+cp "$kit/examples/device/app.php" app.php
+"$cli" check
+SURFACE_ANDROID_APP_ID=dev.example.device SURFACE_ANDROID_LABEL=Device \
+    "$cli" build . "$work/device.apk" --platform android
+unzip -tq "$work/device.apk"
+sha256sum "$work/device.apk"
+cd "$kit"
+export SURFACE_SDK="$cli" SURFACE_PLAYWRIGHT="$RUNNER_TEMP/browser/node_modules/playwright"
+SURFACE_CHROMIUM="$(command -v google-chrome)"
+SURFACE_TEST_MAGICK="$(command -v magick)"
+export SURFACE_CHROMIUM SURFACE_TEST_MAGICK SURFACE_TEST_STUDIO_DEB=1
+php "$tests/studio-browser.php" "$out/studio" "$kit/start-studio.sh"
+sha256sum --quiet -c SHA256SUMS
+echo 'PASS Linux clean kit, Android APK, Studio ZIP and DEB'
