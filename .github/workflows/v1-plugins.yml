@@ -5,7 +5,36 @@ on:
 permissions:
   contents: read
 jobs:
+  catalogs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    outputs:
+      base: ${{ steps.digest.outputs.base }}
+      extra: ${{ steps.digest.outputs.extra }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.5'
+          extensions: zip
+      - id: digest
+        env:
+          TZ: UTC
+        run: |
+          php -d date.timezone=UTC scripts/package-catalog.php delivery/catalog --dev-client tools/local-dev-client
+          php -d date.timezone=UTC scripts/package-catalog.php delivery/extra --additional packages/versions.json
+          echo "base=$(sha256sum delivery/catalog/catalog.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "extra=$(sha256sum delivery/extra/catalog.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: public-plugin-catalogs
+          path: delivery
+          if-no-files-found: error
+          retention-days: 7
   packages:
+    needs: catalogs
     strategy:
       fail-fast: false
       matrix:
@@ -29,7 +58,14 @@ jobs:
           php-version: '8.5'
           extensions: ffi, zip, fileinfo, openssl
           tools: composer:v2
-      - run: |
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: public-plugin-catalogs
+          path: delivery
+      - env:
+          BASE_SHA: ${{ needs.catalogs.outputs.base }}
+          EXTRA_SHA: ${{ needs.catalogs.outputs.extra }}
+        run: |
           composer install --no-dev --no-interaction --prefer-dist
           git ls-files -z -- 'packages/*.php' | xargs -0 -n 50 php -l
           for manifest in packages/*/composer.json; do
@@ -37,6 +73,7 @@ jobs:
           done
           php packages/check.php
           php packages/managed.php
+          php packages/managed.php delivery "$BASE_SHA" "$EXTRA_SHA"
           for test in packages/*/tests/api.php; do
             php "$test"
           done

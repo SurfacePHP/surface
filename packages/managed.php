@@ -15,10 +15,40 @@ directory($project);
 foreach (['cli.php', 'plugins.php', 'local-plugins.php'] as $script) {
     ensure(copy(ROOT . "/scripts/$script", "$sdk/$script"), "Cannot stage $script");
 }
-buildCatalog(["$root/catalog", 'dev-client' => ROOT . '/tools/local-dev-client']);
-buildCatalog(["$root/extra", 'additional' => __DIR__ . '/versions.json']);
+if ($argc === 1) {
+    buildCatalog(["$root/catalog", 'dev-client' => ROOT . '/tools/local-dev-client']);
+    buildCatalog(["$root/extra", 'additional' => __DIR__ . '/versions.json']);
+} else {
+    ensure($argc === 4, 'Supply the catalog root and both producer digests');
+    foreach (['catalog' => $argv[2], 'extra' => $argv[3]] as $dir => $digest) {
+        $source = "$argv[1]/$dir";
+        ensure(!is_link($source) && preg_match('/^[0-9a-f]{64}$/D', $digest)
+            && hash_file('sha256', "$source/catalog.json") === $digest, "Wrong producer digest: $dir");
+        foreach (filesIn($source) as $name => $file) {
+            ensure($name === 'catalog.json' || preg_match('~^packages/[a-z0-9.-]+\.zip$~D', $name), "Unexpected file: $name");
+            directory(dirname("$root/$dir/$name"));
+            ensure(copy($file, "$root/$dir/$name"), "Cannot copy $name");
+        }
+        echo "Producer catalog $dir: $digest\n";
+    }
+}
 $base = readJson("$root/catalog/catalog.json");
 $extra = readJson("$root/extra/catalog.json");
+$versions = readJson(ROOT . '/scripts/component-versions.json');
+ensure($base->sdk === $versions->sdk && $extra->sdk === $versions->sdk, 'Wrong catalog SDK');
+$public = (array) $versions->plugins + ['dev-client' => $versions->{'dev-client'}];
+$additional = (array) readJson(__DIR__ . '/versions.json');
+foreach (['catalog' => [$base, $public], 'extra' => [$extra, $additional]] as $dir => [$index, $pins]) {
+    ensure(count((array) $index->packages) === count($pins)
+        && count(iterator_to_array(filesIn("$root/$dir"))) === count($pins) + 1, "Wrong inventory: $dir");
+    foreach ($pins as $key => $version) {
+        $slug = basename($key);
+        $entry = $index->packages->{"surfacephp/$slug"};
+        $file = "$root/$dir/packages/$slug-$version.zip";
+        ensure($entry->version === $version && hash_file('sha256', $file) === $entry->sha256, "Wrong producer ZIP: $slug");
+        checkSourceZip($file);
+    }
+}
 $candidates = array_keys((array) $extra->packages);
 $packages = (array) $base->packages + (array) $extra->packages;
 ensure(count($packages) === count((array) $base->packages) + count($candidates), 'Overlapping catalogs');
