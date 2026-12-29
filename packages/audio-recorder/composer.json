@@ -1,0 +1,24 @@
+{
+    "name": "surfacephp/audio-recorder",
+    "description": "Foreground AAC microphone recording for Android and iOS",
+    "type": "library",
+    "license": "MIT",
+    "require": {"php": "^8.4", "surfacephp/surface": ">=1.0.0-rc.3 <2.0"},
+    "autoload": {"psr-4": {"Surface\\AudioRecorder\\": "src/"}},
+    "extra": {
+        "surfacephp": {
+            "plugin": "audio_recorder",
+            "desktopPlatforms": [],
+            "android": {
+                "class": "dev.surfacephp.plugins.recorder.Recorder",
+                "sources": "android",
+                "permissions": ["android.permission.RECORD_AUDIO"],
+                "features": ["android.hardware.microphone"]
+            },
+            "ios": {
+                "frameworks": ["AVFoundation"],
+                "infoPlist": {"NSMicrophoneUsageDescription": "Record audio notes when you tap Record."}
+            }
+        }
+    }
+}

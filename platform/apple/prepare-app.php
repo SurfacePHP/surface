@@ -171,12 +171,17 @@ if (str_starts_with($platform, 'iPhone')) {
         'UIInterfaceOrientationPortraitUpsideDown',
     ];
     foreach ($pluginInfo as $key => $value) {
-        if (in_array($key, ['NSCameraUsageDescription', 'NSLocationWhenInUseUsageDescription',
+        if (in_array($key, ['NSCameraUsageDescription', 'NSMicrophoneUsageDescription', 'NSMotionUsageDescription',
+            'NSLocationWhenInUseUsageDescription',
             'NSLocationAlwaysAndWhenInUseUsageDescription'], true)) {
             ensure(is_string($value) && trim($value) !== '', "Missing privacy description: $key");
             // Multiple features can share a permission. The app can explain all uses together.
             $purpose = getenv("SURFACE_APPLE_$key");
-            $info[$key] = $purpose === false ? ($info[$key] ?? $value) : $purpose;
+            if ($key === 'NSMicrophoneUsageDescription' && isset($info[$key]) && $purpose === false) {
+                $info[$key] .= ' ' . $value;
+            } else {
+                $info[$key] = $purpose === false ? ($info[$key] ?? $value) : $purpose;
+            }
             continue;
         }
         ensure(!isset($info[$key]) && !preg_match('/^(CFBundle|NSAppTransportSecurity)/', $key),

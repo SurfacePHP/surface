@@ -83,11 +83,18 @@ jobs:
           sudo apt-get install -y --no-install-recommends zbar-tools qpdf poppler-utils fonts-dejavu-core
           php packages/pdf/tests/api.php /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
           bash packages/qr-generator/tests/decode.sh
-          javac -cp "$ANDROID_HOME/platforms/android-35/android.jar" -d "$RUNNER_TEMP/classes" \
+          google=https://dl.google.com/dl/android/maven2/com/google/android
+          curl -fsSL --retry 3 "$google/play/review/2.0.2/review-2.0.2.aar" -o "$RUNNER_TEMP/review.aar"
+          curl -fsSL --retry 3 "$google/gms/play-services-tasks/18.2.0/play-services-tasks-18.2.0.aar" -o "$RUNNER_TEMP/tasks.aar"
+          echo "1602026678231dba0f7482d1244e45ff83d9ff22fc8b6d6be8961228ac7a32dd  $RUNNER_TEMP/review.aar" | sha256sum -c -
+          echo "7f2aaa8f502068eaf54356ca92aec04271d6e7c416c52c45c0d23440fcbd1654  $RUNNER_TEMP/tasks.aar" | sha256sum -c -
+          for lib in review tasks; do unzip -p "$RUNNER_TEMP/$lib.aar" classes.jar > "$RUNNER_TEMP/$lib.jar"; done
+          javac -proc:none --release 11 -cp "$ANDROID_HOME/platforms/android-35/android.jar:$RUNNER_TEMP/review.jar:$RUNNER_TEMP/tasks.jar" -d "$RUNNER_TEMP/classes" \
             platform/android/SurfacePlugin.java packages/*/android/dev/surfacephp/plugins/*/*.java
+          php tests/apple-privacy.php
       - if: runner.os == 'macOS'
         run: |
-          for package in battery path-provider timezone; do
+          for package in battery path-provider timezone audio-recorder sensors geocoding image-cropper printing in-app-review; do
             xcrun --sdk iphonesimulator clang -target arm64-apple-ios17.0-simulator -fobjc-arc -fblocks \
               -Iplatform/apple/plugins -c "packages/$package/native/apple-mobile/Plugin.m" -o "$RUNNER_TEMP/$package.o"
           done
@@ -158,6 +165,11 @@ jobs:
           sdkmanager 'ndk;25.2.9519653' 'platforms;android-36' 'build-tools;36.0.0'
           echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/25.2.9519653" >> "$GITHUB_ENV"
           echo "SURFACE_PROFILE=dev" >> "$GITHUB_ENV"
+          curl -fsSL --retry 3 https://services.gradle.org/distributions/gradle-8.14.5-bin.zip -o "$RUNNER_TEMP/gradle.zip"
+          echo "6f74b601422d6d6fc4e1f9a1ab6522f642c2fdcbc15ae33ebd30ba3d7198e854  $RUNNER_TEMP/gradle.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          echo "GRADLE=$RUNNER_TEMP/gradle-8.14.5/bin/gradle" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
       - if: matrix.platform == 'android'
         uses: ./.github/actions/native-cache
         with:
@@ -176,8 +188,11 @@ jobs:
         run: |
           export SURFACE_ANDROID_PROJECT="$RUNNER_TEMP/mobile" SURFACE_ANDROID_OUTPUT="$PWD/dist/mobile-probes.apk"
           manifest=platform/android/AndroidManifest.xml
+          gradle=platform/android/libraries.gradle
           cp "$manifest" "$RUNNER_TEMP/original.xml"
-          trap 'cp "$RUNNER_TEMP/original.xml" "$manifest"' EXIT
+          cp "$gradle" "$RUNNER_TEMP/original.gradle"
+          trap 'cp "$RUNNER_TEMP/original.xml" "$manifest"; cp "$RUNNER_TEMP/original.gradle" "$gradle"' EXIT
+          sed -i '/buildTypes.release.minifyEnabled/a\    buildTypes.release.debuggable = true' "$gradle"
           sed -i 's/<application android:label=/<application android:debuggable="true" android:label=/' "$manifest"
           grep -q 'android:debuggable="true"' "$manifest"
           bash platform/android/build-apk.sh x86_64
@@ -187,7 +202,7 @@ jobs:
           SURFACE_ANDROID_PARTITION_MB: 2048
           SURFACE_ANDROID_EPHEMERAL: '1'
         run: |
-          git diff --exit-code -- platform/android/AndroidManifest.xml
+          git diff --exit-code -- platform/android/AndroidManifest.xml platform/android/libraries.gradle
           sudo chmod a+rw /dev/kvm
           if [[ ! -d "$ANDROID_SDK_ROOT/cmdline-tools/latest" ]]; then
             ln -s "$(dirname "$(dirname "$(command -v sdkmanager)")")" "$ANDROID_SDK_ROOT/cmdline-tools/latest"

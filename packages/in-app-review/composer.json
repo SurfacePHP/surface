@@ -1,0 +1,20 @@
+{
+    "name": "surfacephp/in-app-review",
+    "description": "Request a system review prompt or open the store listing",
+    "type": "library",
+    "license": "MIT",
+    "require": {"php": "^8.4", "surfacephp/surface": ">=1.0.0-rc.3 <2.0"},
+    "autoload": {"psr-4": {"Surface\\InAppReview\\": "src/"}},
+    "extra": {
+        "surfacephp": {
+            "plugin": "in_app_review",
+            "desktopPlatforms": [],
+            "android": {
+                "class": "dev.surfacephp.plugins.review.Review",
+                "sources": "android",
+                "maven": ["com.google.android.play:review:2.0.2"]
+            },
+            "ios": {"frameworks": ["StoreKit"]}
+        }
+    }
+}

@@ -4,15 +4,21 @@ declare(strict_types=1);
 
 use Surface\App;
 use Surface\AppInfo\AppInfo;
+use Surface\AudioRecorder\AudioRecorder;
 use Surface\Battery\Battery;
 use Surface\Cache\Cache;
 use Surface\Csv\Csv;
 use Surface\Geo\Geo;
+use Surface\Geocoding\Geocoding;
+use Surface\ImageCropper\ImageCropper;
+use Surface\InAppReview\InAppReview;
 use Surface\NativePluginException;
 use Surface\PathProvider\Paths;
 use Surface\Pdf\Pdf;
 use Surface\Preferences\Preferences;
+use Surface\Printing\Printing;
 use Surface\QrGenerator\QrGenerator;
+use Surface\Sensors\Sensors;
 use Surface\Text;
 use Surface\Timezone\Timezone;
 use Surface\UrlLauncher\UrlLauncher;
@@ -78,7 +84,8 @@ try {
         'zip' => extension_loaded('zip'),
         'openssl' => extension_loaded('openssl'),
     ];
-    $pending = array_fill_keys(['info', 'directory', 'battery', 'zone', 'paths'], true);
+    $pending = array_fill_keys(['info', 'directory', 'battery', 'zone', 'paths', 'audio', 'pauseError',
+        'geocoder', 'cancelGeo', 'crop', 'review', 'printing', 'sensors', 'sample'], true);
     $complete = static function (string $key, mixed $value, ?string $error = null) use (
         &$pending, &$result, $save, $pass,
     ): void {
@@ -105,6 +112,43 @@ try {
     };
     AppInfo::current(static fn(?AppInfo $info, ?string $error) => $complete('info', $info, $error));
     AppInfo::dataDirectory(static fn(?string $path, ?string $error) => $complete('directory', $path, $error));
+    // Never show a store, print, microphone or permission prompt in CI.
+    foreach ([
+        'audio' => AudioRecorder::status(),
+        'geocoder' => Geocoding::available(),
+        'cancelGeo' => Geocoding::cancel(),
+        'review' => InAppReview::backend(),
+        'printing' => Printing::available(),
+    ] as $key => $request) {
+        $request->then(static fn($value) => $complete($key, $value),
+            static fn(Throwable $error) => $complete($key, null, $error->getMessage()));
+    }
+    $pauseFailure = static fn(Throwable $e) => $complete('pauseError', $e instanceof NativePluginException ? $e->reason : null);
+    try {
+        AudioRecorder::pause()->then(static fn() => $complete('pauseError', null, 'Paused while idle'), $pauseFailure);
+    } catch (NativePluginException $error) {
+        $pauseFailure($error);
+    }
+    $pixels = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGP4z8DA8J8BAAf/Af8Bf4mnAAAAAElFTkSuQmCC', true);
+    ImageCropper::crop($pixels, 1, 0, 1, 1)->then(
+        static fn($png) => $complete('crop', $png),
+        static fn(Throwable $error) => $complete('crop', null, $error->getMessage()),
+    );
+    Sensors::available()->then(static function (array $available) use ($complete, $pass): void {
+        $complete('sensors', $available);
+        $kind = $pass === 1 ? 'accelerometer' : 'gyroscope';
+        if (!$available[$kind]) {
+            $complete('sample', 'unavailable');
+            return;
+        }
+        Sensors::read($kind, 5000)->then(
+            static fn($sample) => $complete('sample', $sample),
+            static fn(Throwable $error) => $complete('sample', null, $error->getMessage()),
+        );
+    }, static function (Throwable $error) use ($complete): void {
+        $complete('sensors', null, $error->getMessage());
+        $complete('sample', null);
+    });
     Timezone::device(1704067200)->then(
         static fn($zone) => $complete('zone', $zone),
         static fn(Throwable $e) => $complete('zone', null, $e->getMessage()),

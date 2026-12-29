@@ -136,8 +136,9 @@ if (isset($argv[4])) {
     ensure(!is_link($dest) && !file_exists($dest), 'Use a fresh mobile project');
     $mobile = array_diff_key((array) $extra->packages, array_flip(['surfacephp/archive', 'surfacephp/websocket']));
     ensure(array_map('basename', array_keys($mobile)) === [
-        'app-info', 'battery', 'cache', 'csv', 'geo', 'path-provider', 'pdf',
-        'preferences', 'qr-generator', 'timezone', 'url-launcher',
+        'app-info', 'audio-recorder', 'battery', 'cache', 'csv', 'geo', 'geocoding', 'image-cropper',
+        'in-app-review', 'path-provider', 'pdf', 'preferences', 'printing', 'qr-generator', 'sensors',
+        'timezone', 'url-launcher',
     ], 'Review the mobile package set');
     $cli(['remove', ...array_keys((array) $base->packages)]);
     $cli(['add', ...array_keys($mobile)]);

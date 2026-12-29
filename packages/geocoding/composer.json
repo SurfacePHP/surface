@@ -1,0 +1,16 @@
+{
+    "name": "surfacephp/geocoding",
+    "description": "System address and coordinate lookup for Android and iOS",
+    "type": "library",
+    "license": "MIT",
+    "require": {"php": "^8.4", "surfacephp/surface": ">=1.0.0-rc.3 <2.0"},
+    "autoload": {"psr-4": {"Surface\\Geocoding\\": "src/"}},
+    "extra": {
+        "surfacephp": {
+            "plugin": "geocoding",
+            "desktopPlatforms": [],
+            "android": {"class": "dev.surfacephp.plugins.geocoding.Geocoding", "sources": "android"},
+            "ios": {"frameworks": ["CoreLocation"]}
+        }
+    }
+}

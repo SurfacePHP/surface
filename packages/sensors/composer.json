@@ -1,0 +1,23 @@
+{
+    "name": "surfacephp/sensors",
+    "description": "Bounded accelerometer and gyroscope sampling on Android and iOS",
+    "type": "library",
+    "license": "MIT",
+    "require": {"php": "^8.4", "surfacephp/surface": ">=1.0.0-rc.3 <2.0"},
+    "autoload": {"psr-4": {"Surface\\Sensors\\": "src/"}},
+    "extra": {
+        "surfacephp": {
+            "plugin": "sensors",
+            "desktopPlatforms": [],
+            "android": {
+                "class": "dev.surfacephp.plugins.sensors.Sensors",
+                "sources": "android",
+                "features": ["android.hardware.sensor.accelerometer", "android.hardware.sensor.gyroscope"]
+            },
+            "ios": {
+                "frameworks": ["CoreMotion"],
+                "infoPlist": {"NSMotionUsageDescription": "Read motion when you request a sensor sample."}
+            }
+        }
+    }
+}

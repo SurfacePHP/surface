@@ -156,7 +156,8 @@ function privacyPackaging(string $work, ?string $runtime): void
         ++$count;
         $packages = $libs = [];
         foreach ($plugins as $slug) {
-            $packages[] = $item = readJson(ROOT . "/plugins/$slug/composer.json");
+            $folder = in_array($slug, ['audio-recorder', 'sensors'], true) ? 'packages' : 'plugins';
+            $packages[] = $item = readJson(ROOT . "/$folder/$slug/composer.json");
             if ($id = $item->extra->surfacephp->plugin ?? null) {
                 $libs[] = $name = "libsurface_plugin_$id.dylib";
                 file_put_contents("$cache/$name", 'inert library');
@@ -295,6 +296,11 @@ function privacyPackaging(string $work, ?string $runtime): void
     );
     $package('ios', ['permissions'], [], []);
     $package('ios', ['permissions'], $settings($ios), $ios);
+    $motion = 'NSMotionUsageDescription';
+    $package('ios', ['audio-recorder', 'sensors'], [], [$mic => null, $motion => null]);
+    $package('ios', ['audio-recorder', 'speech'], [], [$mic => null, $speech => null]);
+    $package('ios', ['audio-recorder', 'permissions', 'speech'], $settings($ios), $ios + [$speech => null]);
+    $package('ios', ['sensors'], $settings([$motion => ' ']), [], $motion);
     $package('ios', ['camera', 'permissions', 'contacts', 'qr-scanner'], $settings($ios), $ios);
     foreach (array_keys($ios) as $key) {
         $package('ios', ['permissions'], ["SURFACE_APPLE_$key" => " \t"], [], $key);
@@ -311,7 +317,7 @@ function privacyPackaging(string $work, ?string $runtime): void
     foreach (['0', '-1', '123?ref=fixture', '４２', '9223372036854775808', "12\n"] as $value) {
         $package('ios', ['force-update'], ['SURFACE_APP_STORE_ID' => $value], [], 'SURFACE_APP_STORE_ID');
     }
-    ensure($count === 33, 'Missing packaging cases');
+    ensure($count === 37, 'Missing packaging cases');
     echo "PASS $count packaging checks; local plutil and codesign doubles only\n";
 }
 

@@ -4,10 +4,67 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../scripts/cli.php';
 
+// This is deliberately specific to the 1x1 opaque green crop of a red/green row.
+// A single pixel has no neighbours, so every PNG filter has a zero predictor.
+function verifyGreenPixel(mixed $encoded): void
+{
+    ensure(is_string($encoded) && strlen($encoded) < 8192, 'Missing cropped image');
+    $png = base64_decode($encoded, true);
+    ensure(is_string($png) && str_starts_with($png, "\x89PNG\r\n\x1a\n"), 'Invalid crop encoding');
+    $data = $palette = '';
+    $color = $depth = null;
+    for ($i = 8; $i + 12 <= strlen($png); $i += $size + 12) {
+        $size = unpack('N', $png, $i)[1];
+        ensure($size <= strlen($png) - $i - 12, 'Invalid PNG length');
+        $type = substr($png, $i + 4, 4);
+        $chunk = substr($png, $i + 8, $size);
+        ensure(pack('N', crc32($type . $chunk)) === substr($png, $i + 8 + $size, 4), 'PNG checksum');
+        if ($type === 'IHDR') {
+            ensure($i === 8 && $size === 13 && substr($chunk, 0, 8) === pack('NN', 1, 1), 'Wrong dimensions');
+            $depth = ord($chunk[8]);
+            $color = ord($chunk[9]);
+        } elseif ($type === 'PLTE') {
+            $palette = $chunk;
+        } elseif ($type === 'IDAT') {
+            $data .= $chunk;
+        } elseif ($type === 'IEND') {
+            ensure($size === 0 && $i + 12 === strlen($png), 'Trailing PNG data');
+            break;
+        }
+    }
+    ensure(($type ?? '') === 'IEND' && $data !== '', 'Incomplete PNG');
+    $row = gzuncompress($data, 32);
+    ensure(is_string($row) && strlen($row) >= 2 && ord($row[0]) <= 4, 'Invalid pixel');
+    if ($color === 3 && in_array($depth, [1, 2, 4, 8], true)) {
+        $rgb = substr($palette, 3 * (ord($row[1]) >> (8 - $depth)), 3);
+    } else {
+        ensure($depth === 8 && in_array($color, [2, 6], true), 'Unexpected crop format');
+        $rgb = substr($row, 1, 3);
+    }
+    ensure($rgb === "\0\xff\0", 'Expected the green pixel');
+}
+
 function verifyMobile(object $report, string $os, int $pass): void
 {
     ensure(in_array($os, ['ios', 'android'], true) && in_array($pass, [1, 2], true), 'Wrong target or phase');
     ensure(!isset($report->error), $report->error ?? 'Mobile failure');
+    ensure(($report->audio->state ?? null) === 'idle' && ($report->audio->granted ?? null) === false
+        && ($report->pauseError ?? null) === 'invalid-state', 'Unexpected microphone access or idle transition');
+    ensure(is_bool($report->geocoder ?? null) && ($report->cancelGeo ?? null) === false
+        && is_bool($report->printing ?? null) && ($report->review ?? null) === ($os === 'ios' ? 'storekit' : 'google-play'),
+        'Wrong service capabilities');
+    verifyGreenPixel($report->crop ?? null);
+    ensure(is_bool($report->sensors->accelerometer ?? null) && is_bool($report->sensors->gyroscope ?? null),
+        'Missing sensor inventory');
+    $kind = $pass === 1 ? 'accelerometer' : 'gyroscope';
+    if ($report->sensors->$kind) {
+        foreach (['x', 'y', 'z'] as $axis) {
+            $number = $report->sample->$axis ?? null;
+            ensure((is_float($number) || is_int($number)) && is_finite($number), 'Invalid sensor sample');
+        }
+    } else {
+        ensure(($report->sample ?? null) === 'unavailable', 'Unexpected sensor sample');
+    }
     ensure($report->pass === $pass && $report->storage === ($pass === 1 ? 'written' : 'restored and removed')
         && $report->qr === 'e693a48844d9142afeb65e8173b405f1d4574f52648be0f51c009b018873ad8c',
         'Wrong lifecycle or QR output');
