@@ -15,6 +15,21 @@ const PUBLIC_SUITES = [
     'android-third-party' => 'third-build third-ui third-preview',
 ];
 
+// The native profile has two artifacts with the same name. Preserve the
+// failed first attempt and accept only the successful full second run.
+const PROFILE_INPUTS = [
+    'apks' => [162825464240, 18186171145, 'fa99db408d42e03b989851d46fa5b9c3190354451df87bea4a63e3847187d63a'],
+    'native' => [162825464012, 18186546374, '6021b611186fe81bf70453f1f9007eec858ba479f950f06694eaae2a60d855c0'],
+    'web' => [162825464150, 18186515696, '015675ef6c5bdb8d42467045e4e74900b85547e15f662d952ba9f50547883c0c'],
+    'frameworks' => [162825463882, 18184773259, '87f03b4f6e7ce14c37aacc1f1db07aff3db0a16634146da38ede7092fb22700f'],
+    'plugins' => [162825464139, 18184888580, 'cd9dacfbbfbccb477cf51295ed8fe7d7f383d412e8bf3645abe3fc33f2098919'],
+    'android-native' => [162842419662, 18186099701, 'f59226c34ed929bbb1609ddc8f2b3c56223444af2a7c257a54ddad24deef4c0e'],
+    'android-plugins' => [162825464216, 18187053161, 'd206d4929cfc77b4d2c6286ce8d0d224cca9e332a24f86d327cd1c038105b5f8'],
+    'android-web' => [162825464392, 18185649510, 'c3bb20070ff5f206a896986ec5417e238be74abf0f51351df62c73ac4c0d6330'],
+    'android-frameworks' => [162825464202, 18186633218, '874cb906bb518664290bac7d9a2aa41d3b0302e55f12804585510ec5a491b4f8'],
+    'android-third-party' => [162825464171, 18185783421, '7059ff21f85d024820dd6db38c4d9d3c1cc80cbdb55cfcb8b1036b48f32abd9b'],
+];
+
 function secondaryInput(object $source, int $id, string $jobName, string $name, string $root): array
 {
     [$run, $job, $items] = originalJob($source, $id, $jobName, 'ubuntu-24.04');
@@ -88,6 +103,10 @@ function profileProof(object $source, string $root, string $data): array
     $totals = ['PASS' => 0, 'N/A' => 0];
     foreach (PUBLIC_SUITES as $suite => $_) {
         [$proof, $dir, $log] = secondaryInput($source, PROFILE_RUN, "public-kit ($suite)", "public-$suite", $root);
+        [$jobId, $artifactId, $digest] = PROFILE_INPUTS[$suite];
+        ensure($proof->job->id === $jobId && $proof->job->run_attempt === ($suite === 'android-native' ? 2 : 1)
+            && $proof->artifact->id === $artifactId && $proof->artifact->digest === "sha256:$digest",
+            "Changed profile evidence: $suite");
         ensure(array_keys((array) $proof->files) === ['input.json', 'profiles/results.json'], 'Different observation files');
         $report = readJson("$dir/profiles/results.json");
         $sdk ??= $report->sdkSha256;
@@ -151,14 +170,23 @@ function profileProof(object $source, string $root, string $data): array
                 rcCheckedCommands($row);
                 if (str_starts_with($name, 'profile/')) {
                     foreach ($row->commands as $cmd) {
-                        ensure($cmd->exit === 0 && $cmd->argv[0] === 'bash'
+                        ensure($cmd->exit === 0 && !isset($cmd->expectedError) && $cmd->argv[0] === 'bash'
                             && $cmd->argv[1] === '/home/runner/work/surface/surface/tests/loopback-only.sh', 'Wrong profile command');
+                        $prefix = '/home/runner/work/surface/surface/';
+                        foreach ($cmd->argv as $arg) {
+                            if (str_starts_with($arg, $prefix . 'tests/') && preg_match('/\.(php|sh)$/D', $arg)) {
+                                $file = substr($arg, strlen($prefix));
+                                ensure(rcPath($file) === $file && $row->inputs->$arg === hash_file('sha256', ROOT . "/$file"),
+                                    "Different test input: $file");
+                            }
+                        }
                     }
                 }
             }
             ++$totals[$status];
         }
         $results[$suite] = compact('proof', 'expected');
+        echo "Verified $suite: ", json_encode(array_count_values($expected), JSON_THROW_ON_ERROR), "\n";
     }
     ensure($totals === ['PASS' => 216, 'N/A' => 4], 'Unexpected totals');
     echo "Installed SDK: $sdk; 216 PASS, 4 N/A\n";
