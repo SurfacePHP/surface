@@ -15,6 +15,8 @@ jobs:
           - {os: macos-15, target: macos, lib: libsurface_plugin_battery.dylib}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
+    env:
+      TZ: UTC
     defaults:
       run:
         shell: bash
@@ -34,6 +36,7 @@ jobs:
             composer validate --strict "$manifest"
           done
           php packages/check.php
+          php packages/managed.php
           for test in packages/*/tests/api.php; do
             php "$test"
           done

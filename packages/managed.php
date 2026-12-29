@@ -1,0 +1,89 @@
+<?php
+
+declare(strict_types=1);
+
+require __DIR__ . '/../tests/support.php';
+require __DIR__ . '/../tests/process.php';
+require __DIR__ . '/../scripts/package-catalog.php';
+
+// Exercise the shipped package manager with both of its catalog inputs.
+$root = workspace('managed-candidates');
+$sdk = "$root/sdk";
+$project = "$root/Example Ω";
+directory($sdk);
+directory($project);
+foreach (['cli.php', 'plugins.php', 'local-plugins.php'] as $script) {
+    ensure(copy(ROOT . "/scripts/$script", "$sdk/$script"), "Cannot stage $script");
+}
+buildCatalog(["$root/catalog", 'dev-client' => ROOT . '/tools/local-dev-client']);
+buildCatalog(["$root/extra", 'additional' => __DIR__ . '/versions.json']);
+$base = readJson("$root/catalog/catalog.json");
+$extra = readJson("$root/extra/catalog.json");
+$candidates = array_keys((array) $extra->packages);
+$packages = (array) $base->packages + (array) $extra->packages;
+ensure(count($packages) === count((array) $base->packages) + count($candidates), 'Overlapping catalogs');
+ksort($packages);
+file_put_contents("$sdk/sdk-version", $base->sdk);
+file_put_contents("$sdk/catalog.sha256", hash_file('sha256', "$root/catalog/catalog.json"));
+writeJson("$project/composer.json", ['name' => 'fixture/application']);
+$env = [
+    'SURFACE_LOCAL_RELEASE' => $root,
+    'SURFACE_PLUGIN_CATALOG' => "$root/extra",
+    'SURFACE_PLUGIN_CATALOG_SHA256' => hash_file('sha256', "$root/extra/catalog.json"),
+    'COMPOSER_DISABLE_NETWORK' => '1',
+] + getenv();
+$cli = static function (array $args, ?string $error = null) use ($sdk, $project, $env): string {
+    [$code, $out, $err] = testProcess([PHP_BINARY, "$sdk/local-plugins.php", 'plugin', ...$args], 120,
+        $project, $env, $error === null);
+    if ($error !== null) {
+        ensure($code !== 0 && str_contains($err, $error), "Expected $error, got $code: $err");
+    }
+    return $out;
+};
+$verify = static function (array $expected) use ($project, $base): void {
+    $manifest = readJson("$project/composer.json");
+    ensure($manifest->provide->{'surfacephp/surface'} === $base->sdk, 'Wrong SDK pin');
+    $locked = array_column(readJson("$project/composer.lock")->packages, 'version', 'name');
+    $installed = array_column(readJson("$project/vendor/composer/installed.json")->packages, 'version', 'name');
+    $pins = [];
+    foreach ($expected as $name => $pin) {
+        $pins[$name] = $pin->version;
+        $zip = "$project/.surface/local/packages/" . basename($name) . "-$pin->version.zip";
+        ensure(hash_file('sha256', $zip) === $pin->sha256, "Wrong staged archive: $name");
+    }
+    ensure($locked == $pins && $installed == $pins && (array) $manifest->require == $pins, 'Wrong managed package set');
+};
+$snapshot = static function () use ($project): array {
+    $hashes = [];
+    foreach (filesIn($project) as $name => $file) {
+        $hashes[$name] = hash_file('sha256', $file);
+    }
+    ksort($hashes);
+    return $hashes;
+};
+$list = '';
+foreach ($packages as $name => $pin) {
+    $list .= "$name $pin->version\n";
+}
+ensure(str_replace("\r\n", "\n", $cli(['list'])) === $list, 'CLI catalog differs');
+$cli(['add', ...array_keys((array) $base->packages)]);
+$verify((array) $base->packages);
+$cli(['add', ...$candidates]);
+$verify($packages);
+$before = $snapshot();
+ensure(str_contains($cli(['update', '--dry-run']), 'Verified local artifacts for ' . count($packages) . ' packages.'), 'Dry run failed');
+ensure($snapshot() === $before, 'Dry run changed the project');
+$path = "$root/extra/packages/websocket-" . $extra->packages->{'surfacephp/websocket'}->version . '.zip';
+$original = file_get_contents($path);
+file_put_contents($path, 'tampered', FILE_APPEND);
+$cli(['sync'], 'SHA-256 mismatch: ' . basename($path));
+ensure($snapshot() === $before, 'Failed sync changed the project');
+file_put_contents($path, $original);
+$cli(['sync']);
+$verify($packages);
+$cli(['remove', ...$candidates]);
+$verify((array) $base->packages);
+foreach ($candidates as $name) {
+    ensure(!file_exists("$project/vendor/$name"), "Leftover package: $name");
+}
+echo 'Managed CLI: ', count($packages), " packages, dry run, corrupt ZIP rejection, retry and removal passed\n";

@@ -4,6 +4,10 @@ RFC 6455 client for SurfacePHP. Install from a Composer path repository or the
 offline catalog. Requires PHP 8.4+, `ext-filter`, `ext-openssl` and the Surface
 SDK. Uses PHP streams; no native plugin build or extra Composer client is needed.
 
+The stock Android and iOS native PHP profiles in SDK 1.0.0-rc.3 omit OpenSSL.
+Deploy this version only to runtimes that provide both required extensions.
+Check the target runtime separately from the PHP executable running Composer.
+
 ```php
 use Surface\WebSocket\WebSocket;
 

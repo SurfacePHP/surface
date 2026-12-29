@@ -4,6 +4,10 @@ Create, inspect and extract local ZIP files with PHP 8.4+, `ext-zip` and
 SurfacePHP. Install from a Composer path repository. No native plugin build
 or external archiver is needed.
 
+Check `extension_loaded('zip')` in the **target runtime**. The stock Android
+and iOS native PHP profiles in SDK 1.0.0-rc.3 omit this extension. Installing
+the package with a desktop Composer executable does not add it to a mobile app.
+
 ```php
 use Surface\Archive\Archive;
 
