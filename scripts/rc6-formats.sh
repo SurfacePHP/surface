@@ -45,7 +45,8 @@ echo reserved > "$file.sig"
 reject 'Signature already exists'
 [[ ! -e "$file" && "$(cat "$file.sig")" == reserved ]]
 rm "$file.sig"
-"${build[@]}"
+"${build[@]}" 2>&1 | tee build.log
+if grep -F 'failed to initialize alpm library' build.log; then exit 1; fi
 sha256sum "$file" "$file.sig" > hashes
 reject 'Destination already exists'
 sha256sum -c hashes

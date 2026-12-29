@@ -42,7 +42,13 @@ jobs:
           sudo apt-get install -y --no-install-recommends libgtk-4-1 libwebkitgtk-6.0-4 libasound2t64 libsecret-1-0 \
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good libzip4t64 libonig5 libsodium23 libcurl4t64 libicu74 \
             dbus-x11 makepkg pacman-package-manager zstd libarchive-tools rpm flatpak ostree librsvg2-bin \
-            desktop-file-utils gnupg squashfs-tools
+            desktop-file-utils gnupg squashfs-tools librsvg2-common libgdk-pixbuf2.0-bin
+          # Flatpak validates the scalable icon through the GdkPixbuf loader.
+          gdk-pixbuf-thumbnailer candidate/platform/linux/appimage-flatpak/surface.svg "$RUNNER_TEMP/icon.png"
+          test -s "$RUNNER_TEMP/icon.png"
+          # makepkg queries the local package DB to generate .BUILDINFO.
+          sudo mkdir -p /var/lib/pacman/local /var/lib/pacman/sync
+          test -d "$(pacman-conf DBPath)/local"
           cd "$RUNNER_TEMP"
           curl --proto '=https' --proto-redir '=https' --retry 3 --limit-rate 3M -fsSL \
             https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -o appimagetool

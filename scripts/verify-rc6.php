@@ -99,6 +99,10 @@ function candidateArtifact(object $source, string $name, string $root, int $id =
             && $receipt->artifact->id === 18180583563
             && $receipt->artifact->digest === 'sha256:a638b064ce2c6a4a90abc39bf761adb4ee413307803c7fe24f12712f5933f6d5',
             'Different benchmark baseline');
+    } elseif ($name === 'ios-native-smoke') {
+        ensure($job->id === 162831994223 && $job->run_attempt === 2 && $receipt->artifact->id === 18190252775
+            && $receipt->artifact->digest === 'sha256:d0c5042408d4cc5efcbfa2ac3bc01bb570d8895e357e7e88cb034a079bd213a9',
+            'Different candidate iOS simulator apps');
     } elseif ($name === 'macos-native-smoke') {
         ensure($job->id === 162831994696 && $receipt->artifact->id === 18187239838
             && $receipt->artifact->digest === 'sha256:51f39b7c0660becb87e185965e7a808c66ff7fa0d700b84e769c046e438b268f',
@@ -298,6 +302,11 @@ if ($benchmark) {
     $data = candidateArtifact($source, $suite, $root);
     $result = rcIosCheck($data);
     ensure(file_get_contents("$data/ios-verified.json") === testReportJson($result), 'Different iOS observations');
+    foreach (['counter' => '8d24dd73fdaa4321f30ad8c2f4c6418e136e5424f1bf46bf1f284b370faffabc',
+        'go' => '975eac3b8d3433894332f3cd50a1484552f2d68b1bbc784958e1424cee5e7e88'] as $app => $digest) {
+        ensure($result[$app]['archive'] === $digest, "Changed iOS app: $app");
+        echo "Verified $app $digest ", json_encode($result[$app]['bytes']), "\n";
+    }
 } else {
     ensure(isset(RC_TARGETS[$suite]), 'Unknown target');
     $inputs = [RC_TARGETS[$suite], 'rc-catalog'];
