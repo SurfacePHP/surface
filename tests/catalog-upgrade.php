@@ -103,9 +103,12 @@ function exerciseUpgrade(string $home, array $paths, array $args): void
         $expected["surfacephp/$slug"] = $pin;
     }
     $size = isset($args['extra']) ? 69 : 53;
-    ensure(count($new) === $size && !array_diff_key($old, $new)
+    ensure(
+        count($new) === $size
+        && !array_diff_key($old, $new)
         && (!$additions || array_map(fn($entry) => $entry->version, $additions) === $expected),
-        'Unexpected additions or missing plugins');
+        'Unexpected additions or missing plugins',
+    );
     // Updating a project must never opt it in to a new plugin.
     $new = array_intersect_key($new, $old);
     $budget = new RcStream();

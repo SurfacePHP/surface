@@ -370,10 +370,7 @@ final class Profiles
                 $go = readJson("$src/composer.json");
                 $pins = [];
                 foreach ($this->session->catalog as $name => [$folder, $entry]) {
-                    if (
-                        $folder === $this->args['release'] . '/catalog'
-                        && isset($go->require->$name)
-                    ) {
+                    if ($folder === $this->args['release'] . '/catalog' && isset($go->require->$name)) {
                         $pins[$name] = $entry->version;
                     }
                 }

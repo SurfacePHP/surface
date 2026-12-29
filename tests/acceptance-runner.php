@@ -445,9 +445,13 @@ runFixture('argument rejection', function ($root) {
 runFixture('matrix subsets', function () {
     $all = ['archive', 'device', 'printing', 'websocket'];
     $groups = projectGroups($all, false, []);
-    ensure($groups['combined'] === $all && $groups['mobile-compatible'] === ['device', 'printing']
-        && $groups['archive'] === ['archive'] && $groups['websocket'] === ['websocket'],
-        'Mobile selection hides an incompatible package or drops a supported one');
+    ensure(
+        $groups['combined'] === $all
+        && $groups['mobile-compatible'] === ['device', 'printing']
+        && $groups['archive'] === ['archive']
+        && $groups['websocket'] === ['websocket'],
+        'Mobile selection hides an incompatible package or drops a supported one',
+    );
     $selected = ['clipboard', 'device', 'nfc'];
     $full = projectGroups($selected, false, []);
     $first = projectGroups($selected, false, ['clipboard', 'empty', 'device', 'device']);

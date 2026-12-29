@@ -108,7 +108,7 @@ foreach ([
     'windows-x64' => 'windows/x64/surface_plugin_%d.dll',
     'macos-arm64' => 'macos/arm64/libsurface_plugin_%d.dylib',
 ] as $target => $pattern) {
-    $names = array_map(fn($i) => sprintf($pattern, $i), range(0, 21));
+    $names = array_map(fn($i) => sprintf($pattern, $i), range(0, 22));
     if ($target === 'linux-x64') {
         array_push(
             $names,

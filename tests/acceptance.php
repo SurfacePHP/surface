@@ -580,8 +580,13 @@ class Acceptance
                 return;
             }
             foreach ($this->args['platform'] as $target) {
-                if (in_array($target, ['android', 'ios'], true) && array_intersect($packages, ['archive', 'websocket'])) {
-                    $this->check("$target/$group", 'analysis/negative', 'Reject unsupported mobile dependencies',
+                if (
+                    in_array($target, ['android', 'ios'], true) && array_intersect($packages, ['archive', 'websocket'])
+                ) {
+                    $this->check(
+                        "$target/$group",
+                        'analysis/negative',
+                        'Reject unsupported mobile dependencies',
                         function () use ($target, $project, $packages) {
                             $missing = [];
                             foreach (['archive' => 'ext-zip', 'websocket' => 'ext-openssl'] as $slug => $extension) {
@@ -592,7 +597,8 @@ class Acceptance
                             $reason = "Unavailable in the stock $target native PHP runtime: " . implode('; ', $missing);
                             $this->command([$this->cli, 'check', $project, '--platform', $target], expect: $reason);
                             return ['unavailable' => $missing];
-                        });
+                        },
+                    );
                     continue;
                 }
                 $level = match ($target) {

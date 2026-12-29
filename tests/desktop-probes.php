@@ -39,13 +39,21 @@ function desktopCall(string $file, string $name): void
                 $reply = $invoke($op, '[]');
                 if ($op === 'unknown' || !$reply['ok']) {
                     abiError($reply);
-                    ensure($op === 'unknown' || $reply['error'] === 'System battery unavailable', 'Unexpected battery error');
+                    ensure(
+                        $op === 'unknown' || $reply['error'] === 'System battery unavailable',
+                        'Unexpected battery error',
+                    );
                     continue;
                 }
                 $value = $reply['value'];
-                ensure(is_int($value['percent']) && $value['percent'] >= 0 && $value['percent'] <= 100
-                    && array_key_exists('charging', $value) && (is_bool($value['charging']) || $value['charging'] === null),
-                    'Invalid battery status');
+                ensure(
+                    is_int($value['percent'])
+                    && $value['percent'] >= 0
+                    && $value['percent'] <= 100
+                    && array_key_exists('charging', $value)
+                    && (is_bool($value['charging']) || $value['charging'] === null),
+                    'Invalid battery status',
+                );
             }
             break;
         case 'force_update':

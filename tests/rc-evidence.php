@@ -352,7 +352,8 @@ function rcTestProjects(): void
         $case->level = 'analysis/negative';
         $case->unavailable = ['surfacephp/archive requires ext-zip', 'surfacephp/websocket requires ext-openssl'];
         $case->commands = [$case->commands[0]];
-        $case->commands[0]->expectedError = "Unavailable in the stock $target native PHP runtime: " . implode('; ', $case->unavailable);
+        $case->commands[0]->expectedError =
+            "Unavailable in the stock $target native PHP runtime: " . implode('; ', $case->unavailable);
     }
     $reject = fn() => rcProjectCommands($tests, 'combined', $selected, $libs);
     $reject();
