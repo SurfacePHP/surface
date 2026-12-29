@@ -6,21 +6,26 @@ declare(strict_types=1);
 const COMMIT = '7068930e4a00845854f5fa986cafa22b4b4514af';
 const PRODUCER = 52613453353;
 const PLUGINS_RUN = 52613453366;
+const PROFILE_RUN = 52618144829;
 const BASELINE = '04e12d9d4d29e58d577efb34daad36ff1ce3fb95';
 const BASELINE_RUN = 52603559517;
 const GENERATION = 'e356f6522c1ac3e4d6cb8d5d2e85a5ef7145b5da1af886cd0dc1ab4e807251fa';
+const LINUX_DOWNLOAD = '36da441b48671d458997f8867551962fd7be9255cbed570300a834c0f376d35d';
 require_once getcwd() . '/scripts/rc-kit.php';
 require_once ROOT . '/packages/mobile/check.php';
 
 function originalJob(object $source, int $id, string $name, string $runner): array
 {
-    $plugins = $id === PLUGINS_RUN;
+    [$workflow, $file, $event] = match ($id) {
+        PROFILE_RUN => [460705971, 'desktop-probes', 'workflow_dispatch'],
+        PLUGINS_RUN => [470483903, 'v1-plugins', 'push'],
+        PRODUCER, BASELINE_RUN => [RC_WORKFLOW, 'rc', 'push'],
+    };
     $run = rcGet("runs/$id");
     rcRepository($run);
     ensure($run->id === $id && $run->head_sha === $source->sha && $run->head_commit->tree_id === $source->tree
-        && $run->head_branch === $source->branch && $run->event === 'push'
-        && $run->workflow_id === ($plugins ? 470483903 : RC_WORKFLOW)
-        && $run->path === ($plugins ? '.github/workflows/v1-plugins.yml' : '.github/workflows/rc.yml')
+        && $run->head_branch === $source->branch && $run->event === $event
+        && $run->workflow_id === $workflow && $run->path === ".github/workflows/$file.yml"
         && $run->run_attempt >= 1 && $run->run_attempt <= 10, 'Wrong producer');
     $latest = null;
     for ($attempt = $run->run_attempt; $attempt >= 1; --$attempt) {
@@ -39,9 +44,15 @@ function originalJob(object $source, int $id, string $name, string $runner): arr
             'Invalid copied job');
     }
     ensure($attempt >= 1 && rcTimestamp($job->created_at) <= rcTimestamp($job->started_at), 'No original execution');
-    $steps = $plugins ? ['Install supported candidates and test the two-launch fixture', $runner === 'macos-15'
-        ? 'Test both launches on the iPhone simulator' : 'Test persistence and simulated battery transitions on Android']
-        : rcJobPolicy(false)[$name][1];
+    $steps = match ($id) {
+        PROFILE_RUN => ['Check the public Linux SDK producer and exact commit', 'Prepare test dependencies',
+            'Test the public release in a disposable loopback namespace'],
+        PLUGINS_RUN => $name === 'catalogs'
+            ? ['Run php -d date.timezone=UTC scripts/package-catalog.php delivery/catalog --group mirrors --dev-client tools/local-dev-client']
+            : ['Install supported candidates and test the two-launch fixture', $runner === 'macos-15'
+                ? 'Test both launches on the iPhone simulator' : 'Test persistence and simulated battery transitions on Android'],
+        default => rcJobPolicy(false)[$name][1],
+    };
     foreach ($steps as $step) {
         ensure(rcOne($job->steps, $step)->conclusion === 'success', "Missing step: $step");
     }
@@ -80,7 +91,7 @@ function candidateArtifact(object $source, string $name, string $root, int $id =
             'Different benchmark baseline');
     } elseif ($name === 'linux-sdk') {
         ensure($job->id === 162822032657 && $receipt->artifact->id === 18185907577
-            && $receipt->artifact->digest === 'sha256:36da441b48671d458997f8867551962fd7be9255cbed570300a834c0f376d35d',
+            && $receipt->artifact->digest === 'sha256:' . LINUX_DOWNLOAD,
             'Different candidate Linux SDK');
     }
     $receipt->job->logSha256 = rcVerifyUpload($receipt, rcApi("jobs/$job->id/logs", limit: 128 << 20));
@@ -211,6 +222,10 @@ if ($benchmark) {
 } elseif ($suite === 'catalog') {
     $result = catalogProof($root, candidateArtifact($source, 'rc-catalog', $root));
     $result['php'] = rcFetchRun($source, 52613453436, true);
+} elseif ($suite === 'profiles' || $suite === 'split') {
+    require_once __DIR__ . '/rc6-profiles.php';
+    $data = candidateArtifact($source, 'rc-catalog', $root);
+    $result = $suite === 'split' ? splitProof($source, $root, $data) : profileProof($source, $root, $data);
 } elseif (in_array($suite, ['mobile-ios', 'mobile-android'], true)) {
     $result = mobileProof($source, substr($suite, 7), $root);
 } elseif (in_array($suite, ['rc-macos-probes', 'rc-ios-probes'], true)) {

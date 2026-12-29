@@ -76,7 +76,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: ${{ fromJSON(contains(github.event.head_commit.message, '[linux-kit]') && '["catalog","rc-macos-probes","mobile-android","linux-x64"]' || '["catalog","rc-macos-probes","mobile-android"]') }}
+        # Larger checks are requested independently as each producer finishes.
+        suite: >-
+          ${{ fromJSON(format('["catalog","split","rc-macos-probes","mobile-android","mobile-ios"{0}{1}{2}{3}]',
+              contains(github.event.head_commit.message, '[linux-kit]') && ',"linux-x64"' || '',
+              contains(github.event.head_commit.message, '[windows-kit]') && ',"windows-x64"' || '',
+              contains(github.event.head_commit.message, '[profiles]') && ',"profiles"' || '',
+              contains(github.event.head_commit.message, '[apple-kit]') && ',"macos-arm64","ios-native-smoke","rc-ios-probes"' || '')) }}
     env:
       TZ: UTC
       SUITE: ${{ matrix.suite }}
@@ -100,7 +106,7 @@ jobs:
         run: |
           test "$(git -C candidate rev-parse HEAD)" = "$SHA"
           test "$(git -C candidate rev-parse 'HEAD^{tree}')" = bf83cde4d2605a7099356a594d2c713c250cd914
-          php -l observer/scripts/verify-rc6.php
+          php -l observer/scripts/verify-rc6.php observer/scripts/rc6-profiles.php
           php observer/scripts/rc-source.php ci/rc/1.0.0-rc.6
           php candidate/scripts/rc-source.php ci/rc/1.0.0-rc.6
           if [[ "$SUITE" == ios-native-smoke ]]; then
