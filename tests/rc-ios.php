@@ -50,10 +50,7 @@ function iosArchiveFixture(string $out, object $pins, bool $go): string
         }
         $zip->addFromString($project . 'vendor/surface-version.txt', "$pins->go\n");
         $zip->addFile("$source/composer.lock", $project . 'vendor/composer/installed.json');
-        foreach ($pins->plugins as $slug => $pin) {
-            if ($slug === 'admob') {
-                continue;
-            }
+        foreach (stockGoPackages((array) $pins->plugins) as $slug => $pin) {
             $plugin = ROOT . "/plugins/$slug";
             foreach (packageSources($plugin, readJson("$plugin/composer.json")) as $key => $path) {
                 $zip->addFile($path, $project . "vendor/surfacephp/$slug/$key");

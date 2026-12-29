@@ -372,7 +372,7 @@ final class Profiles
                 foreach ($this->session->catalog as $name => [$folder, $entry]) {
                     if (
                         $folder === $this->args['release'] . '/catalog'
-                        && !in_array($name, ['surfacephp/dev-client', 'surfacephp/admob'], true)
+                        && isset($go->require->$name)
                     ) {
                         $pins[$name] = $entry->version;
                     }

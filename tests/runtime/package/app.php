@@ -20,7 +20,9 @@ if (is_file(__DIR__ . '/vendor/autoload.php')) {
     );
     foreach ($installed['packages'] as $package) {
         $prefix = array_key_first($package['autoload']['psr-4']);
-        $class = $prefix . basename(str_replace('\\', '/', $prefix));
+        $class = $package['name'] === 'surfacephp/path-provider'
+            ? Surface\PathProvider\Paths::class
+            : $prefix . basename(str_replace('\\', '/', $prefix));
         if (!class_exists($class) || !new ReflectionClass($class)->getMethods(ReflectionMethod::IS_PUBLIC)) {
             throw new RuntimeException('Missing plugin API: ' . $class);
         }

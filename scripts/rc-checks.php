@@ -76,7 +76,14 @@ function rcPinnedSource(string $dir, string $sha): object
     ensure($git('rev-parse', '--verify', 'HEAD^{commit}') === $sha, 'Source HEAD changed');
     $tree = $git('rev-parse', '--verify', "$sha^{tree}");
     $pins = json_decode($git('show', "$sha:scripts/component-versions.json"), flags: JSON_THROW_ON_ERROR);
-    $version = validateCandidate($branch, $pins, explode("\n", $git('ls-tree', '--name-only', "$sha:plugins")));
+    $mirrors = explode("\n", $git('ls-tree', '--name-only', "$sha:plugins"));
+    $embedded = json_decode($git('show', "$sha:packages/versions.json"), true, flags: JSON_THROW_ON_ERROR);
+    ensure($embedded === (array) readJson(ROOT . '/packages/versions.json'), 'Stale in-tree package pins');
+    $paths = explode("\n", $git('ls-tree', '-r', '--name-only', "$sha:packages"));
+    $manifests = preg_grep('~^[a-z][a-z0-9-]+/composer\.json$~D', $paths);
+    $folders = array_map('dirname', $manifests);
+    ensure(count($folders) === count($embedded) && !array_diff($folders, array_keys(inTreePlugins())), 'Stale in-tree sources');
+    $version = validateCandidate($branch, $pins, [...$mirrors, ...$folders]);
     ensure($pins == readJson(__DIR__ . '/component-versions.json'), 'Stale local version pins');
     return (object) (compact('sha', 'tree', 'branch', 'version') + ['repository' => RC_REPO, 'repository_id' => RC_REPO_ID]);
 }

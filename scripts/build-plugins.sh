@@ -22,7 +22,7 @@ if [[ $# -eq 0 ]]; then set -- linux arm64-v8a x86_64; fi
 for platform in "$@"; do
     case "$platform" in
         linux)
-            for plugin in "$root"/plugins/*; do
+            for plugin in "$root"/plugins/* "$root"/packages/*; do
                 [[ -d "$plugin" ]] || continue
                 slug="$(basename "$plugin")"
                 if [[ "$slug" == device ]]; then

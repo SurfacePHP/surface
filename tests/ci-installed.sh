@@ -70,8 +70,8 @@ if [[ "$suite" != desktop && "$suite" != android ]]; then
             opts=(--platform android --report "$PWD/observations/profiles" --profiles-only --profile "${suite#android-}")
         fi
         if [[ "$suite" == apks || "$suite" == android-plugins ]]; then
-            # Standard Go package set. AdMob needs a separate custom Gradle build.
-            mapfile -t packages < <(jq -r '.plugins | del(.admob) | keys[]' scripts/component-versions.json)
+            # Standard Go has its own locked set, independent of the SDK catalog.
+            mapfile -t packages < <(jq -r '.require | keys[] | select(startswith("surfacephp/")) | split("/")[1]' apps/surface-go/composer.json)
             [[ ${#packages[@]} == 33 ]] || exit 1
             for package in "${packages[@]}"; do
                 opts+=(--package "$package")

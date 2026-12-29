@@ -213,8 +213,8 @@ function rcDesktopAbi(string $folder, string $system, array $assets, string $ver
     $prefix = ['linux' => 'linux/', 'windows' => 'windows/x64/', 'macos' => 'macos/arm64/'][$system];
     $expected = [];
     foreach (readJson(__DIR__ . '/component-versions.json')->plugins as $slug => $pin) {
-        $file = ROOT . "/plugins/$slug/composer.json";
-        $meta = readJson($file)->extra->surfacephp;
+        $file = ROOT . '/' . publicPluginPath($slug) . '/composer.json';
+        $meta = readJson($file)->extra->surfacephp ?? null;
         if (!isset($meta->plugin) || !in_array($system, $meta->desktopPlatforms ?? [$system], true)) {
             continue;
         }
@@ -226,7 +226,7 @@ function rcDesktopAbi(string $folder, string $system, array $assets, string $ver
         $expected[$prefix . $name] = $case->sha256;
     }
     $actual = array_filter($assets, fn($key) => str_starts_with($key, $prefix), ARRAY_FILTER_USE_KEY);
-    ensure(count($expected) === 22 && count((array) $report->cases) === 22
+    ensure(count($expected) === 23 && count((array) $report->cases) === 23
         && rcExactMap((object) $actual, $expected), 'Incomplete desktop library set');
     $packages = array_keys((array) $report->cases);
     sort($packages);
@@ -288,7 +288,7 @@ function rcPackageInventory(string $catalog, array $packages, array $names): arr
             ensure(!isset($manifest->extra->surfacephp), 'Unexpected Dev Client plugin registration');
             $entries[$name] = new stdClass();
         } else {
-            $entries[$name] = $manifest->extra->surfacephp;
+            $entries[$name] = $manifest->extra->surfacephp ?? new stdClass();
         }
     }
     return [$entries, $count];
@@ -340,10 +340,8 @@ function rcGoLaunch(object $row, array $packages, string $sdk, string $catalog):
         'Stale Go launcher sources');
     $manifest = readJson("$source/composer.json");
     $versions = [];
-    foreach ($packages as $name => $entry) {
-        if (!in_array($name, ['admob', 'dev-client'], true)) {
-            $versions[$name] = $entry->version;
-        }
+    foreach (stockGoPackages($packages) as $name => $entry) {
+        $versions[$name] = $entry->version;
     }
     $required = [];
     foreach ($manifest->require as $name => $pin) {
@@ -389,7 +387,7 @@ function rcPairing(object $report, string $catalog, string $sdk, ?string $logs =
 {
     $rows = $report->tests;
     $packages = rcProfileCatalog($report, $catalog);
-    ensure(count($packages) === 35 && hash_file('sha256', $sdk) === $report->sdkSha256, 'Different pairing SDK or catalog');
+    ensure(count($packages) === 54 && hash_file('sha256', $sdk) === $report->sdkSha256, 'Different pairing SDK or catalog');
     $client = $packages['dev-client'];
     $path = "$catalog/packages/dev-client-$client->version.zip";
     ensure(hash_file('sha256', $path) === $client->sha256, 'Different Dev Client archive');
@@ -423,7 +421,7 @@ function rcPairing(object $report, string $catalog, string $sdk, ?string $logs =
         ensure($row->level === ($name === 'preview-protocol' ? 'runtime' : 'runtime/mock'), 'Wrong pairing observation level');
         $required = ['loopback-only.sh'];
         if ($name === 'go-launcher') {
-            $project = rcProfileProject($report, $row, 'Go', array_values(array_diff(array_keys($packages), ['admob', 'dev-client'])));
+            $project = rcProfileProject($report, $row, 'Go', array_keys(stockGoPackages($packages)));
             $expected = [["$project/tests/launcher.php"]];
         } elseif ($name === 'preview-protocol') {
             $required[] = 'preview-protocol.php';

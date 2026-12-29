@@ -1,7 +1,7 @@
-# SurfacePHP v1 candidate packages
+# SurfacePHP RC.4 packages
 
-The `ci/v1-plugins` branch tests these packages separately from the released
-SDK and stock Go. Versions are pinned in [versions.json](versions.json).
+These 19 packages join the 34 existing plugins in the RC.4 offline catalog.
+Dev Client is a separate package. Versions are pinned in [versions.json](versions.json).
 Each package links to a PHP example, prerequisites and limitations.
 
 | Package | Use | Runtime requirements |
@@ -28,13 +28,13 @@ Each package links to a PHP example, prerequisites and limitations.
 
 ## Local installation
 
-In a trusted checkout of this branch, use PHP 8.4+ with ZIP enabled. Create
-a fresh additional catalog and pin its digest (Bash):
+Keep the matching release directory beside the installed SDK. For a project
+previously using the 19-package test catalog, clear the additional catalog
+variables before switching to the unified SDK catalog (Bash):
 
 ```bash
-TZ=UTC php -d date.timezone=UTC scripts/package-catalog.php dist/candidates --additional packages/versions.json
-export SURFACE_PLUGIN_CATALOG="$PWD/dist/candidates"
-export SURFACE_PLUGIN_CATALOG_SHA256="$(php -r 'echo hash_file("sha256", "dist/candidates/catalog.json");')"
+unset SURFACE_PLUGIN_CATALOG SURFACE_PLUGIN_CATALOG_SHA256
+export SURFACE_LOCAL_RELEASE=/absolute/path/to/unpacked-release
 ```
 
 From a project managed by the matching SDK, keep the base release directory
@@ -48,7 +48,7 @@ surface plugin update --dry-run
 
 Load the project's `vendor/autoload.php`. Rebuild native apps or a custom
 Dev Client for new platform code. Desktop Battery requires a separately built
-library. Mobile PHP in RC.3 lacks ZIP and OpenSSL; omit Archive and WebSocket
+library, shipped as a companion to the desktop kit. Mobile PHP in RC.4 lacks ZIP and OpenSSL; omit Archive and WebSocket
 from native Android and iOS builds.
 
 The six mobile-only packages above require an app or custom Dev Client built

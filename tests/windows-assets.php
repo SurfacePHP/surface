@@ -12,7 +12,7 @@ function windowsReleaseAssets(string $sdk, string $release): array
         'Expected a Windows SDK and its unpacked release',
     );
     $pins = readJson($manifest);
-    ensure($pins instanceof stdClass && count((array) $pins) === 22, 'Expected 22 Windows companions');
+    ensure($pins instanceof stdClass && count((array) $pins) === 23, 'Expected 23 Windows companions');
     $files = [];
     foreach ($pins as $name => $digest) {
         ensure(

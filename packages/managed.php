@@ -16,8 +16,8 @@ foreach (['cli.php', 'plugins.php', 'local-plugins.php'] as $script) {
     ensure(copy(ROOT . "/scripts/$script", "$sdk/$script"), "Cannot stage $script");
 }
 if ($argc === 1) {
-    buildCatalog(["$root/catalog", 'dev-client' => ROOT . '/tools/local-dev-client']);
-    buildCatalog(["$root/extra", 'additional' => __DIR__ . '/versions.json']);
+    buildCatalog(["$root/catalog", 'group' => 'mirrors', 'dev-client' => ROOT . '/tools/local-dev-client']);
+    buildCatalog(["$root/extra", 'group' => 'embedded']);
 } else {
     ensure($argc === 4 || $argc === 5, 'Supply the catalog root, producer digests and optional mobile output');
     foreach (['catalog' => $argv[2], 'extra' => $argv[3]] as $dir => $digest) {
@@ -36,7 +36,7 @@ $base = readJson("$root/catalog/catalog.json");
 $extra = readJson("$root/extra/catalog.json");
 $versions = readJson(ROOT . '/scripts/component-versions.json');
 ensure($base->sdk === $versions->sdk && $extra->sdk === $versions->sdk, 'Wrong catalog SDK');
-$public = (array) $versions->plugins + ['dev-client' => $versions->{'dev-client'}];
+$public = array_diff_key((array) $versions->plugins, inTreePlugins()) + ['dev-client' => $versions->{'dev-client'}];
 $additional = (array) readJson(__DIR__ . '/versions.json');
 foreach (['catalog' => [$base, $public], 'extra' => [$extra, $additional]] as $dir => [$index, $pins]) {
     ensure(count((array) $index->packages) === count($pins)
@@ -53,6 +53,11 @@ $candidates = array_keys((array) $extra->packages);
 $packages = (array) $base->packages + (array) $extra->packages;
 ensure(count($packages) === count((array) $base->packages) + count($candidates), 'Overlapping catalogs');
 ksort($packages);
+if ($argc === 1) {
+    buildCatalog(["$root/release", 'dev-client' => ROOT . '/tools/local-dev-client']);
+    ensure(count($packages) === 54 && (array) readJson("$root/release/catalog.json")->packages == $packages,
+        'Unified catalog differs from split catalogs');
+}
 file_put_contents("$sdk/sdk-version", $base->sdk);
 file_put_contents("$sdk/catalog.sha256", hash_file('sha256', "$root/catalog/catalog.json"));
 writeJson("$project/composer.json", ['name' => 'fixture/application']);

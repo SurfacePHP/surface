@@ -43,7 +43,7 @@ codesign --verify --deep --strict "$work/Counter.app"
 open "$work/Counter.app"
 ```
 
-The offline catalog includes 34 plugins and the separate Dev Client. In a
+The offline catalog includes 53 plugins and the separate Dev Client. In a
 new project directory, run `"$cli" plugin add device` and see
 `vendor/surfacephp/device/README.md` for the PHP API.
 

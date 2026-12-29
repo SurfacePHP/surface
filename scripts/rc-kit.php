@@ -237,7 +237,7 @@ function rcPrepareKit(string $snapshot, object $source, string $target, int $run
     $tested = rcRelease($platform, $target, $roots['rc-catalog']);
     ensure($source->version === $tested['version'] && $tested['target'] === $target, 'Wrong platform or version');
     $docs = rcKitDocuments($target);
-    $sources = [...array_values($docs), ...array_values(rcSourceMap($target)), 'scripts/component-versions.json',
+    $sources = [...array_values($docs), ...array_values(rcSourceMap($target)), 'scripts/component-versions.json', 'packages/versions.json',
         'scripts/studio-revision', 'scripts/package-sdk-release.php', 'scripts/studio-catalog.php', 'scripts/studio-formats.patch',
         'scripts/studio-build.php', 'installer/install.sh', 'tests/desktop-probes.php', 'tests/package-abi.php'];
     if ($target === 'windows-x64') {
@@ -258,7 +258,7 @@ function rcPrepareKit(string $snapshot, object $source, string $target, int $run
     }
     $pins = readJson(__DIR__ . '/component-versions.json');
     foreach ($pins->plugins as $slug => $_) {
-        $sources[] = "plugins/$slug/composer.json";
+        $sources[] = publicPluginPath($slug) . '/composer.json';
     }
     $inputs = rcVerifyCheckout($snapshot, $source->sha, $sources);
     $result = compact('target', 'source', 'run', 'inputs') + array_intersect_key($tested, array_flip(['sdk', 'catalog', 'assets']));

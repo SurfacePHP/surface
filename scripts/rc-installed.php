@@ -27,8 +27,8 @@ function rcInstalledInventory(string $kit, object $report): array
     ensure($index->schema === 1 && $report->schema === 1 && str_starts_with($report->host, 'Linux ')
         && $report->version === $pins->sdk && $index->sdk === $pins->sdk && str_starts_with($report->php, 'PHP 8.5.12 ')
         && $report->sdkSha256 === hash_file('sha256', $sdk) && $report->fixturesSha256 === null
-        && count($report->catalogs) === 1 && rcExactMap($report->catalogs[0], ['sha256' => hash_file('sha256', "$kit/catalog/catalog.json"), 'entries' => 35])
-        && count($packages) === 35 && rcExactMap((object) array_map(fn($entry) => $entry->version, $packages), $versions)
+        && count($report->catalogs) === 1 && rcExactMap($report->catalogs[0], ['sha256' => hash_file('sha256', "$kit/catalog/catalog.json"), 'entries' => count($versions)])
+        && count($packages) === 54 && rcExactMap((object) array_map(fn($entry) => $entry->version, $packages), $versions)
         && $report->selection == (object) array_intersect_key($packages, (array) $pins->plugins),
         'Unexpected public SDK, catalog, selection or host');
     foreach (['runner' => 'acceptance.php', 'processRunner' => 'acceptance-process.php', 'androidBuild' => 'android-libraries.php',
@@ -41,7 +41,7 @@ function rcInstalledInventory(string $kit, object $report): array
     $cli = $commands[1][0];
     $root = dirname($cli);
     $release = $commands[0][3];
-    ensure($install->plugins === 34 && $install->selected === 34 && $install->level === 'runtime'
+    ensure($install->plugins === 53 && $install->selected === 53 && $install->level === 'runtime'
         && str_starts_with($root, '/') && basename($root) === 'Установка SDK' && basename($cli) === 'surface'
         && $commands === [['sh', "$release/install.sh", '--from', $release], [$cli, '--version'], [$cli, '--help'],
             ["$root/php.bin", '-n', '-v'], [$cli, 'plugin', 'list']], 'Different installed CLI or missing checks');
@@ -87,8 +87,23 @@ function rcProjectCommands(object $tests, string $group, array $selected, array 
         $expected['remove'] = [[$cli, 'plugin', 'remove', ...$selected], $features, [...$plugins, 'discover', $project]];
     }
     $admob = in_array('admob', $selected, true);
+    $rejections = [];
     foreach (['android', 'ios'] as $target) {
         $check = [$cli, 'check', $project, '--platform', $target];
+        $missing = [];
+        if (in_array('archive', $selected, true)) {
+            $missing[] = 'surfacephp/archive requires ext-zip';
+        }
+        if (in_array('websocket', $selected, true)) {
+            $missing[] = 'surfacephp/websocket requires ext-openssl';
+        }
+        if ($missing) {
+            $case = $tests->{"$target/$group"};
+            ensure($case->unavailable === $missing && $case->level === 'analysis/negative', 'Different mobile restrictions');
+            $rejections[$target] = "Unavailable in the stock $target native PHP runtime: " . implode('; ', $missing);
+            $expected[$target] = [$check];
+            continue;
+        }
         $config = $target === 'android' ? [...$plugins, 'discover', $project] : [...$php, "$sdk/mobile.php", 'ios-link', $project];
         $expected[$target] = [...($admob ? [$check] : []), $check, $config];
     }
@@ -96,7 +111,7 @@ function rcProjectCommands(object $tests, string $group, array $selected, array 
         $calls = $tests->{"$target/$group"}->commands;
         $negative = $admob && in_array($target, ['android', 'ios'], true);
         foreach ($calls as $i => $call) {
-            $reason = $negative && $i === 0 ? 'Missing or invalid SURFACE_ADMOB_APP_ID' : null;
+            $reason = $rejections[$target] ?? ($negative && $i === 0 ? 'Missing or invalid SURFACE_ADMOB_APP_ID' : null);
             ensure(($call->expectedError ?? null) === $reason, "Unexpected failure in $target/$group");
             $cwd = array_slice($call->argv, 0, 2) === [$cli, 'plugin'] ? $project : $work;
             ensure($call->cwd === $cwd, "Different SDK or project in $target/$group");
@@ -130,18 +145,22 @@ function rcPublicProjects(string $kit, object $report): array
         $groups[$name] = [$name];
     }
     $groups['combined'] = $public;
+    $groups['mobile-compatible'] = array_values(array_diff($public, ['archive', 'websocket']));
     ensure(rcExactMap($report->projects, $groups) && $report->targets === ['linux', 'android', 'ios']
         && $report->assetHashes == new stdClass() && $report->androidRuntime == new stdClass(), 'Different project matrix');
     $tests = $report->tests;
     $expected = ['install'];
     $ios = [];
+    $rejections = 0;
     foreach ($groups as $group => $selected) {
+        $restricted = (bool) array_intersect($selected, ['archive', 'websocket']);
         foreach (['composer', 'linux', 'android', 'ios', 'remove'] as $target) {
             if (!$selected && $target === 'remove') {
                 continue;
             }
             $key = "$target/$group";
-            $level = in_array($target, ['android', 'ios'], true) ? 'analysis' : 'runtime';
+            $level = in_array($target, ['android', 'ios'], true) ? ($restricted ? 'analysis/negative' : 'analysis') : 'runtime';
+            $rejections += (int) ($level === 'analysis/negative');
             ensure($tests->$key->level === $level, "Wrong observation level: $key");
             $expected[] = $key;
         }
@@ -167,19 +186,21 @@ function rcPublicProjects(string $kit, object $report): array
                 $zip = apkFile("$kit/catalog/packages/$slug-{$packages[$slug]->version}.zip");
                 $ios[$slug] = rcMember($zip, $file);
                 $zip->close();
-                ensure($ios[$slug] === hash_file('sha256', ROOT . "/plugins/$slug/$file"), "Stale iOS source: $slug");
+                ensure($ios[$slug] === hash_file('sha256', ROOT . '/' . publicPluginPath($slug) . "/$file"), "Stale iOS source: $slug");
             }
             $sources[$slug] = $ios[$slug];
         }
         sort($native);
         $android = $tests->{"android/$group"};
-        ensure(rcExactMap($tests->{"linux/$group"}->libraries, $libs) && rcExactMap($android->registry, $registry)
+        ensure(rcExactMap($tests->{"linux/$group"}->libraries, $libs), "Different Linux libraries: $group");
+        ensure($restricted || rcExactMap($android->registry, $registry)
             && $android->native === $native && $android->id === 'dev.surfacephp.test.p' . str_replace('-', '', $group)
             && rcExactMap($tests->{"ios/$group"}->sources, $sources), "Different platform inputs: $group");
         rcProjectCommands($tests, $group, $selected, $libs);
     }
     rcVerifyResults($report, $expected);
-    return ['projects' => count($groups), 'cases' => count($expected), 'standalone' => count($groups), 'iosSources' => count($ios)];
+    return ['projects' => count($groups), 'cases' => count($expected), 'standalone' => count($groups),
+        'iosSources' => count($ios), 'negativeMobileChecks' => $rejections];
 }
 
 function rcIdle(object $result, string $sdk): object
@@ -273,7 +294,7 @@ function rcAndroidRuntime(ZipArchive $sdk): array
 function rcLaunchers(string $folder, string $kit, string $sdk, array $packages, array $assets): object
 {
     $projects = [
-        'go' => ['go', array_values(array_diff(array_keys($packages), ['admob', 'dev-client']))],
+        'go' => ['go', array_keys(stockGoPackages($packages))],
         'dev' => ['client', ['device', 'force-update', 'qr-scanner']],
         'custom' => ['custom', ['device', 'force-update', 'qr-scanner', 'dev-client']],
         'device' => ['device', ['device']],

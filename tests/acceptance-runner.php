@@ -443,6 +443,11 @@ runFixture('argument rejection', function ($root) {
     }
 });
 runFixture('matrix subsets', function () {
+    $all = ['archive', 'device', 'printing', 'websocket'];
+    $groups = projectGroups($all, false, []);
+    ensure($groups['combined'] === $all && $groups['mobile-compatible'] === ['device', 'printing']
+        && $groups['archive'] === ['archive'] && $groups['websocket'] === ['websocket'],
+        'Mobile selection hides an incompatible package or drops a supported one');
     $selected = ['clipboard', 'device', 'nfc'];
     $full = projectGroups($selected, false, []);
     $first = projectGroups($selected, false, ['clipboard', 'empty', 'device', 'device']);
@@ -602,7 +607,7 @@ runFixture('release instructions', function () {
 runFixture('Windows release assets', function ($root) {
     $sdk = "$root/Installed SDK";
     mkdir($sdk);
-    for ($i = 0; $i < 22; ++$i) {
+    for ($i = 0; $i < 23; ++$i) {
         $name = "windows/x64/surface_plugin_example_$i.dll";
         $file = "$root/" . str_replace('/', '-', $name);
         file_put_contents($file, "library $i");
@@ -622,7 +627,7 @@ runFixture('Windows release assets', function ($root) {
     file_put_contents($file, 'changed');
     refused($check);
     unlink($file);
-    file_put_contents("$root/target", 'library 21');
+    file_put_contents("$root/target", 'library 22');
     symlink("$root/target", $file);
     refused($check);
     unset($pins[$name]);
@@ -681,6 +686,7 @@ runFixture('installed launchers', function ($root) {
                 $s->catalog[$key] = ["$s->work/catalog", (object) compact('version')];
             }
         }
+        $s->catalog['surfacephp/battery'] = ["$s->work/catalog", (object) ['version' => '1.0.0-rc.1']];
         $launcher = "$s->work/Launcher";
         $version = '1.2.3-rc.4';
         $archive = "$s->work/catalog/packages/dev-client-$version.zip";

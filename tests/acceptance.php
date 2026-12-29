@@ -61,6 +61,10 @@ function projectGroups(array $selected, bool $combined, array $subset): array
     }
     if ($combined || count($selected) > 1) {
         $groups['combined'] = $selected;
+        $mobile = array_values(array_diff($selected, ['archive', 'websocket']));
+        if ($mobile && $mobile !== $selected) {
+            $groups['mobile-compatible'] = $mobile;
+        }
     }
     ensure(!array_diff($subset, array_keys($groups)), 'Unknown project group');
     return $subset ? array_intersect_key($groups, array_flip($subset)) : $groups;
@@ -426,7 +430,7 @@ class Acceptance
                 }
                 ensure(!$remaining, "Missing files: $name");
                 $zip->close();
-                $meta = $package->extra->surfacephp;
+                $meta = $package->extra->surfacephp ?? new stdClass();
                 ensure(
                     ($meta->abi ?? 1) === 1
                     && isset($package->require->{'surfacephp/surface'})
@@ -576,6 +580,21 @@ class Acceptance
                 return;
             }
             foreach ($this->args['platform'] as $target) {
+                if (in_array($target, ['android', 'ios'], true) && array_intersect($packages, ['archive', 'websocket'])) {
+                    $this->check("$target/$group", 'analysis/negative', 'Reject unsupported mobile dependencies',
+                        function () use ($target, $project, $packages) {
+                            $missing = [];
+                            foreach (['archive' => 'ext-zip', 'websocket' => 'ext-openssl'] as $slug => $extension) {
+                                if (in_array($slug, $packages, true)) {
+                                    $missing[] = "surfacephp/$slug requires $extension";
+                                }
+                            }
+                            $reason = "Unavailable in the stock $target native PHP runtime: " . implode('; ', $missing);
+                            $this->command([$this->cli, 'check', $project, '--platform', $target], expect: $reason);
+                            return ['unavailable' => $missing];
+                        });
+                    continue;
+                }
                 $level = match ($target) {
                     'linux' => 'runtime',
                     'ios' => 'analysis',

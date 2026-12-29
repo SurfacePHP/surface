@@ -8,8 +8,9 @@ require_once __DIR__ . '/source-policy.php';
 function validateCandidate(string $branch, object $pins, array $plugins): string
 {
     ensure(preg_match('/^1\.0\.0-rc\.[1-9][0-9]?$/D', $pins->sdk) && $branch === "ci/rc/$pins->sdk", 'Expected exact RC branch');
-    ensure(count($plugins) === 34 && count((array) $pins->plugins) === 34
-        && !array_diff(array_keys((array) $pins->plugins), $plugins), 'Unexpected plugin list');
+    $public = (array) $pins->plugins;
+    ensure(count($plugins) === 53 && count($public) === 53 && !array_diff_assoc(inTreePlugins(), $public)
+        && !array_diff(array_keys($public), $plugins), 'Unexpected plugin list');
     return $pins->sdk;
 }
 
@@ -19,6 +20,9 @@ if (realpath($argv[0]) !== __FILE__) {
 
 $pins = readJson(__DIR__ . '/component-versions.json');
 $plugins = array_diff(scandir(ROOT . '/plugins'), ['.', '..']);
+$embedded = array_map(fn($file) => basename(dirname($file)), glob(ROOT . '/packages/*/composer.json'));
+ensure(count($embedded) === 19 && !array_diff($embedded, array_keys(inTreePlugins())), 'Unexpected in-tree package');
+$plugins = array_merge($plugins, $embedded);
 validateCandidate($argv[1], $pins, $plugins);
 run(['git', 'diff', '--quiet', '--no-ext-diff', '--'], ROOT);
 $files = output(['git', 'ls-files', '-s', '-z'], ROOT);
@@ -39,4 +43,4 @@ foreach (explode("\0", rtrim($files, "\0")) as $row) {
 foreach (['AGENTS.md', 'apps/surface-go/composer.lock', 'tools/local-dev-client/LICENSE', 'tools/plugin-skeleton/LICENSE'] as $path) {
     ensure(is_file(ROOT . "/$path"), "Missing component: $path");
 }
-echo "Source verified: $pins->sdk, 34 plugins\n";
+echo "Source verified: $pins->sdk, 53 plugins\n";

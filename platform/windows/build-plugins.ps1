@@ -4,7 +4,7 @@ $cache = if ($env:SURFACE_PLUGIN_CACHE) { $env:SURFACE_PLUGIN_CACHE } else { "$r
 $destination = Join-Path $cache 'windows/x64'
 New-Item -ItemType Directory -Force $destination | Out-Null
 $target = 'x86_64-pc-windows-msvc'
-foreach ($plugin in Get-ChildItem "$root/plugins" -Directory) {
+foreach ($plugin in Get-ChildItem -Path "$root/plugins","$root/packages" -Directory) {
     $slug = $plugin.Name
     $manifest = if ($slug -eq 'device') { "$($plugin.FullName)/Cargo.toml" } else { "$($plugin.FullName)/native/windows/Cargo.toml" }
     if (-not (Test-Path $manifest)) { continue }

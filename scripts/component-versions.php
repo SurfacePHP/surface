@@ -82,8 +82,9 @@ unset($pins->plugins);
 $packages = [];
 foreach ($plugins as $name => $version) {
     ensure((bool) preg_match('/^[a-z][a-z0-9-]+$/D', $name), 'Invalid plugin name');
-    $packages[ROOT . "/plugins/$name"] = $version;
+    $packages[ROOT . '/' . publicPluginPath($name)] = $version;
 }
+ensure(!array_diff_assoc(inTreePlugins(), (array) $plugins), 'In-tree plugin versions differ');
 if (isset($args['additional'])) {
     foreach (readJson($args['additional']) as $path => $version) {
         ensure(!isset($plugins->{basename($path)}), 'Duplicate component');
@@ -112,10 +113,8 @@ $file = ROOT . '/apps/surface-go/composer.json';
 $go = readJson($file);
 $catalog = $go->repositories[0]->options->versions;
 $stock = [];
-foreach ($plugins as $name => $version) {
-    if ($name !== 'admob') {
-        $stock["surfacephp/$name"] = $version;
-    }
+foreach (stockGoPackages((array) $plugins) as $name => $version) {
+    $stock["surfacephp/$name"] = $version;
 }
 ensure(count((array) $catalog) === count($stock) && !array_diff_key($stock, (array) $catalog)
     && count((array) $go->require) === count($stock) + 1 && !array_diff_key($stock + ['php' => ''], (array) $go->require),

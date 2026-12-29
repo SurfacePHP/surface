@@ -6,6 +6,34 @@ require_once __DIR__ . '/cli.php';
 
 const ROOT = __DIR__ . '/..';
 
+// The SDK distributes both the mirrored repositories and the in-tree packages.
+// Only the former (excluding AdMob) are compiled into the stock Go launcher.
+function inTreePlugins(): array
+{
+    static $packages = null;
+    if ($packages !== null) {
+        return $packages;
+    }
+    $pins = [];
+    foreach (readJson(ROOT . '/packages/versions.json') as $path => $pin) {
+        ensure(preg_match('~^packages/([a-z][a-z0-9-]+)$~D', $path, $match) === 1, "Invalid package path: $path");
+        $pins[$match[1]] = $pin;
+    }
+    ensure(count($pins) === 19, 'Incomplete in-tree package list');
+    return $packages = $pins;
+}
+
+function publicPluginPath(string $slug): string
+{
+    ensure(preg_match('/^[a-z][a-z0-9-]+$/D', $slug) === 1, 'Invalid package slug');
+    return (isset(inTreePlugins()[$slug]) ? 'packages/' : 'plugins/') . $slug;
+}
+
+function stockGoPackages(array $packages): array
+{
+    return array_diff_key($packages, inTreePlugins(), ['admob' => true, 'dev-client' => true]);
+}
+
 function output(array $command, ?string $cwd = null, ?array $env = null): string
 {
     ensure(array_is_list($command) && is_string($command[0] ?? null) && $command[0] !== '', 'Missing build tool');

@@ -99,10 +99,7 @@ function rcIosPackages(ZipArchive $zip, string $prefix, object $pins, array $has
 {
     $expected = $packages = $installed = [];
     $vendor = $prefix . 'vendor/surfacephp/';
-    foreach ($pins->plugins as $slug => $version) {
-        if ($slug === 'admob') {
-            continue;
-        }
+    foreach (stockGoPackages((array) $pins->plugins) as $slug => $version) {
         $packages["surfacephp/$slug"] = $version;
         $root = ROOT . "/plugins/$slug";
         foreach (packageSources($root, readJson("$root/composer.json")) as $name => $file) {

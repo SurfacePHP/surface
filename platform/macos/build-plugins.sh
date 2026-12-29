@@ -6,7 +6,7 @@ arch="$(uname -m)"
 cache="${SURFACE_PLUGIN_CACHE:-$root/.surface/plugins}/macos/$arch"
 mkdir -p "$cache"
 cache="$(cd "$cache" && pwd)"
-for plugin in "$root"/plugins/*; do
+for plugin in "$root"/plugins/* "$root"/packages/*; do
     [[ -d "$plugin" ]] || continue
     slug="$(basename "$plugin")"
     library="$cache/libsurface_plugin_${slug//-/_}.dylib"

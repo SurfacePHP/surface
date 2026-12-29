@@ -31,10 +31,8 @@ ensure($output !== '' && !is_link($output) && !file_exists($output), 'Choose a n
 $versions = readJson("$root/scripts/component-versions.json");
 $manifest = readJson(__DIR__ . '/composer.json');
 $pins = [];
-foreach ($versions->plugins as $slug => $pin) {
-    if ($slug !== 'admob') {
-        $pins["surfacephp/$slug"] = $pin;
-    }
+foreach (stockGoPackages((array) $versions->plugins) as $slug => $pin) {
+    $pins["surfacephp/$slug"] = $pin;
 }
 $repository = (object) [
     'type' => 'path', 'url' => '../../plugins/*',

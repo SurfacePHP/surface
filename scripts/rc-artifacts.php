@@ -124,8 +124,8 @@ function rcValidateCatalog(string $data, object $pins): void
     $files = rcInventory($data, $budget);
     $index = readJson("$data/catalog/catalog.json");
     $packages = (array) $pins->plugins + ['dev-client' => $pins->{'dev-client'}];
-    ensure($index->schema === 1 && $index->sdk === $pins->sdk && count($packages) === 35
-        && count((array) $index->packages) === 35 && count($files) === 36, 'Incorrect public release catalog');
+    ensure($index->schema === 1 && $index->sdk === $pins->sdk && count($packages) === 54
+        && count((array) $index->packages) === count($packages) && count($files) === count($packages) + 1, 'Incorrect public release catalog');
     foreach ($packages as $slug => $version) {
         $name = "surfacephp/$slug";
         $entry = $index->packages->$name;

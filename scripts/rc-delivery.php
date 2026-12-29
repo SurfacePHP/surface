@@ -206,7 +206,7 @@ function rcCompanions(string $target, array $assets, array $inventory): array
     [$prefix, $ext] = ['linux-x64' => ['linux/lib', 'so'], 'macos-arm64' => ['macos/arm64/lib', 'dylib'],
         'windows-x64' => ['windows/x64/', 'dll']][$target];
     $mobile = $target === 'linux-x64' ? ['android/arm64-v8a/libsurface_plugin_device.so', 'android/x86_64/libsurface_plugin_device.so'] : [];
-    ensure(count($assets) === 22 + count($mobile) && !array_diff($mobile, array_keys($assets)), 'Unknown or missing native library');
+    ensure(count($assets) === 23 + count($mobile) && !array_diff($mobile, array_keys($assets)), 'Unknown or missing native library');
     $files = [];
     foreach ($assets as $name => $value) {
         $file = str_replace('/', '-', $name);

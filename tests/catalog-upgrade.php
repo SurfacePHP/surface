@@ -96,10 +96,18 @@ function exerciseUpgrade(string $home, array $paths, array $args): void
     [$previousCli, $oldKit, $cli, $kit] = $paths;
     [$oldVersion, $old, $previous] = upgradeContext($previousCli, $oldKit, $args['old-extra'] ?? null, $home);
     [$version, $new, $current] = upgradeContext($cli, $kit, $args['extra'] ?? null, $home);
-    ensure(
-        count($old) === (isset($args['extra']) ? 50 : 34) && array_keys($old) === array_keys($new),
-        'Different plugin sets',
-    );
+    $all = $new;
+    $additions = array_diff_key($new, $old);
+    $expected = [];
+    foreach (inTreePlugins() as $slug => $pin) {
+        $expected["surfacephp/$slug"] = $pin;
+    }
+    $size = isset($args['extra']) ? 69 : 53;
+    ensure(count($new) === $size && !array_diff_key($old, $new)
+        && (!$additions || array_map(fn($entry) => $entry->version, $additions) === $expected),
+        'Unexpected additions or missing plugins');
+    // Updating a project must never opt it in to a new plugin.
+    $new = array_intersect_key($new, $old);
     $budget = new RcStream();
     $project = "$home/Upgrade Ω";
     $previous(['new', $project]);
@@ -165,6 +173,12 @@ function exerciseUpgrade(string $home, array $paths, array $args): void
     }
     $current(['plugin', 'sync'], $moved);
     verifyUpgrade($moved, $version, $new, $budget);
+    if ($additions) {
+        $current(['plugin', 'add', ...array_keys($additions)], $moved);
+        verifyUpgrade($moved, $version, $all, $budget);
+        $current(['plugin', 'remove', ...array_keys($additions)], $moved);
+        verifyUpgrade($moved, $version, $new, $budget);
+    }
     echo "PASS: $changes package upgrades, ", count($new) - $changes, " unchanged, dry run and offline restore\n";
 }
 

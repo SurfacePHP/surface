@@ -36,7 +36,7 @@ foreach ($sources as $source) {
     ensure(is_file("$source/tests/api.php"), "Missing PHP API test: $source");
 }
 foreach (['first', 'second'] as $pass) {
-    buildCatalog(["$root/$pass", 'additional' => $versions]);
+    buildCatalog(["$root/$pass", 'group' => 'embedded']);
 }
 ensure(file_get_contents("$root/first/catalog.json") === file_get_contents("$root/second/catalog.json"), 'Unstable catalog');
 $catalog = readJson("$root/first/catalog.json");

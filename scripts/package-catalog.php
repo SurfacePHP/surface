@@ -104,6 +104,10 @@ function buildCatalog(array $args): void
         'Keep additional packages and libraries separate');
     $versions = readJson(__DIR__ . '/component-versions.json');
     $sources = [];
+    $group = $args['group'] ?? 'all';
+    ensure(in_array($group, ['all', 'mirrors', 'embedded'], true)
+        && ($group === 'all' || !isset($args['additional']))
+        && ($group !== 'embedded' || !isset($args['dev-client'])), 'Invalid catalog group');
     if (isset($args['additional'])) {
         foreach (readJson($args['additional']) as $path => $version) {
             $slug = basename($path);
@@ -112,10 +116,19 @@ function buildCatalog(array $args): void
         }
     } else {
         foreach ($versions->plugins as $slug => $version) {
-            $sources[$slug] = [ROOT . "/plugins/$slug", $version];
+            $sources[$slug] = [ROOT . '/' . publicPluginPath($slug), $version];
         }
         preg_match_all('/^\s*path = plugins\/([a-z0-9-]+)\r?$/m', file_get_contents(ROOT . '/.gitmodules'), $matches);
-        ensure(count($sources) === count($matches[1]) && !array_diff(array_keys($sources), $matches[1]), 'Plugin pins differ from submodules');
+        $embedded = inTreePlugins();
+        $mirrors = array_diff_key($sources, $embedded);
+        ensure(!array_diff_assoc($embedded, (array) $versions->plugins)
+            && count($mirrors) === count($matches[1]) && !array_diff(array_keys($mirrors), $matches[1]),
+            'Plugin pins differ from submodules or in-tree packages');
+        if ($group === 'mirrors') {
+            $sources = $mirrors;
+        } elseif ($group === 'embedded') {
+            $sources = array_intersect_key($sources, $embedded);
+        }
         if (isset($args['dev-client'])) {
             $sources['dev-client'] = [$args['dev-client'], $versions->{'dev-client'}];
         }
@@ -141,5 +154,5 @@ function buildCatalog(array $args): void
 }
 
 if (realpath($argv[0]) === __FILE__) {
-    buildCatalog(options(['additional', 'dev-client', 'cache']));
+    buildCatalog(options(['additional', 'dev-client', 'cache', 'group']));
 }

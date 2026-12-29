@@ -75,7 +75,7 @@ foreach ($entry in $assets.PSObject.Properties) {
     if ((Get-FileHash -LiteralPath $asset -Algorithm SHA256).Hash -ne $entry.Value) { throw "Wrong DLL: $asset" }
     $checked++
 }
-if ($checked -ne 22) { throw "Expected 22 public libraries, found $checked" }
+if ($checked -ne 23) { throw "Expected 23 public libraries, found $checked" }
 Write-Host 'Windows archive, installer, membership, hashes, recovery and reinstall protection passed'
 if (-not $Runtime) { return }
 

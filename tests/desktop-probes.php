@@ -34,6 +34,20 @@ function desktopCall(string $file, string $name): void
         throw new RuntimeException("Timeout: $op");
     };
     switch ($name) {
+        case 'battery':
+            foreach (['status', 'unknown', 'status'] as $op) {
+                $reply = $invoke($op, '[]');
+                if ($op === 'unknown' || !$reply['ok']) {
+                    abiError($reply);
+                    ensure($op === 'unknown' || $reply['error'] === 'System battery unavailable', 'Unexpected battery error');
+                    continue;
+                }
+                $value = $reply['value'];
+                ensure(is_int($value['percent']) && $value['percent'] >= 0 && $value['percent'] <= 100
+                    && array_key_exists('charging', $value) && (is_bool($value['charging']) || $value['charging'] === null),
+                    'Invalid battery status');
+            }
+            break;
         case 'force_update':
             foreach ([18, 17] as $minimum) {
                 $result = $call('check', compact('minimum'));
@@ -85,9 +99,9 @@ function installedDesktop(string $libraries, string $report): void
     $pins = readJson(ROOT . '/scripts/component-versions.json');
     $cases = [];
     foreach ($pins->plugins as $slug => $_) {
-        $manifest = ROOT . "/plugins/$slug/composer.json";
+        $manifest = ROOT . '/' . publicPluginPath($slug) . '/composer.json';
         $package = readJson($manifest);
-        $meta = $package->extra->surfacephp;
+        $meta = $package->extra->surfacephp ?? null;
         if (!isset($meta->plugin) || !in_array(DESKTOP_OS, $meta->desktopPlatforms ?? [DESKTOP_OS], true)) {
             continue;
         }
@@ -106,8 +120,8 @@ function installedDesktop(string $libraries, string $report): void
     }
     $actual = array_diff(scandir($libraries), ['.', '..']);
     ensure(
-        count($cases) === 22 && count($actual) === 22 && !array_diff($actual, array_column($cases, 'file')),
-        'Expected exactly 22 declared public libraries',
+        count($cases) === 23 && count($actual) === 23 && !array_diff($actual, array_column($cases, 'file')),
+        'Expected exactly 23 declared public libraries',
     );
     $result = [
         'host' => php_uname(),
@@ -182,7 +196,7 @@ function installedDesktop(string $libraries, string $report): void
         removeTree($temp);
         testReport($report, $result + compact('cases'));
     }
-    echo DESKTOP_OS, ' 22 libraries verified; report SHA-256: ', hash_file('sha256', $report), "\n";
+    echo DESKTOP_OS, ' 23 libraries verified; report SHA-256: ', hash_file('sha256', $report), "\n";
 }
 
 function historicalDesktop(): void

@@ -2,7 +2,7 @@
 
 Extract the whole ZIP first. Keep this directory in its permanent location:
 the installation records its path for local packages and updates. The SDK,
-PHP runtime, Studio, 34 plugin packages, Dev Client and 22 companion DLLs are
+PHP runtime, Studio, 53 plugin packages, Dev Client and 23 companion DLLs are
 included. `versions.json` records the source revision and version pins.
 This development build has no production Authenticode signature.
 

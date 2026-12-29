@@ -23,6 +23,19 @@ kit. Use a new SDK prefix and keep the kit at its original path.
   registers its functions before optimization. Local updates verify the
   replacement directory and preserve the previous SDK for rollback.
 
+## Changes for RC.4
+
+- The offline catalog combines 53 public plugins and the separate Dev Client.
+  [The 19 additions](../packages/README.md) include data and document tools,
+  mobile recording, motion sensors, geocoding, image cropping, printing and reviews.
+- Desktop kits include a Battery companion. Unavailable hardware is reported
+  explicitly. Recording, printing and reviews depend on OS permissions or services.
+- Android preserves application metadata during Gradle staging. The iOS
+  geocoder and battery bridge preserve JSON booleans.
+- Stock Go keeps its 33 packages. Use a custom client for new native modules.
+  Native mobile PHP lacks ZIP and OpenSSL; the CLI reports incompatible production
+  dependencies before staging. See [migration steps](migration-1.0.md).
+
 ## Changes for RC.3
 
 Run `surface build hello` with the SDK on the build host. Give each

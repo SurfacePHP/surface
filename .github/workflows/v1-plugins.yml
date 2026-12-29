@@ -1,7 +1,7 @@
 name: SurfacePHP v1 plugin candidates
 on:
   push:
-    branches: [ci/v1-plugins]
+    branches: [ci/v1-plugins, 'ci/rc/1.0.0-rc.*']
 permissions:
   contents: read
 jobs:
@@ -23,8 +23,8 @@ jobs:
         env:
           TZ: UTC
         run: |
-          php -d date.timezone=UTC scripts/package-catalog.php delivery/catalog --dev-client tools/local-dev-client
-          php -d date.timezone=UTC scripts/package-catalog.php delivery/extra --additional packages/versions.json
+          php -d date.timezone=UTC scripts/package-catalog.php delivery/catalog --group mirrors --dev-client tools/local-dev-client
+          php -d date.timezone=UTC scripts/package-catalog.php delivery/extra --group embedded
           echo "base=$(sha256sum delivery/catalog/catalog.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           echo "extra=$(sha256sum delivery/extra/catalog.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

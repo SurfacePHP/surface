@@ -63,8 +63,8 @@ function rcTestDesktop(string $work): void
         'abi' => hash_file('sha256', __DIR__ . '/package-abi.php'),
     ];
     foreach ($pins->plugins as $slug => $version) {
-        $path = ROOT . "/plugins/$slug/composer.json";
-        $meta = readJson($path)->extra->surfacephp;
+        $path = ROOT . '/' . publicPluginPath($slug) . '/composer.json';
+        $meta = readJson($path)->extra->surfacephp ?? null;
         if (isset($meta->plugin) && in_array('linux', $meta->desktopPlatforms ?? ['linux'], true)) {
             $file = "libsurface_plugin_$meta->plugin.so";
             $sha256 = $assets["linux/$file"] = hash('sha256', $slug);
@@ -73,7 +73,7 @@ function rcTestDesktop(string $work): void
         }
     }
     writeJson("$work/abi.json", $abi);
-    ensure(count(rcDesktopAbi($work, 'linux', $assets, $pins->sdk)['packages']) === 22, 'ABI count mismatch');
+    ensure(count(rcDesktopAbi($work, 'linux', $assets, $pins->sdk)['packages']) === 23, 'ABI count mismatch');
     $assets['linux/libsurface_plugin_device.so'] = str_repeat('a', 64);
     rcRefuse(fn() => rcDesktopAbi($work, 'linux', $assets, $pins->sdk), 'Incomplete desktop library set');
 }
@@ -344,6 +344,21 @@ function rcTestProjects(): void
         $case = $tests->{"$target/combined"};
         rcMutation($verify, $case, 'commands', array_slice($case->commands, 1));
     }
+    $selected = ['admob', 'archive', 'device', 'websocket'];
+    $add[1]->argv = [$cli, 'plugin', 'add', ...$selected];
+    $remove[0]->argv = [$cli, 'plugin', 'remove', ...$selected];
+    foreach (['android', 'ios'] as $target) {
+        $case = $tests->{"$target/combined"};
+        $case->level = 'analysis/negative';
+        $case->unavailable = ['surfacephp/archive requires ext-zip', 'surfacephp/websocket requires ext-openssl'];
+        $case->commands = [$case->commands[0]];
+        $case->commands[0]->expectedError = "Unavailable in the stock $target native PHP runtime: " . implode('; ', $case->unavailable);
+    }
+    $reject = fn() => rcProjectCommands($tests, 'combined', $selected, $libs);
+    $reject();
+    rcMutation($reject, $case, 'level', 'analysis');
+    rcMutation($reject, $case, 'unavailable', ['surfacephp/archive requires ext-zip']);
+    rcMutation($reject, $case->commands[0], 'expectedError', 'Missing or invalid SURFACE_ADMOB_APP_ID');
     $child = rcTestCommand(['sh', 'test.sh']);
     $install = (object) ['commands' => [$child], 'status' => 'PASS'];
     $report = (object) ['tests' => (object) compact('install'), 'counts' => (object) ['PASS' => 1]];
@@ -409,7 +424,7 @@ function rcTestMirrors(string $work): void
     foreach (['app.php', 'Servers.php', 'tests/launcher.php'] as $file) {
         $sources[$file] = hash_file('sha256', ROOT . "/apps/surface-go/$file");
     }
-    $names = array_diff(array_keys($packages), ['dev-client', 'admob']);
+    $names = array_keys(stockGoPackages($packages));
     sort($names);
     $go = (object) [
         'goSources' => (object) $sources,
