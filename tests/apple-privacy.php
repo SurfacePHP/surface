@@ -230,6 +230,14 @@ function privacyPackaging(string $work, ?string $runtime): void
                 ensure(hash_file('sha256', "$bundle/surface-app/$name") === $digest, 'Wrong staged PHP runtime');
             }
             ensure(!file_exists("$bundle/surface-app/composer.lock"), 'Staged Composer build inputs');
+            $metadata = readJson("$bundle/surface-app/app/app-info.json");
+            ensure(
+                $metadata->id === $info->CFBundleIdentifier && $metadata->name === $info->CFBundleDisplayName
+                && $metadata->version === $info->CFBundleShortVersionString
+                && $metadata->build === (int) $info->CFBundleVersion
+                && $metadata->development === (($settings['SURFACE_APPLE_RELEASE'] ?? '') !== '1'),
+                'App.info disagrees with Info.plist',
+            );
             $store = in_array('force-update', $plugins, true) ? $settings['SURFACE_APP_STORE_ID'] ?? null : null;
             ensure(($info->SurfaceAppStoreID ?? null) === $store, 'Unexpected App Store ID');
             $refresh = in_array('background-tasks', $plugins, true);
@@ -272,7 +280,12 @@ function privacyPackaging(string $work, ?string $runtime): void
         array_map(fn($key) => "SURFACE_APPLE_$key", array_keys($values)),
         $values,
     );
-    $package('ios', [], $settings($ios), []);
+    $package('ios', [], $settings($ios) + [
+        'SURFACE_APPLE_RELEASE' => '1',
+        'SURFACE_APPLE_LABEL' => 'Probe Ω',
+        'SURFACE_APP_VERSION' => '2.3.1',
+        'SURFACE_APP_BUILD' => '71',
+    ], []);
     $package('ios', ['permissions'], [], []);
     $package('ios', ['permissions'], $settings($ios), $ios);
     $package('ios', ['camera', 'permissions', 'contacts', 'qr-scanner'], $settings($ios), $ios);

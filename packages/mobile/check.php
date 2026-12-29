@@ -12,9 +12,13 @@ function verifyMobile(object $report, string $os, int $pass): void
         && $report->qr === 'e693a48844d9142afeb65e8173b405f1d4574f52648be0f51c009b018873ad8c',
         'Wrong lifecycle or QR output');
     ensure(is_bool($report->zip) && is_bool($report->openssl), 'Missing PHP extension inventory');
-    ensure(property_exists($report, 'info') && property_exists($report, 'directory')
-        && ($report->info === null || is_bool($report->info->development))
-        && ($report->directory === null || str_starts_with($report->directory, '/')), 'Invalid App Info result');
+    $info = $report->info ?? null;
+    ensure(is_object($info) && ($info->id ?? null) === 'dev.surfacephp.probes'
+        && ($info->name ?? null) === 'Mobile Probes' && ($info->development ?? null) === true
+        && ($info->version ?? null) === ($os === 'android' ? '2.3.1' : '1.0')
+        && ($info->build ?? null) === ($os === 'android' ? 71 : 1), 'Wrong application metadata');
+    ensure(is_string($report->directory ?? null) && str_starts_with($report->directory, '/')
+        && strlen($report->directory) > 1, 'Missing application directory');
     $battery = $report->battery;
     if ($os === 'android') {
         ensure(is_object($battery) && $battery->percent === ($pass === 1 ? 37 : 84)
@@ -24,7 +28,8 @@ function verifyMobile(object $report, string $os, int $pass): void
             && (is_bool($battery->charging) || $battery->charging === null), 'Invalid iOS battery');
     }
     if ($pass === 2) {
-        ensure($report->urlError === null && is_bool($report->opened), 'URL dispatch failed');
+        ensure(property_exists($report, 'urlError') && $report->urlError === null && $report->opened === true,
+            'The system did not accept the URL');
     }
 }
 

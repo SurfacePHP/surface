@@ -23,7 +23,8 @@ for ($round = 0; $round < 2; ++$round) {
     NshCallbacks::commitSnapshot();
     foreach ($calls as $call) {
         $value = match ($call['method']) {
-            'App.info' => null,
+            'App.info' => ['id' => 'dev.surfacephp.probes', 'name' => 'Mobile Probes',
+                'version' => '2.3.1', 'build' => 71, 'development' => true],
             'App.dataDirectory' => '/example/path',
             'Linking.openURL' => $call['arguments'] === ['http://127.0.0.1:18765/surface-probe'],
         };

@@ -187,5 +187,13 @@ if (str_starts_with($platform, 'iPhone')) {
         }
     }
 }
+// Use the final bundle values, including Surface Go's independent version.
+writeJson("$app/app/app-info.json", [
+    'id' => $info['CFBundleIdentifier'],
+    'name' => $info['CFBundleDisplayName'],
+    'version' => $info['CFBundleShortVersionString'],
+    'build' => ctype_digit($info['CFBundleVersion']) ? (int) $info['CFBundleVersion'] : null,
+    'development' => getenv('SURFACE_APPLE_RELEASE') !== '1',
+]);
 writeJson("$bundle/Info.plist", $info);
 run(['plutil', '-convert', 'xml1', "$bundle/Info.plist"]);

@@ -231,6 +231,14 @@ $xml->save("$stage/AndroidManifest.xml");
 
 $app = "$stage/assets/surface-app";
 stagePhpSdk($root, $app, $prebuilt);
+// The same native template can be repackaged with a different manifest.
+writeJson("$app/app/app-info.json", [
+    'id' => $manifest->getAttribute('package'),
+    'name' => $application->getAttributeNS(ANDROID_NS, 'label'),
+    'version' => $manifest->getAttributeNS(ANDROID_NS, 'versionName'),
+    'build' => (int) $manifest->getAttributeNS(ANDROID_NS, 'versionCode'),
+    'development' => getenv('SURFACE_ANDROID_UNSIGNED') !== '1',
+]);
 if ($devClient) {
     stageDevClient($project, $app, $label);
     $entry = 'dev.php';

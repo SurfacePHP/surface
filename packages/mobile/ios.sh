@@ -2,6 +2,7 @@
 set -euo pipefail
 [[ "$GITHUB_ACTIONS" == true && "$APPLE_TARGET" == aarch64-apple-ios-sim ]]
 export SURFACE_APPLE_APP_ID=dev.surfacephp.probes
+export SURFACE_APPLE_LABEL="Mobile Probes"
 bash platform/apple/build-app.sh "$APPLE_TARGET" "$RUNNER_TEMP/mobile"
 bundle="$(find "dist/apple/$APPLE_TARGET" -name SurfacePHP.app -type d -print -quit)"
 codesign --verify --strict --deep "$bundle"

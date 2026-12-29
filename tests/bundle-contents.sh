@@ -44,7 +44,14 @@ verify() {
 "$sdk/surface" build "$project" "$work/native"
 verify "$work/native/app"
 mkdir -p "$work/mobile/assets/surface-app/app"
-php "$sdk/android/prepare-app.php" "$sdk/sdk" "$work/mobile" "$project" "$root/platform/android/AndroidManifest.xml"
+SURFACE_ANDROID_UNSIGNED=1 SURFACE_ANDROID_LABEL="Probe Ω" SURFACE_ANDROID_APP_ID=dev.test.example \
+    SURFACE_ANDROID_VERSION_NAME=2.3.1 SURFACE_ANDROID_VERSION_CODE=71 \
+    php "$sdk/android/prepare-app.php" "$sdk/sdk" "$work/mobile" "$project" "$root/platform/android/AndroidManifest.xml"
+php -r '
+$info = json_decode(file_get_contents($argv[1]), true, flags: JSON_THROW_ON_ERROR);
+if ($info !== ["id"=>"dev.test.example", "name"=>"Probe Ω", "version"=>"2.3.1", "build"=>71, "development"=>false]) {
+    throw new RuntimeException("Incorrect Android release App.info");
+}' "$work/mobile/assets/surface-app/app/app-info.json"
 verify "$work/mobile/assets/surface-app/app/project"
 echo '{"mode":"web","public":"public","entry":"index.php"}' > "$project/surface.web.json"
 "$sdk/surface" build "$project" "$work/web"

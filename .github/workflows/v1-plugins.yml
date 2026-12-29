@@ -168,6 +168,8 @@ jobs:
         env:
           SURFACE_ANDROID_APP_ID: dev.surfacephp.probes
           SURFACE_ANDROID_LABEL: Mobile Probes
+          SURFACE_ANDROID_VERSION_NAME: '2.3.1'
+          SURFACE_ANDROID_VERSION_CODE: '71'
         run: |
           export SURFACE_ANDROID_PROJECT="$RUNNER_TEMP/mobile" SURFACE_ANDROID_OUTPUT="$PWD/dist/mobile-probes.apk"
           manifest=platform/android/AndroidManifest.xml

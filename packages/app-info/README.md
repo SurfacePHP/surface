@@ -38,6 +38,13 @@ a required boolean. `displayName()` falls back to `id`. `versionLabel()`
 returns e.g. `1.2.0-rc.1 (42)`, `1.2.0-rc.1`, `Build 42`, or `null` when
 both fields are unknown. Version text is preserved without assuming SemVer.
 
+The mobile candidate runtime reads the metadata staged beside `main.php`
+from the Android manifest or iOS Info.plist. Rebuild both the native template
+and the application to pick up this support. `development` describes the
+packaging mode (debug vs. release), independent of Rust optimizations.
+In Surface Go and custom Dev Clients these values describe the installed
+host. Older builds and desktop hosts can return `null`.
+
 `dataDirectory()` returns the host's `App.dataDirectory` path unchanged.
 The directory may need to be created before use. The plugin neither creates
 it nor checks write permissions.

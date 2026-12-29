@@ -460,6 +460,7 @@ fn run_app(path: &Path) -> Result<ExitCode, String> {
         .parent()
         .ok_or("Application directory unavailable")?
         .to_path_buf();
+    let info = std::fs::read_to_string(assets.join("app-info.json")).ok();
     let (initial, dispatcher, _worker) = start_runtime(path)?;
     let root = nsh_backend::root_with_runtime(
         node(&initial)?,
@@ -467,6 +468,10 @@ fn run_app(path: &Path) -> Result<ExitCode, String> {
         initial["colorScheme"].as_str(),
     );
     drop(initial);
+    let root = match info {
+        Some(json) => root.app_info_json(&json),
+        None => root,
+    };
     nsh_platform_ios::run_app(
         nsh_platform_ios::AppSource::Rust(root),
         nsh_platform_ios::AppOptions {
@@ -527,13 +532,19 @@ pub extern "system" fn Java_dev_surfacephp_app_SurfaceActivity_startSurface(
     let result = (|| -> Result<(), String> {
         nsh_backend::install_native_modules();
         let entry: String = env.get_string(&entry).map_err(|e| e.to_string())?.into();
-        let (initial, dispatcher, _worker) = start_runtime(PathBuf::from(entry))?;
+        let entry = PathBuf::from(entry);
+        let info = std::fs::read_to_string(entry.with_file_name("app-info.json")).ok();
+        let (initial, dispatcher, _worker) = start_runtime(entry)?;
         let root = nsh_backend::root_with_runtime(
             node(&initial)?,
             dispatcher,
             initial["colorScheme"].as_str(),
         );
         drop(initial);
+        let root = match info {
+            Some(json) => root.app_info_json(&json),
+            None => root,
+        };
         nsh::run_root(handle, root);
         Ok(())
     })();
