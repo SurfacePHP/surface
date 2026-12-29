@@ -18,6 +18,7 @@ jobs:
       matrix:
         include:
           - {os: android, artifact: android-apks, counter: surface-android.apk, producer: 'sdk / android-template / build'}
+          - {os: ios, artifact: ios-native-smoke, counter: SurfacePHP.app.zip, producer: 'apple / ios'}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -45,31 +46,47 @@ jobs:
           php scripts/rc-source.php ci/rc/1.0.0-rc.6
           api="repos/$GITHUB_REPOSITORY/actions"
           fetch() {
-            local rc="$1" run="$2" sha="$3" expected="${4:-}" id digest
+            local rc="$1" run="$2" sha="$3" expected="$4" job="$5" artifact="$6" id digest
             gh api "$api/runs/$run" | jq -e --arg sha "$sha" --arg branch "ci/rc/1.0.0-rc.$rc" '
               .workflow_id == 468184542 and .event == "push" and .head_sha == $sha and
               .head_branch == $branch and .head_repository.id == 1486497706'
-            gh api "$api/runs/$run/jobs?filter=latest&per_page=100" | jq -e --arg producer "$PRODUCER" --arg sha "$sha" '
-              [.jobs[] | select(.name == $producer and .head_sha == $sha and .conclusion == "success" and
+            gh api "$api/jobs/$job" | jq -e --arg producer "$PRODUCER" --arg sha "$sha" --argjson run "$run" '
+              .name == $producer and .head_sha == $sha and .run_id == $run and .conclusion == "success" and
+                .runner_group_id == 0 and .runner_id > 0 and
                 (if env.OS == "ios" then
+                  .labels == ["macos-15"] and
+                  any(.steps[]; .name == "Test twelve Go operations, preview and stateful reload on iPhone and iPad" and .conclusion == "success") and
                   any(.steps[]; .name == "Package interactive counter using the simulator smoke runtime" and .conclusion == "success") and
                   any(.steps[]; .name == "Launch iOS simulator application" and .conclusion == "success")
                 else
+                  .labels == ["ubuntu-24.04"] and
                   any(.steps[]; .name == "Build counter APK" and .conclusion == "success") and
                   any(.steps[]; .name == "Match both ABIs to the original binaries, source PHP and exported template" and .conclusion == "success")
-                end))] | length == 1'
+                end)'
             gh api "$api/runs/$run/artifacts?per_page=100" | jq -er --arg artifact "$ARTIFACT" --arg sha "$sha" '
               [.artifacts[] | select(.name == $artifact and .workflow_run.head_sha == $sha and
                 .expired == false and .size_in_bytes < 200000000 and (.digest | test("^sha256:[0-9a-f]{64}$")))]
               | if length == 1 then .[0] | [.id, .digest[7:]] | @tsv else error("Ambiguous or missing input") end' > "$RUNNER_TEMP/input"
             read -r id digest < "$RUNNER_TEMP/input"
-            if [[ -n "$expected" ]]; then test "$digest" = "$expected"; fi
+            test "$digest" = "$expected"
+            test "$id" = "$artifact"
+            gh api --allow-escape-sequences "$api/jobs/$job/logs" > "$RUNNER_TEMP/log"
+            grep -F "Artifact $ARTIFACT successfully finalized. Artifact ID $artifact" "$RUNNER_TEMP/log"
+            grep -F "SHA256 digest of uploaded artifact is $expected" "$RUNNER_TEMP/log"
             echo "RC.$rc $sha artifact $id SHA-256 $digest"
             curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 --limit-rate 3M \
               -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/$api/artifacts/$id/zip" -o "$RUNNER_TEMP/$rc.zip"
             echo "$digest  $RUNNER_TEMP/$rc.zip" | sha256sum -c -
             unzip -p "$RUNNER_TEMP/$rc.zip" "$COUNTER" > "$RUNNER_TEMP/$rc-$COUNTER"
           }
-          fetch 5 52603559517 04e12d9d4d29e58d577efb34daad36ff1ce3fb95 02b6704b8ae3f0af36cac2edb8a2b2eeaa1c6140aeb9540386f6fc9affa532ff
-          fetch 6 52613453353 7068930e4a00845854f5fa986cafa22b4b4514af
+          if [[ "$OS" == ios ]]; then
+            fetch 5 52603559517 04e12d9d4d29e58d577efb34daad36ff1ce3fb95 96ba0be493682a730c952825362cb26075a0d1fd5cd9de7149693894ae64fbaa 162839185173 18190525028
+            fetch 6 52613453353 7068930e4a00845854f5fa986cafa22b4b4514af d0c5042408d4cc5efcbfa2ac3bc01bb570d8895e357e7e88cb034a079bd213a9 162831994223 18190252775
+            echo "8d24dd73fdaa4321f30ad8c2f4c6418e136e5424f1bf46bf1f284b370faffabc  $RUNNER_TEMP/6-$COUNTER" | sha256sum -c -
+          else
+            fetch 5 52603559517 04e12d9d4d29e58d577efb34daad36ff1ce3fb95 02b6704b8ae3f0af36cac2edb8a2b2eeaa1c6140aeb9540386f6fc9affa532ff 162776095950 18180967221
+            fetch 6 52613453353 7068930e4a00845854f5fa986cafa22b4b4514af 38596e339168a991a8a11b93639b66bf03cb8dc612f39efab0586b2df2d1cefe 162810049329 18184579559
+            echo "a13a1416b78dce871785c88aecec04adfd016527284fd9e60afee662082147ed  $RUNNER_TEMP/5-$COUNTER" | sha256sum -c -
+            echo "56e1509998ee24650ad2469bbb8f681bd067293172fe3f5135aa844dc3fa9fb7  $RUNNER_TEMP/6-$COUNTER" | sha256sum -c -
+          fi
           php scripts/rc-mobile-footprint.php "$OS" "$RUNNER_TEMP/5-$COUNTER" "$RUNNER_TEMP/6-$COUNTER"
