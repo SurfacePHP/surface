@@ -136,6 +136,12 @@ function mobileProof(object $source, string $os, string $root, int $id = PLUGINS
         }
     }
     if ($extra) {
+        [$jobId, $artifactId, $digest] = match ($os) {
+            'ios' => [162828311083, 18185969019, '122c3a07971998a6ec9b53544b418ae2f15c5e02286f8457df3eabd8b8df52be'],
+            'android' => [162828311189, 18186224760, '0805ff692a08ac1b0ed85bc0506e35b16091fdb42ba71a5cf64101252f1fa1bf'],
+        };
+        ensure($job->id === $jobId && $job->run_attempt === 1 && $item->id === $artifactId
+            && $item->digest === "sha256:$digest", "Changed extended $os proof");
         ensure(substr_count($log, 'SHA256 digest of downloaded artifact is ' . EXTRA_CATALOG) === 1,
             'Wrong input catalog for extended probes');
     }
