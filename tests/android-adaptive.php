@@ -156,8 +156,13 @@ $features = deviceShell('settings', 'get', 'global', 'display_features');
 $flat = is_file(__DIR__ . '/../scripts/fold-control/start-flat');
 try {
     if ($flat) {
-        ensure($serial === 'emulator-5560' && $port === '5038' && $features === 'null'
-            && deviceShell('getprop', 'ro.kernel.qemu') === '1', 'Expected a fresh emulator');
+        ensure(
+            $serial === 'emulator-5560'
+            && $port === '5038'
+            && $features === 'null'
+            && deviceShell('getprop', 'ro.kernel.qemu') === '1',
+            'Expected a fresh emulator',
+        );
         $start = 'fold-[540,0,540,2400]-flat';
         deviceShell('settings', 'put', 'global', 'display_features', $start);
         ensure(deviceShell('settings', 'get', 'global', 'display_features') === $start, 'Missing initial fold');
