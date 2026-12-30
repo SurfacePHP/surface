@@ -170,7 +170,7 @@ ensure(!is_link($dir) && !file_exists($dir) && mkdir($dir, 0700), 'Use a fresh t
 // line and remove the token before extracting any bytes or running tests.
 $token = getenv('GH_TOKEN');
 putenv('GH_TOKEN');
-$curl = proc_open(['curl', '-fsSL', '--proto', '=https', '--proto-redir', '=https', '--limit-rate', '3M',
+$curl = proc_open(['curl', '-fsSL', '--proto', '=https', '--proto-redir', '=https', '--limit-rate', (new RcStream())->mib . 'M',
     '--retry', '3', '--max-filesize', (string) $item->size_in_bytes, '-H', '@-', '-o', "$dir/delivery.zip",
     "https://api.github.com/$api/artifacts/$item->id/zip"], [['pipe', 'r'], STDOUT, STDERR], $pipes);
 fwrite($pipes[0], "Authorization: Bearer $token\n");

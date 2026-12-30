@@ -61,9 +61,9 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: 10
       matrix:
-        suite: [apks, native, web, frameworks, plugins, android-native, android-web, android-frameworks, android-plugins, android-third-party]
+        suite: [android-plugins, plugins, android-frameworks, apks, android-native, android-third-party, android-web, frameworks, native, web]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -287,6 +287,7 @@ jobs:
     env:
       TZ: UTC
       SUITE: ${{ matrix.suite }}
+      SURFACE_CI_ARCHIVES: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -348,6 +349,8 @@ jobs:
               --inh-caps=-all --ambient-caps=-all --no-new-privs -- /usr/bin/env -i \
               "SURFACE_TEST_LOOPBACK_NS=$(readlink /proc/self/ns/net)" "${@:3}"
           ' isolated "$UID" "$(id -g)" "HOME=$HOME" "PATH=$PATH" LANG=C.UTF-8 TZ=UTC \
+            "SURFACE_CI_ARCHIVES=$SURFACE_CI_ARCHIVES" "RUNNER_ENVIRONMENT=$RUNNER_ENVIRONMENT" \
+            "GITHUB_ACTIONS=$GITHUB_ACTIONS" "GITHUB_REPOSITORY=$GITHUB_REPOSITORY" "GITHUB_REPOSITORY_ID=$GITHUB_REPOSITORY_ID" \
             /bin/bash tests/loopback-only.sh php -d date.timezone=UTC -d memory_limit=768M \
             scripts/verify-rebuild.php "$reports/$SUITE.json" "$REPORT_SHA" "$root/originals" "$dest"
           test -z "$(git status --porcelain=v1 -uall)"
@@ -402,6 +405,7 @@ jobs:
           php -l scripts/kit/*.php
       - name: Check the original observer, replay and every kit file
         env:
+          SURFACE_CI_ARCHIVES: '1'
           GH_TOKEN: ${{ github.token }}
           KIT_RUN: ${{ inputs.kit_run }}
           BUILD_RUNS: ${{ inputs.verify_runs }}
@@ -504,6 +508,7 @@ jobs:
           php tests/kit-observations.php
       - name: Verify the three original installations, manifests and observed effects
         env:
+          SURFACE_CI_ARCHIVES: '1'
           GH_TOKEN: ${{ github.token }}
           BUILD_RUNS: ${{ inputs.verify_runs }}
           KIT_RUN: ${{ inputs.kit_run }}

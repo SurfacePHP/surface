@@ -33,10 +33,29 @@ function rcMobileResources(array $hashes, string $prefix, array $pins = RC_MOBIL
 final class RcStream
 {
     private int $next = 0;
+    public readonly int $mib;
 
-    public function __construct(private readonly int $mib = 3)
+    public function __construct(int $mib = 3)
     {
         ensure($mib >= 1 && $mib <= 3, 'Expected 1 to 3 MiB/s');
+        $this->mib = $mib * self::multiplier([
+            'SURFACE_CI_ARCHIVES' => getenv('SURFACE_CI_ARCHIVES'),
+            'GITHUB_ACTIONS' => getenv('GITHUB_ACTIONS'),
+            'GITHUB_REPOSITORY' => getenv('GITHUB_REPOSITORY'),
+            'GITHUB_REPOSITORY_ID' => getenv('GITHUB_REPOSITORY_ID'),
+            'RUNNER_ENVIRONMENT' => getenv('RUNNER_ENVIRONMENT'),
+        ]);
+    }
+
+    // Only the public observer and installation jobs opt in. The requested
+    // rate, archive sizes, member validation and digest checks stay unchanged.
+    public static function multiplier(array $environment): int
+    {
+        return ($environment['SURFACE_CI_ARCHIVES'] ?? null) === '1'
+            && ($environment['GITHUB_ACTIONS'] ?? null) === 'true'
+            && ($environment['GITHUB_REPOSITORY'] ?? null) === 'SurfacePHP/surface'
+            && ($environment['GITHUB_REPOSITORY_ID'] ?? null) === '1486497706'
+            && ($environment['RUNNER_ENVIRONMENT'] ?? null) === 'github-hosted' ? 32 : 1;
     }
 
     public function read($stream, int $length): string

@@ -4,6 +4,25 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/rc-support.php';
 
+$hosted = [
+    'SURFACE_CI_ARCHIVES' => '1',
+    'GITHUB_ACTIONS' => 'true',
+    'GITHUB_REPOSITORY' => RC_REPO,
+    'GITHUB_REPOSITORY_ID' => (string) RC_REPO_ID,
+    'RUNNER_ENVIRONMENT' => 'github-hosted',
+];
+ensure(RcStream::multiplier($hosted) === 32 && RcStream::multiplier([]) === 1, 'Wrong archive budget');
+foreach ($hosted as $key => $_) {
+    $incomplete = $hosted;
+    unset($incomplete[$key]);
+    ensure(
+        RcStream::multiplier($incomplete) === 1 && RcStream::multiplier([$key => 'other'] + $hosted) === 1,
+        "Unexpected fast path without $key",
+    );
+}
+rcRefuse(fn() => new RcStream(0), '1 to 3 MiB/s');
+rcRefuse(fn() => new RcStream(4), '1 to 3 MiB/s');
+
 [$pins, $source, $run] = rcFixture();
 $job = rcFixtureJobs($source)['source'];
 $item = (object) [

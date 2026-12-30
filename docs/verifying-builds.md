@@ -28,6 +28,14 @@ Record the numeric IDs of the PHP, SDK and plugin workflows triggered by the
 push as `PHP_RUN`, `SDK_RUN` and `PLUGINS_RUN`. Use the same branch and SHA
 for the three extra checks below. The installed profiles require a successful
 Linux SDK job and its original `linux-sdk` artifact.
+Start the profiles as soon as that job succeeds, while the remaining SDK
+jobs finish. The ten profiles can run concurrently on separate Linux hosts.
+The Android plugin suite goes first when capacity is limited.
+
+The observer, offline replay and installation checks opt in to higher I/O
+limits on GitHub-hosted runners in the public repository: 32 MiB/s for
+extraction and 96 MiB/s for downloads and hashing. Local defaults remain
+1 and 3 MiB/s. Both paths check the same sizes, hashes and file inventories.
 
 ```bash
 repo=SurfacePHP/surface
