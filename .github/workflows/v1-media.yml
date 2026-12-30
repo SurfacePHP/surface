@@ -41,11 +41,17 @@ jobs:
           if [[ "$RUNNER_OS" == Linux ]]; then shellcheck tests/ci-media.sh; fi
           php tests/mobile-media.php source
           php tests/media-fixtures.php
-          if ! command -v timeout && [[ "$RUNNER_OS" == macOS ]]; then
-            tools="$(brew --prefix coreutils)/libexec/gnubin"
-            test -x "$tools/timeout"
-            echo "$tools" >> "$GITHUB_PATH"
+          if [[ "$RUNNER_OS" == macOS ]] && ! command -v timeout; then
+            test "$RUNNER_ENVIRONMENT" = github-hosted
+            if ! command -v gtimeout; then
+              HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install coreutils
+            fi
+            mkdir "$RUNNER_TEMP/commands"
+            ln -s "$(command -v gtimeout)" "$RUNNER_TEMP/commands/timeout"
+            echo "$RUNNER_TEMP/commands" >> "$GITHUB_PATH"
           fi
+      - name: Check the time limit used by the artifact reader
+        run: timeout --kill-after=5 10 gh --version
       - name: Verify the original catalog upload and download its exact bytes
         env:
           GH_TOKEN: ${{ github.token }}

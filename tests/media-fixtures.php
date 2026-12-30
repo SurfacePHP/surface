@@ -51,7 +51,11 @@ function fixtureCrops(string $jpeg): object
 function fixtureMediaRows(object $crops): array
 {
     $rows = [$crops];
-    $print = ['available' => true, 'document' => hash('sha256', Pdf::text('Surface test preview')), 'outcome' => 'cancelled'];
+    $print = [
+        'available' => true,
+        'document' => hash('sha256', Pdf::text('Surface test preview')),
+        'outcome' => 'cancelled',
+    ];
     $record = ['started' => true, 'duplicate' => 'busy'];
     $cancel = ['active' => true, 'again' => false];
     $first = 'recording-101.m4a';
