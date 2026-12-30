@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 // Review only native observations: a CLI check or an accepted URI alone
 // cannot establish delivery to the registered handler.
-function hostObservations(string $target, object $input, object $report): array
+function hostKit(string $target, object $input): object
 {
     [$count, $bytes] = match ($target) {
         'linux-x64' => [199, 263928307],
@@ -18,6 +18,12 @@ function hostObservations(string $target, object $input, object $report): array
         && rcHash($input->logHash) && $input->archive->name === "SurfacePHP-1.0.0-rc.6-$target.zip"
         && $input->archive->sha256 === $pin->archive && $input->archive->checksums === $pin->checksums
         && $input->archive->files === $count && $input->archive->bytes === $bytes, 'Unexpected desktop kit');
+    return $pin;
+}
+
+function hostObservations(string $target, object $input, object $report): array
+{
+    $pin = hostKit($target, $input);
     $linux = $target === 'linux-x64';
     $fixture = $linux ? 'rc6-host.php' : 'rc6-callback.php';
     ensure(in_array($report->fixture, rcSourceHashes(__DIR__ . "/$fixture", $target === 'windows-x64'), true),

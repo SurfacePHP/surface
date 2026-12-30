@@ -23,7 +23,9 @@ function originalJob(object $source, int $id, string $name, string $runner, ?arr
     static $runs = [], $history = [], $artifacts = [];
     [$workflow, $file, $event] = match ($id) {
         52630920335, 52630695762 => [473544598, 'verify-rc6', 'push'],
-        52637150678 => [473572705, 'rc6-rehearse', 'push'],
+        52627054109, 52627974899, 52637150678 => [473572705, 'rc6-rehearse', 'push'],
+        52635396256, 52631717098 => [473624151, 'rc6-installers', 'push'],
+        52636376737 => [473594181, 'rc6-formats', 'push'],
         52633119363 => [473611375, 'rc6-desktop', 'push'],
         WEB_RUN => [446470115, 'native-sdk', 'workflow_dispatch'],
         GO_RUN => [446470113, 'android-native', 'workflow_dispatch'],
@@ -268,6 +270,10 @@ if ($benchmark) {
         && hash_file('sha256', "$kit/install.sh") === hash_file('sha256', ROOT . '/installer/install.sh'),
         'Different installer or SDK manifest');
     $result = compact('sdk');
+} elseif ($suite === 'deployments') {
+    require_once __DIR__ . '/rc6-host-proof.php';
+    require_once __DIR__ . '/rc6-deployments.php';
+    $result = deploymentProofs($root, $source);
 } elseif ($suite === 'rebuild-index') {
     require_once __DIR__ . '/rc6-index.php';
     $result = rebuildIndex($source, $root);
