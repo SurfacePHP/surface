@@ -10,12 +10,21 @@ jobs:
     if: github.repository == 'SurfacePHP/surface' && github.event.repository.private == false
     runs-on: ubuntu-24.04
     timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: verifier
     env:
       TZ: UTC
       SURFACE_CI_ARCHIVES: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          path: verifier
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: f45984d0338d9f97a2c7184975a2f5457a9ebc55
+          path: original
           persist-credentials: false
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
         with:
@@ -24,7 +33,10 @@ jobs:
           coverage: none
       - name: Check archive rejection fixtures and the ten profiles
         run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libplist-utils
           php tests/rc-artifacts.php -v
+          php tests/rc-ios.php -v
           php tests/rc-kit.php -v
           php tests/verify-build.php
           php <<'PHP'
@@ -35,43 +47,48 @@ jobs:
           $names = explode(', ', $m[1]);
           ensure(count($names) === 10 && !array_diff(array_keys(PUBLIC_SUITES), $names), 'Different profile set');
           PHP
-      - name: Download the original upload once and pin it before both measurements
+      - name: Pin the iOS simulator upload and original verifier
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          api="repos/$GITHUB_REPOSITORY/actions/artifacts/18268578160"
+          api="repos/$GITHUB_REPOSITORY/actions/artifacts/18267845377"
           gh api "$api" | jq -e '
-            .name == "macos-native-smoke" and .expired == false and .size_in_bytes == 85406560 and
+            .name == "ios-native-smoke" and .expired == false and .size_in_bytes == 58746682 and
             .workflow_run.id == 52805241996 and .workflow_run.head_sha == "f45984d0338d9f97a2c7184975a2f5457a9ebc55" and
-            .digest == "sha256:777cf44da9565070bbf2efa45c57a5b0e4d51cc70dc845d864be564b67d21e9e"'
+            .digest == "sha256:689f24f622c535e62be700b28d1c335b93a2bd4e5119465caf66849d13954f2c"'
           gh api "$api/zip" > "$RUNNER_TEMP/original.zip"
-          echo "777cf44da9565070bbf2efa45c57a5b0e4d51cc70dc845d864be564b67d21e9e  $RUNNER_TEMP/original.zip" | sha256sum -c -
-      - name: Compare SHA-256, extraction and every output file without network access
+          echo "689f24f622c535e62be700b28d1c335b93a2bd4e5119465caf66849d13954f2c  $RUNNER_TEMP/original.zip" | sha256sum -c -
+          echo "b122757ba6058d73175674f3ba622d28dda95a149121d68c54563f768b4b89a3  scripts/rc-archive.php" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/runtime"
+          git -C ../original archive f45984d0338d9f97a2c7184975a2f5457a9ebc55 | tar -x -C "$RUNNER_TEMP/runtime"
+          cp scripts/rc-archive.php "$RUNNER_TEMP/runtime/scripts/"
+      - name: Compare iOS checks against both original applications and simulator results offline
         run: |
           cat > "$RUNNER_TEMP/compare.php" <<'PHP'
           <?php
-          require 'scripts/rc-archive.php';
+          require __DIR__ . '/runtime/scripts/rc-ios.php';
           ensure(!getenv('GH_TOKEN') && !getenv('GITHUB_TOKEN'), 'Unexpected credentials');
           $zip = __DIR__ . '/original.zip';
+          $dir = __DIR__ . '/ios';
+          ensure(hash_file('sha256', $zip) === '689f24f622c535e62be700b28d1c335b93a2bd4e5119465caf66849d13954f2c', 'Different ZIP');
+          rcUnpack($zip, $dir, null, new RcStream(1));
+          $original = file_get_contents("$dir/ios-verified.json");
           foreach (['control' => 1, 'hosted' => 32] as $name => $factor) {
               $read = new RcStream();
               $unpack = new RcStream(1);
               ensure([$read->mib, $unpack->mib] === [3 * $factor, $factor], 'Incorrect budget');
-              $dir = __DIR__ . "/$name";
               $start = hrtime(true);
-              ensure($read->digest($zip) === '777cf44da9565070bbf2efa45c57a5b0e4d51cc70dc845d864be564b67d21e9e', 'Different ZIP');
-              rcUnpack($zip, $dir, null, $unpack);
-              $files = rcInventory($dir, $read);
-              foreach ($files as $path => $hash) {
-                  $files[$path] = [$hash, fileperms("$dir/$path") & 0777, filesize("$dir/$path")];
-              }
+              $result = rcIosCheck($dir);
               $times[$name] = (hrtime(true) - $start) / 1e9;
-              $reference ??= $files;
-              ensure(count($files) === 121 && $files === $reference, 'Changed inventory, hashes, sizes or modes');
-              printf("%s: %.3f s, %d files, %s\n", $name, $times[$name], count($files), hash('sha256', json_encode($files, JSON_THROW_ON_ERROR)));
+              ensure(testReportJson($result) === $original && count($result['go']['packages']) === 33
+                  && count($result['operations']) === 12 && count((array) $result['pairing']) === 2
+                  && $result['go']['archive'] === 'ad050c017b022dc1b6d34468a225af956262d712d3c5cd4fae6ad08e0f07bbaa'
+                  && $result['counter']['archive'] === '445f9e1ffca6db1bd59f302d21ca9bfd684b1f28bac16981ccae5b0f7ca13f9c',
+                  'Different simulator report or application');
+              printf("%s: %.3f s, 2 apps, 33 packages, 12 operations, %s\n", $name, $times[$name], hash('sha256', $original));
               putenv('SURFACE_CI_ARCHIVES=1');
           }
-          printf("Identical archive verification: %.2fx\n", $times['control'] / $times['hosted']);
+          printf("Identical iOS verification: %.2fx\n", $times['control'] / $times['hosted']);
           PHP
           sudo -n /usr/bin/unshare --net /bin/bash -euc '
             /usr/sbin/ip link set lo up
@@ -83,6 +100,7 @@ jobs:
             "GITHUB_REPOSITORY=$GITHUB_REPOSITORY" "GITHUB_REPOSITORY_ID=$GITHUB_REPOSITORY_ID" \
             /bin/bash tests/loopback-only.sh php "$RUNNER_TEMP/compare.php"
           test -z "$(git status --porcelain=v1 -uall)"
+          test -z "$(git -C ../original status --porcelain=v1 -uall)"
   replay:
     if: github.repository == 'SurfacePHP/surface' && github.event.repository.private == false
     runs-on: ubuntu-24.04
@@ -105,7 +123,7 @@ jobs:
           php-version: '8.5'
           extensions: zip, dom, mbstring
           coverage: none
-      - name: Pin the Linux SDK, catalog, both installation reports and original observer output
+      - name: Pin the macOS SDK, catalog and original observer output
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -120,12 +138,10 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$1/zip" > "$2.zip"
             echo "$2  $2.zip" | sha256sum -c -
           }
-          download 18265911251 5c52156c825167a968bbbfe4fcf4679aea6b5391a9389607154d11ce16440f19
+          download 18268578160 777cf44da9565070bbf2efa45c57a5b0e4d51cc70dc845d864be564b67d21e9e
           download 18263159525 7a2fbc74a41996b37c733b21b09fa30b3d59a266bbb2f321b95b75a6c4df051d
-          download 18266277939 7196ac4c03e097511fd8bca34058ee10df4e6ab251b2236c5a2a925f158fa92c
-          download 18266720743 464e21c4b81c8e448e4c47f96366dafcd48a7ce2f0a1c1f0a405aa4ae39cc3e0
-          download 18272327981 360d38c0249ec0b31b1026dd65d4d9ed1059c651f1d2cf19a2e6f442be4e7167
-      - name: Compare complete offline replay with the original Linux observer
+          download 18269728123 98add2df6d10d808d9c34721c3e50888b0e293a1109e84a29320b983f56793ec
+      - name: Compare complete offline replay with the original macOS observer
         working-directory: verifier
         run: |
           cat > "$RUNNER_TEMP/replay.php" <<'PHP'
@@ -136,16 +152,12 @@ jobs:
           ensure(!getenv('GH_TOKEN') && !getenv('GITHUB_TOKEN') && (new RcStream(1))->mib === 32
               && (new RcStream())->mib === 96 && hash_file('sha256', $loader) === hash_file('sha256', 'scripts/rc-archive.php'),
               'Wrong offline environment');
-          // PHP loaded the new stream implementation. The Linux kit also ships
-          // this file as data: stage the original bytes for the historical kit.
-          // Both Git checkouts stay untouched. All kit inputs are checked against Git.
-          ensure(copy("$snapshot/scripts/rc-archive.php", $loader), 'Could not stage original kit input');
           $start = hrtime(true);
           $dir = __DIR__ . '/observer';
-          rcUnpack(__DIR__ . '/360d38c0249ec0b31b1026dd65d4d9ed1059c651f1d2cf19a2e6f442be4e7167.zip', $dir, null, new RcStream(1));
-          $suite = 'linux-x64';
+          rcUnpack(__DIR__ . '/98add2df6d10d808d9c34721c3e50888b0e293a1109e84a29320b983f56793ec.zip', $dir, null, new RcStream(1));
+          $suite = 'macos-arm64';
           $file = "$dir/$suite.json";
-          ensure(hash_file('sha256', $file) === 'a289733642fc70a4817b8e50e3872cb0a8aafa492abe02774e75aa6a237c4fa8', 'Changed report');
+          ensure(hash_file('sha256', $file) === '3851be45b3d16544ba8ce06302ca847a15ee88a1dd1cc96e6a402fcbb7cb72d3', 'Changed report');
           $source = integrationPinnedSource($snapshot, 'f45984d0338d9f97a2c7184975a2f5457a9ebc55');
           $original = readJson($file);
           ensure($source == $original->source && $original->result->run === 52805241996, 'Changed provenance');
@@ -158,17 +170,15 @@ jobs:
           [$roots, $origins] = rcKitReceipts($work, $source, 52805241996, $pins, $inputs, integrationVerifyArtifact(...));
           [$entries, $result] = integrationPrepareKit($snapshot, $source, $suite, 52805241996, $roots);
           $result['origins'] = $origins;
-          $result['android'] = rcInstalledReport('android', $source->sha, $roots['linux-sdk'], $roots['rc-installed-android']);
           $result['archive'] = integrationKitArchive("$work/out", $source->sha, $suite, $entries, $result['files']);
           $name = $result['archive']['name'];
           ensure(file_get_contents($file) === testReportJson(compact('source', 'suite', 'result')), 'Different report');
           ensure(file_get_contents("$dir/$suite.sha256") === rcKitSums($result['files']), 'Different checksums');
           run(['cmp', "$dir/$name", "$work/out/$name"]);
-          ensure($result['archive']['sha256'] === 'a00c1a2839a9e71a9eae6befa2f94661f73be5a1ca6960a1aa3514bb3e2b7601'
-              && $result['files']['scripts/rc-archive.php'] === '5f13c4c63175f8e9d297408c7c3304de7d8b98f6ed545fb962e3a2e6886c3ca3',
-              'Different Linux kit or embedded archive helper');
+          ensure($result['archive']['sha256'] === '2049a340698c2cacae0a2ca4a6850a14d1eaea525f97f0afd8efe546210ce81f',
+              'Different macOS kit');
           $end = hrtime(true);
-          printf("Linux kit, JSON and SHA256SUMS identical in %.3f s (%.3f s including observer extraction): %s\n",
+          printf("macOS kit, JSON and SHA256SUMS identical in %.3f s (%.3f s including observer extraction): %s\n",
               ($end - $replay) / 1e9, ($end - $start) / 1e9, $result['archive']['sha256']);
           PHP
           sudo -n /usr/bin/unshare --net /bin/bash -euc '
