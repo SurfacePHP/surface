@@ -185,7 +185,8 @@ ensure($trace($lines) === ['pollMs' => 7387, 'replies' => 1], 'Wrong poll durati
 foreach (array_keys($lines) as $key) {
     rcRefuse(fn() => $trace(array_diff_key($lines, [$key => true])));
 }
-rcRefuse(fn() => $trace([1 => '[Surface Go] INFO: tick response in 2.100s'] + $lines));
+rcRefuse(fn() => $trace(array_replace($lines, [1 => '[Surface Go] INFO: tick response in 2.100s'])));
+rcRefuse(fn() => $trace(array_replace($lines, [1 => '[Surface Go] INFO: tick response in 7.249s'])));
 rcRefuse(fn() => $trace([...$lines, ...$lines]));
 rcRefuse(fn() => $trace([$lines[0], $lines[1], $lines[4], $lines[2], $lines[3], $lines[5]]));
 $smoke = [
