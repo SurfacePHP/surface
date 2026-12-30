@@ -1,0 +1,56 @@
+name: Compare the two installed Linux SDKs
+on:
+  push:
+    branches: [ci/v1-metrics]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    if: github.repository == 'SurfacePHP/surface' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.5'
+          extensions: zip, dom, mbstring
+          coverage: none
+          tools: composer:v2
+      - name: Prepare a private display and the locked X11 test helper
+        run: |
+          php -l scripts/ci-metrics.php
+          shellcheck scripts/ci-metrics.sh
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libsecret-1-0 libgtk-4-1 libwebkitgtk-6.0-4 \
+            libwebkit2gtk-4.1-0 libasound2t64 gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            xvfb xauth at-spi2-core mesa-vulkan-drivers libzip4t64 libonig5 libsodium23 libcurl4t64 \
+            libicu74 imagemagick tesseract-ocr tesseract-ocr-eng fonts-dejavu-core dbus-x11
+          bash tests/ci-image-tools.sh
+          cargo build --locked --manifest-path tests/x11/Cargo.toml --target-dir tests/x11/target
+      - name: Bind both archives to their original Linux SDK jobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: php scripts/ci-metrics.php prepare
+      - name: Install without network access and measure equal blocks in both orders
+        run: bash scripts/ci-metrics.sh
+      - name: Verify all samples, inputs, screenshots and medians again
+        env:
+          OMP_THREAD_LIMIT: '1'
+          MAGICK_THREAD_LIMIT: '1'
+        run: |
+          php scripts/ci-metrics.php review
+          git diff --exit-code
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: linux-metrics-${{ github.run_attempt }}
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            ${{ runner.temp }}/metrics/results/*.json
+            ${{ runner.temp }}/metrics/results/*/metrics.json
+            ${{ runner.temp }}/metrics/results/*/*.png
