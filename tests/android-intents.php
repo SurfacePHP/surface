@@ -98,8 +98,14 @@ foreach ([[0, 'Picker'], [1, 'Contact'], [3, 'Setup'], [3, 'Agenda'], [2, 'Event
     }
     tap(300, $origin + ($index * 127));
     $focus = until(
-        function () {
+        static function () use ($label) {
             $window = focus();
+            if ($label === 'Event' || $label === 'Agenda') {
+                return calendarWindow($window) !== null ? $window : null;
+            }
+            if ($label === 'Contact') {
+                return contactWindow($window) !== null ? $window : null;
+            }
             return str_contains($window, 'Window{')
             && !str_contains($window, PACKAGE)
             && !str_contains($window, 'permissioncontroller')
@@ -148,6 +154,50 @@ foreach ([[0, 'Picker'], [1, 'Contact'], [3, 'Setup'], [3, 'Agenda'], [2, 'Event
         }
         continue;
     }
+    if ($label === 'Contact' || $label === 'Agenda') {
+        // A new window can have focus while the app still displays Pending.
+        // Sample the same hand-off until its actual content has been painted.
+        $parse = $label === 'Contact' ? contactWindow(...) : calendarWindow(...);
+        $history = [];
+        $focus = until(
+            static function () use ($label, $parse, &$history) {
+                $before = $parse(focus());
+                $path = capture($label . '-' . count($history));
+                $after = $parse(focus());
+                $text = textOf(words($path));
+                $ready = intentReady($label, $before, $after, $text);
+                $history[] = compact('before', 'after', 'ready') + ['sha256' => hash_file('sha256', $path)];
+                writeJson(ARTIFACTS . "/$label.json", $history);
+                if (!$ready) {
+                    return null;
+                }
+                ensure(copy($path, ARTIFACTS . "/$label-result.png"), 'Missing intent frame');
+                return $before;
+            },
+            "Stable $label handler and contents",
+            15,
+        );
+        if ($label === 'Contact') {
+            ensure(str_contains($focus, 'ContactsEditorlite'), 'Expected the disposable Android contact editor');
+            tap(975, 1236);
+            locate('Saved');
+            tap(300, intentOrigin());
+            sleep(2);
+            tap(350, locate('Probe')[1]);
+            until(
+                static function () {
+                    $selected = textOf(screen('selected'));
+                    return (
+                        str_contains($selected, 'Surface Probe')
+                        && str_contains(str_replace('-', '', $selected), '5550100')
+                    );
+                },
+                'Saved contact returned to the PHP app',
+                15,
+            );
+        }
+        continue;
+    }
     $text = textOf(screen("$label-result"));
     ensure(
         str_contains(strtolower($focus), $index < 2 ? 'contacts' : 'calendar')
@@ -157,26 +207,6 @@ foreach ([[0, 'Picker'], [1, 'Contact'], [3, 'Setup'], [3, 'Agenda'], [2, 'Event
     if ($label === 'Picker') {
         pressKey('4');
         locate('Cancelled');
-    } elseif ($label === 'Contact') {
-        ensure(
-            str_contains($text, 'Surface')
-            && str_contains($text, 'Probe')
-            && str_contains(str_replace('-', '', $text), '5550100'),
-            $text,
-        );
-        if (str_contains($focus, 'ContactsEditorlite')) {
-            tap(975, 1236);
-            locate('Saved');
-            tap(300, intentOrigin());
-            sleep(2);
-            tap(350, locate('Probe')[1]);
-            sleep(1);
-            $selected = textOf(screen('selected'));
-            ensure(
-                str_contains($selected, 'Surface Probe') && str_contains(str_replace('-', '', $selected), '5550100'),
-                $selected,
-            );
-        }
     } elseif ($label === 'Setup' && str_contains($focus, 'WhatsNewFullScreen')) {
         tap(1005, 2250);
         locate('Schedule');
@@ -187,7 +217,5 @@ foreach ([[0, 'Picker'], [1, 'Contact'], [3, 'Setup'], [3, 'Agenda'], [2, 'Event
                 break;
             }
         }
-    } elseif ($label === 'Agenda') {
-        ensure(str_contains($text, 'Jun') && str_contains($text, '2030'), $text);
     }
 }

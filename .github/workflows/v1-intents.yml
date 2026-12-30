@@ -31,13 +31,14 @@ jobs:
         run: |
           php tests/calendar-window.php
           parent=36eb1a647b462a06429aa6a4d4f03e43cf17e7ab
-          git diff --exit-code "$parent" -- tests/runtime/android-intents tests/android-apps.php tests/android-provider plugins/calendar
+          git diff --exit-code "$parent" -- tests/runtime/android-intents tests/android-apps.php tests/android-provider \
+            ':!tests/android-provider/LocalCalendar.java' plugins/calendar plugins/contacts
           if [[ "$DRIVER" == original ]]; then
-            for path in tests/android-intents.php tests/android-providers.php; do
+            for path in tests/android-intents.php tests/android-providers.php tests/android-provider/LocalCalendar.java; do
               git show "$parent:$path" > "$path"
             done
           fi
-          sha256sum tests/{android-intents,android-providers,calendar-window}.php tests/runtime/android-intents/app.php
+          sha256sum tests/{android-intents,android-providers,calendar-window}.php tests/runtime/android-intents/app.php tests/android-provider/LocalCalendar.java
           endpoint="repos/$GITHUB_REPOSITORY/actions/artifacts/18240174813"
           gh api "$endpoint" | jq -e '
             .name == "linux-sdk" and .expired == false and .workflow_run.id == 52745073920 and
@@ -75,8 +76,20 @@ jobs:
             observations/*/profiles/android-plugins-main/results.json
             observations/*/profiles/android-plugins-main/intents/calendar.json
             observations/*/profiles/android-plugins-main/intents/Event-*.png
-            observations/*/profiles/android-plugins-main/intents/Agenda-result.png
+            observations/*/profiles/android-plugins-main/intents/Agenda-*.png
+            observations/*/profiles/android-plugins-main/intents/Agenda.json
+            observations/*/profiles/android-plugins-main/intents/Contact-*.png
+            observations/*/profiles/android-plugins-main/intents/Contact.json
+            observations/*/profiles/android-plugins-main/intents/Saved.png
+            observations/*/profiles/android-plugins-main/intents/selected.png
+            observations/*/profiles/android-plugins-main/intents/Cancelled.png
+            observations/*/profiles/android-plugins-main/intents/dimensions.png
+            observations/*/profiles/android-plugins-main/intents/Verified.png
+            observations/*/profiles/android-plugins-main/intents/not-allowed.png
             observations/*/profiles/android-plugins-main/intents/failure.png
             observations/*/profiles/android-plugins-main/intents/test.log
+            observations/*/profiles/android-plugins-main/intents/crashes.txt
             observations/*/profiles/android-plugins-main/providers/calendar.json
+            observations/*/profiles/android-plugins-main/providers/test.log
+            observations/*/profiles/android-plugins-main/providers/crashes.txt
             observations/*/profiles/android-plugins-main/providers/*.png
