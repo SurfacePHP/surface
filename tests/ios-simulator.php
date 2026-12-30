@@ -29,7 +29,13 @@ function simulatorFixture(string $device, string $bundle): void
         preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iD', $device)
         && in_array(
             $bundle,
-            ['dev.surfacephp.probes', 'dev.surfacephp.go', 'dev.surfacephp.smoke', 'dev.surfacephp.webprobe'],
+            [
+                'dev.surfacephp.probes',
+                'dev.surfacephp.go',
+                'dev.surfacephp.smoke',
+                'dev.surfacephp.webprobe',
+                'dev.surfacephp.mediachecks',
+            ],
             true,
         ),
         'Expected a specific simulator and test bundle',

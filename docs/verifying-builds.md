@@ -57,6 +57,23 @@ the screen captures by OCR and checks six fold/unfold cycles, the process
 IDs and the restored display setting. A failed attempt remains in the
 workflow history. Download reports before the uploads expire.
 
+Both mobile package jobs run a separate media application after the two
+persistence launches. They compare all 50 installed packages against the
+producer ZIPs before replacing the PHP entry point. The `plugins` observer
+binds the media upload to that same job and checks the catalogs, application
+hash, callback log, synthetic JPEG and 7,648 decoded pixels across eight EXIF
+orientations. An invalid JPEG and out-of-bounds crops must be rejected.
+Run `php tests/verify-media.php` with GD and ZIP for the offline fixtures.
+
+The Android emulator also denies and grants microphone access, records,
+pauses, resumes, stops and cancels, including a return from the background.
+The runner decodes the saved mono AAC file with FFmpeg and reports its hash,
+frame count and sample count. Recordings stay on the disposable machine.
+The test opens two different single-page PDFs, checks each preview in two
+consecutive captures and presses Back. It never submits a print job.
+This covers the emulator audio path and print cancellation. Device audio,
+completed printing and the corresponding iOS operations need separate checks.
+
 The SDK source job exports the two pinned Git trees, applies the Studio
 changes, restores all 89 source archives and rebuilds all 85 Composer ZIPs
 with only loopback networking. The `sources` observer repeats this with the

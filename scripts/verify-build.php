@@ -153,10 +153,12 @@ function verifySuite(HostedBuild $build, string $root, string $suite): array
     }
     $data = sdkArtifact($build, 'rc-catalog', $root, $producerLog);
     if ($suite === 'plugins') {
+        require_once __DIR__ . '/verify-media.php';
         $result = catalogProof($root, $data);
         $result['split'] = splitProof($build, $root, $data);
         foreach (['android', 'ios'] as $os) {
             $result[$os] = mobileProof($build, $os, $root, $result['split']['proof']);
+            $result['media'][$os] = mediaProof($build, $os, $root, $result['split']['proof'], $result[$os]['proof']);
         }
         return $result;
     }

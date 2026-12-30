@@ -160,9 +160,11 @@ function verifyPlans(): array
         'plugins' => [
             'catalogs' => ['ubuntu-24.04', ['Run php -d date.timezone=UTC scripts/package-catalog.php delivery/catalog --group mirrors --dev-client tools/local-dev-client']],
             'mobile (macos-15, ios, aarch64-apple-ios-sim)' => ['macos-15', [
-                'Install supported candidates and test the two-launch fixture', 'Test both launches on the iPhone simulator']],
+                'Install supported candidates and test the two-launch fixture', 'Test both launches on the iPhone simulator',
+                'Verify media operations in a separate application container', 'Preserve media callbacks and rendered output']],
             'mobile (ubuntu-24.04, android, x86_64-linux-android)' => ['ubuntu-24.04', [
-                'Install supported candidates and test the two-launch fixture', 'Test persistence and simulated battery transitions on Android']],
+                'Install supported candidates and test the two-launch fixture', 'Test persistence and simulated battery transitions on Android',
+                'Verify media operations in a separate application container', 'Preserve media callbacks and rendered output']],
         ],
         'go' => [
             'build' => ['ubuntu-24.04', ['Run php tests/repack-go.php', 'Build counter APK',
