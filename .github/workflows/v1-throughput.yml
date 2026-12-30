@@ -1,0 +1,85 @@
+name: Compare archive verification rates
+on:
+  push:
+    branches: [ci/v1-throughput]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  measure:
+    if: github.repository == 'SurfacePHP/surface' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      TZ: UTC
+      SURFACE_CI_ARCHIVES: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.5'
+          extensions: zip, dom, mbstring, gd
+          coverage: none
+      - name: Check archive rejection fixtures and the ten profiles
+        run: |
+          php tests/rc-artifacts.php -v
+          php tests/rc-kit.php -v
+          php tests/verify-build.php
+          php <<'PHP'
+          <?php
+          require 'scripts/verify-build.php';
+          $text = file_get_contents('.github/workflows/desktop-probes.yml');
+          ensure(preg_match('/^ +suite: \[(android-plugins, .+)\]$/m', $text, $m) === 1, 'Missing profiles');
+          $names = explode(', ', $m[1]);
+          ensure(count($names) === 10 && !array_diff(array_keys(PUBLIC_SUITES), $names), 'Different profile set');
+          PHP
+      - name: Download the original upload once and pin it before both measurements
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY/actions/artifacts/18268578160"
+          gh api "$api" | jq -e '
+            .name == "macos-native-smoke" and .expired == false and .size_in_bytes == 85406560 and
+            .workflow_run.id == 52805241996 and .workflow_run.head_sha == "f45984d0338d9f97a2c7184975a2f5457a9ebc55" and
+            .digest == "sha256:777cf44da9565070bbf2efa45c57a5b0e4d51cc70dc845d864be564b67d21e9e"'
+          gh api "$api/zip" > "$RUNNER_TEMP/original.zip"
+          echo "777cf44da9565070bbf2efa45c57a5b0e4d51cc70dc845d864be564b67d21e9e  $RUNNER_TEMP/original.zip" | sha256sum -c -
+      - name: Compare SHA-256, extraction and every output file without network access
+        run: |
+          cat > "$RUNNER_TEMP/compare.php" <<'PHP'
+          <?php
+          require 'scripts/rc-archive.php';
+          ensure(!getenv('GH_TOKEN') && !getenv('GITHUB_TOKEN'), 'Unexpected credentials');
+          $zip = __DIR__ . '/original.zip';
+          foreach (['control' => 1, 'hosted' => 32] as $name => $factor) {
+              $read = new RcStream();
+              $unpack = new RcStream(1);
+              ensure([$read->mib, $unpack->mib] === [3 * $factor, $factor], 'Incorrect budget');
+              $dir = __DIR__ . "/$name";
+              $start = hrtime(true);
+              ensure($read->digest($zip) === '777cf44da9565070bbf2efa45c57a5b0e4d51cc70dc845d864be564b67d21e9e', 'Different ZIP');
+              rcUnpack($zip, $dir, null, $unpack);
+              $files = rcInventory($dir, $read);
+              foreach ($files as $path => $hash) {
+                  $files[$path] = [$hash, fileperms("$dir/$path") & 0777, filesize("$dir/$path")];
+              }
+              $times[$name] = (hrtime(true) - $start) / 1e9;
+              $reference ??= $files;
+              ensure(count($files) === 121 && $files === $reference, 'Changed inventory, hashes, sizes or modes');
+              printf("%s: %.3f s, %d files, %s\n", $name, $times[$name], count($files), hash('sha256', json_encode($files, JSON_THROW_ON_ERROR)));
+              putenv('SURFACE_CI_ARCHIVES=1');
+          }
+          printf("Identical archive verification: %.2fx\n", $times['control'] / $times['hosted']);
+          PHP
+          sudo -n /usr/bin/unshare --net /bin/bash -euc '
+            /usr/sbin/ip link set lo up
+            exec /usr/bin/setpriv --reuid="$1" --regid="$2" --init-groups --bounding-set=-all \
+              --inh-caps=-all --ambient-caps=-all --no-new-privs -- /usr/bin/env -i \
+              "SURFACE_TEST_LOOPBACK_NS=$(readlink /proc/self/ns/net)" "${@:3}"
+          ' isolated "$UID" "$(id -g)" "HOME=$HOME" "PATH=$PATH" LANG=C.UTF-8 TZ=UTC \
+            "RUNNER_ENVIRONMENT=$RUNNER_ENVIRONMENT" "GITHUB_ACTIONS=$GITHUB_ACTIONS" \
+            "GITHUB_REPOSITORY=$GITHUB_REPOSITORY" "GITHUB_REPOSITORY_ID=$GITHUB_REPOSITORY_ID" \
+            /bin/bash tests/loopback-only.sh php "$RUNNER_TEMP/compare.php"
+          test -z "$(git status --porcelain=v1 -uall)"
