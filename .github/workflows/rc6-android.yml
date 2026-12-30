@@ -6,6 +6,33 @@ permissions:
   actions: read
   contents: read
 jobs:
+  control:
+    if: >-
+      github.repository == 'SurfacePHP/surface' && github.event.repository.private == false &&
+      contains(github.event.head_commit.message, '[fold-control]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Compare absent and preconfigured folds in a plain Java Activity
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" platform-tools 'platforms;android-36' 'build-tools;36.0.0'
+          test -c /dev/kvm
+          sudo chgrp kvm /dev/kvm
+          sudo usermod -aG kvm "$USER"
+          sudo chmod g+rw /dev/kvm
+          export SURFACE_ANDROID_EMULATOR_SDK="$ANDROID_HOME" SURFACE_ANDROID_PARTITION_MB=2048
+          sg kvm -c 'exec bash tests/setup-android-emulator.sh'
+          sg kvm -c 'exec bash scripts/fold-control/test.sh'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: fold-control-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/fold-control/
+          if-no-files-found: error
+          retention-days: 14
   native:
     if: >-
       github.repository == 'SurfacePHP/surface' && github.event.repository.private == false &&
@@ -15,6 +42,7 @@ jobs:
     env:
       SDK_SHA: 7068930e4a00845854f5fa986cafa22b4b4514af
       STOCK: ${{ contains(github.event.head_commit.message, '[fold-stock]') }}
+      START_FLAT: ${{ contains(github.event.head_commit.message, '[start-flat]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -65,6 +93,9 @@ jobs:
       - name: Run three full native profiles with separate installations and emulators
         run: |
           git diff --exit-code
+          if [[ "$START_FLAT" == true ]]; then
+            touch scripts/fold-control/start-flat
+          fi
           if [[ "$STOCK" == true ]]; then
             # Use the original APK builder, including its exact app.php and
             # plugin choices. The external ADB driver still runs all cycles.
@@ -74,7 +105,8 @@ jobs:
           builder="$(git hash-object tests/android-apps.php)"
           echo "Stock builder: $STOCK, blob $builder"
           jq -n --arg sdk "$SDK_SHA" --arg observer "$GITHUB_SHA" --arg builder "$builder" --argjson stock "$STOCK" \
-            '{sdkCommit:$sdk,observerCommit:$observer,stock:$stock,builder:$builder,producer:52613453353,artifact:18185907577}' > revisions.json
+            --argjson startFlat "$START_FLAT" \
+            '{sdkCommit:$sdk,observerCommit:$observer,stock:$stock,builder:$builder,startFlat:$startFlat,producer:52613453353,artifact:18185907577}' > revisions.json
           status=0
           for sample in 1 2 3; do
             echo "Native sample $sample"
@@ -136,6 +168,14 @@ jobs:
                 tesseract stdin stdout --psm 6 2>/dev/null | grep -Eio 'Display|Tablet|Compact|Back|Protect|Details' || true
             done
           done
+          if [[ "$START_FLAT" == true ]]; then
+            for sample in 1 2 3; do
+              for case in window adaptive; do
+                jq -e '.start=="fold-[540,0,540,2400]-flat" and .pid==.endPid and (.pid|test("^[1-9][0-9]*$"))' \
+                  "sample-$sample/profiles/profiles/android-native-main/$case/start.json"
+              done
+            done
+          fi
           test "$complete" -eq 3
           echo "PASS 18 fold and unfold cycles, stock=$STOCK"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -151,5 +191,7 @@ jobs:
             sample-*/profiles/profiles/android-native-main/window/cycles.json
             sample-*/profiles/profiles/android-native-main/window/before-input.png
             sample-*/profiles/profiles/android-native-main/window/after-*.png
+            sample-*/profiles/profiles/android-native-main/*/start.json
+            sample-*/profiles/profiles/android-native-main/adaptive/initial-fold.png
           retention-days: 7
           if-no-files-found: error

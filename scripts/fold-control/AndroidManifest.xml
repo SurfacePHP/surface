@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.surfacephp.foldcontrol">
+    <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="33" />
+    <application android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:allowBackup="false">
+        <uses-library android:name="androidx.window.extensions" android:required="true" />
+        <activity android:name=".Control" android:exported="true" />
+    </application>
+</manifest>
