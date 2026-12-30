@@ -10,8 +10,6 @@ use Surface\Pdf\Pdf;
 
 const MEDIA_ACTIONS = [
     'Crops',
-    'Print',
-    'Print',
     'Deny',
     'Allow',
     'Record',
@@ -24,6 +22,8 @@ const MEDIA_ACTIONS = [
     'Inspect',
     'Record',
     'Discard',
+    'Print',
+    'Print',
 ];
 
 function checkMediaRows(array $rows): void
@@ -56,7 +56,7 @@ function checkMediaRows(array $rows): void
             'Pause' => 'paused',
             default => 'idle',
         };
-        ensure($row->state->state === $state && $row->state->granted === $n >= 4, "Unexpected state for $name");
+        ensure($row->state->state === $state && $row->state->granted === $n >= 2, "Unexpected state for $name");
         if ($name === 'Record') {
             $new = array_values(array_diff($row->files, $kept));
             ensure(
@@ -161,26 +161,40 @@ function mediaPermission(string $id, string $name): void
     tapNode($node);
 }
 
+function mediaPreviewReady(string $foreground, array $items): bool
+{
+    if (!preg_match('~\b(com\.(?:android|google\.android)\.printspooler)/~', $foreground, $match)) {
+        return false;
+    }
+    return array_any(
+        $items,
+        static fn($n) => (
+            $n['package'] === $match[1]
+            && basename($n['resource-id']) === 'print_button'
+            && $n['enabled'] === 'true'
+            && $n['clickable'] === 'true'
+        ),
+    );
+}
+
 function mediaCancelPrint(int $index): void
 {
+    $history = [];
     $sheet = until(
-        static function () {
+        static function () use (&$history, $index) {
             $foreground = focus();
-            if (!str_contains($foreground, 'com.android.printspooler/')) {
-                return false;
-            }
-            $items = array_values(array_filter(
-                nodes(),
-                static fn($node) => $node['package'] === 'com.android.printspooler',
-            ));
-            $ready = array_find(
-                $items,
-                static fn($n) => (
-                    basename($n['resource-id']) === 'print_button'
-                    && $n['enabled'] === 'true'
-                    && $n['clickable'] === 'true'
-                ),
-            );
+            $items = array_values(array_filter(nodes(), static fn($node) => in_array(
+                $node['package'],
+                [
+                    'com.android.printspooler',
+                    'com.google.android.printspooler',
+                    PACKAGE,
+                ],
+                true,
+            )));
+            $ready = mediaPreviewReady($foreground, $items);
+            $history[] = compact('foreground', 'items', 'ready');
+            writeJson(ARTIFACTS . "/preview-$index-history.json", $history);
             return $ready ? compact('foreground', 'items') : false;
         },
         'PDF preview on the emulator',
@@ -189,6 +203,7 @@ function mediaCancelPrint(int $index): void
     testReport(ARTIFACTS . "/preview-$index.json", $sheet);
     capture("preview-$index");
     // Back is the only input sent to the print spooler. Never submit a job.
+    ensure(focus() === $sheet['foreground'], 'Print window lost focus');
     pressKey('BACK');
     until(static fn() => str_contains(focus(), PACKAGE), 'Back from the print spooler', 15);
 }
@@ -317,11 +332,14 @@ try {
     for ($n = 1; $n < count(MEDIA_ACTIONS); ++$n) {
         $name = MEDIA_ACTIONS[$n];
         if ($name === 'Inspect') {
-            $background = mediaBackground($rows[8]->result->file, $pid);
+            $background = mediaBackground($recording, $pid);
+            testReport(ARTIFACTS . '/background.json', $background);
         }
         until(static fn() => str_contains(focus(), PACKAGE), 'Return to media application', 15);
         ensure(deviceShell('pidof', PACKAGE) === $pid, 'Unexpected foreground process');
-        tapNode(appButton($name));
+        $button = appButton($name);
+        testReport(ARTIFACTS . "/button-$n.json", $button);
+        tapNode($button);
         if ($name === 'Print') {
             mediaCancelPrint($n);
         } elseif ($name === 'Deny' || $name === 'Allow') {
@@ -336,12 +354,13 @@ try {
             usleep(850000);
         }
         if ($name === 'Stop') {
+            $recording = $rows[$n]->result->file;
             $audio = mediaAudio($rows[$n]);
+            testReport(ARTIFACTS . '/audio.json', $audio);
         }
     }
     ensure(
-        hash('sha256', adb('exec-out', 'run-as', PACKAGE, 'cat', 'files/' . $rows[8]->result->file))
-        === $audio['sha256'],
+        hash('sha256', adb('exec-out', 'run-as', PACKAGE, 'cat', "files/$recording")) === $audio['sha256'],
         'Cancellation damaged the finalized recording',
     );
     $crashes = deviceShell('logcat', '-b', 'crash', '-d', '-v', 'raw', "--pid=$pid");
@@ -357,6 +376,27 @@ try {
         ],
     );
     echo 'PASS Android media: ', hash_file('sha256', ARTIFACTS . '/results.json'), "\n";
+} catch (Throwable $failure) {
+    $foreground = focus();
+    $items = nodes();
+    $packages = array_values(array_unique(array_column($items, 'package')));
+    $data = adb('exec-out', 'run-as', PACKAGE, 'cat', 'files/media.json');
+    $callbacks = str_starts_with($data, '[') ? json_decode($data, flags: JSON_THROW_ON_ERROR) : [];
+    testReport(ARTIFACTS . '/failure.json', compact('foreground', 'packages', 'callbacks'));
+    if (
+        !array_diff($packages, [
+            PACKAGE,
+            'com.android.printspooler',
+            'com.google.android.printspooler',
+            'com.android.permissioncontroller',
+            'com.google.android.permissioncontroller',
+        ])
+        && $packages
+    ) {
+        capture('preview-failure');
+        testReport(ARTIFACTS . '/failure-ui.json', $items);
+    }
+    throw $failure;
 } finally {
     deviceShell('am', 'force-stop', PACKAGE);
 }

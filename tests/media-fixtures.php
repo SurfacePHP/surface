@@ -61,8 +61,6 @@ function fixtureMediaRows(object $crops): array
     $first = 'recording-101.m4a';
     $stop = ['file' => $first, 'bytes' => 512, 'sha256' => str_repeat('b', 64), 'duplicate' => 'invalid-state'];
     foreach ([
-        ['Print', $print, 'idle', false, []],
-        ['Print', $print, 'idle', false, []],
         ['Deny', ['start' => 'denied', 'permission' => false], 'idle', false, []],
         ['Allow', ['permission' => true], 'idle', true, []],
         ['Record', $record, 'recording', true, [$first]],
@@ -75,6 +73,8 @@ function fixtureMediaRows(object $crops): array
         ['Inspect', ['cancel' => false], 'idle', true, [$first]],
         ['Record', $record, 'recording', true, [$first, 'recording-104.m4a']],
         ['Discard', $cancel, 'idle', true, [$first]],
+        ['Print', $print, 'idle', true, [$first]],
+        ['Print', $print, 'idle', true, [$first]],
     ] as [$name, $result, $state, $granted, $files]) {
         $rows[] = (object) [
             'name' => $name,
@@ -86,6 +86,23 @@ function fixtureMediaRows(object $crops): array
     return $rows;
 }
 
+$button = [
+    'package' => 'com.android.printspooler',
+    'resource-id' => 'com.android.printspooler:id/print_button',
+    'enabled' => 'true',
+    'clickable' => 'true',
+];
+$focus = 'mCurrentFocus=Window{001 u0 com.android.printspooler/.ui.PrintActivity}';
+ensure(mediaPreviewReady($focus, [$button]), 'Missing preview button');
+ensure(!mediaPreviewReady('app', [$button]) && !mediaPreviewReady($focus, []), 'Wrong preview window');
+foreach ([
+    'package' => MEDIA_APP,
+    'enabled' => 'false',
+    'clickable' => 'false',
+    'resource-id' => 'other',
+] as $key => $value) {
+    ensure(!mediaPreviewReady($focus, [[$key => $value] + $button]), 'Wrong print control');
+}
 $jpeg = mediaJpeg();
 $crops = fixtureCrops($jpeg);
 ensure(mediaCheckCrops($crops, $jpeg)['pixels'] === 7648, 'Incomplete reference image');
@@ -103,21 +120,21 @@ $changes = [
     static fn($r) => $r[0]->images[6]->png = $r[0]->images[4]->png,
     static fn($r) => $r[0]->images[7]->png = $r[0]->images[0]->png,
     static fn($r) => $r[0]->images[2]->png = 'not a PNG',
-    static fn($r) => $r[1]->result->outcome = 'submitted',
-    static fn($r) => $r[2]->result->document = str_repeat('a', 64),
-    static fn($r) => $r[3]->result->permission = true,
-    static fn($r) => $r[4]->state->granted = false,
-    static fn($r) => $r[5]->files = ['../recording-101.m4a'],
-    static fn($r) => $r[6]->state->state = 'recording',
-    static fn($r) => $r[7]->result->duplicate = 'busy',
-    static fn($r) => $r[8]->result->bytes = 0,
-    static fn($r) => $r[8]->result->file = 'recording-200.m4a',
-    static fn($r) => $r[9]->files = [],
-    static fn($r) => $r[10]->files = $r[9]->files,
-    static fn($r) => $r[11]->files = $r[9]->files,
-    static fn($r) => $r[12]->result->cancel = true,
-    static fn($r) => $r[13]->error = 'unavailable',
-    static fn($r) => $r[14]->result->again = true,
+    static fn($r) => $r[1]->result->permission = true,
+    static fn($r) => $r[2]->state->granted = false,
+    static fn($r) => $r[3]->files = ['../recording-101.m4a'],
+    static fn($r) => $r[4]->state->state = 'recording',
+    static fn($r) => $r[5]->result->duplicate = 'busy',
+    static fn($r) => $r[6]->result->bytes = 0,
+    static fn($r) => $r[6]->result->file = 'recording-200.m4a',
+    static fn($r) => $r[7]->files = [],
+    static fn($r) => $r[8]->files = $r[7]->files,
+    static fn($r) => $r[9]->files = $r[7]->files,
+    static fn($r) => $r[10]->result->cancel = true,
+    static fn($r) => $r[11]->error = 'unavailable',
+    static fn($r) => $r[12]->result->again = true,
+    static fn($r) => $r[13]->result->outcome = 'submitted',
+    static fn($r) => $r[14]->result->document = str_repeat('a', 64),
     static fn($r) => $r[14]->name = 'Record',
 ];
 foreach ($changes as $index => $change) {
