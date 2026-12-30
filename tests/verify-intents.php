@@ -256,12 +256,18 @@ function testIntentWindows(): int
         [$old,   'Checking info...'],
         [$ready, 'You do not have a network connection.'],
     ];
+    $unreachable = rcChange($offline, ['result' => 'account-unreachable']);
+    $failure = 'Something went wrong There was a problem communicating with Google servers. Try again later.';
+    $failedFrame = [[$ready, "5:44 $failure"]];
+    $other = str_replace('ErrorActivity', 'PreAddAccountActivity', $account);
+    $wrongClass = rcChange($unreachable, ['before' => $other, 'after' => $other]);
     ensure(
         verifyIntentHistory('Contact', [$pending, $saved], $contactFrames, $ready) === 'contact'
         && verifyIntentHistory('Agenda', [$agenda], [[$ready, 'June 2030']], $ready) === 'agenda'
         && verifyIntentHistory('Event', [$event], $eventFrames, $ready) === 'editor'
         && verifyIntentHistory('Event', [$empty], [[$ready, 'No calendars']], $ready) === 'no-calendars'
-        && verifyIntentHistory('Event', [$transfer, $offline], $offlineFrames, $ready) === 'account-required',
+        && verifyIntentHistory('Event', [$transfer, $offline], $offlineFrames, $ready) === 'account-required'
+        && verifyIntentHistory('Event', [$unreachable], $failedFrame, $ready) === 'account-unreachable',
         'Wrong handler',
     );
     $bad = [
@@ -297,6 +303,18 @@ function testIntentWindows(): int
         ['Event', [$transfer], [$offlineFrames[0]], $old],
         ['Event', [$transfer, $offline], $offlineFrames, $old],
         ['Event', [rcChange($offline, ['before' => "other/$account"])], [$offlineFrames[1]], $ready],
+        ['Event', [$offline], $failedFrame, $ready],
+        ['Event', [$unreachable], [$offlineFrames[1]], $ready],
+        ['Event', [$wrongClass], $failedFrame, $ready],
+        ['Event', [rcChange($unreachable, ['after' => $other])], $failedFrame, $ready],
+        ['Event', [$unreachable], [[$ready, 'Something went wrong']], $ready],
+        ['Event', [$unreachable], [[$ready, str_replace('Google', 'a service', $failure)]], $ready],
+        ['Event', [$unreachable], [[$ready, str_replace('Try again later.', '', $failure)]], $ready],
+        ['Event', [$unreachable], [[$ready, "Pending $failure"]], $ready],
+        ['Event', [$unreachable], [[$ready, "Checking info... $failure"]], $ready],
+        ['Event', [$unreachable], [[$ready, "No calendars $failure"]], $ready],
+        ['Event', [$unreachable], [[$ready, "Surface Meeting $failure"]], $ready],
+        ['Event', [$unreachable, $unreachable], [...$failedFrame, ...$failedFrame], $ready],
     ];
     foreach ($bad as $arguments) {
         rcRefuse(fn() => verifyIntentHistory(...$arguments));

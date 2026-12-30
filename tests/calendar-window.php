@@ -23,11 +23,26 @@ function calendarOutcome(?string $before, ?string $after, string $text): ?string
     $empty = str_contains($text, 'No calendars');
     if (
         str_starts_with($before, 'com.google.android.gms/com.google.android.gms.auth.uiflows.addaccount.')
-        && (str_contains($text, 'Checking info') || str_contains($text, 'network connection'))
         && !$title
         && !$empty
     ) {
-        return 'account-required';
+        // On the isolated emulator Google Play services can finish the
+        // account check before the first frame. Only accept its specific
+        // offline error, never a generic failure or an unrelated dialog.
+        if (str_contains($text, 'Something went wrong') || str_contains($text, 'communicating with Google')) {
+            return $before === 'com.google.android.gms/com.google.android.gms.auth.uiflows.addaccount.ErrorActivity'
+            && preg_match(
+                '/\bSomething went wrong There was a problem communicating with Google servers\.? Try again later\b/',
+                $text,
+            )
+            && !str_contains($text, 'Checking info')
+            && !str_contains($text, 'network connection')
+                ? 'account-unreachable'
+                : null;
+        }
+        return str_contains($text, 'Checking info') || str_contains($text, 'network connection')
+            ? 'account-required'
+            : null;
     }
     if (!preg_match('~^com\.(?:google\.)?android\.calendar/~', $before) || $title === $empty) {
         return null;
@@ -77,6 +92,8 @@ if (PHP_SAPI === 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE
     $window = static fn($name) => calendarWindow("  mCurrentFocus=Window{26e322b u0 $name}");
     $editor = $window('com.google.android.calendar/com.android.calendar.event.EditEventActivity');
     $account = $window('com.google.android.gms/.auth.uiflows.addaccount.AddAccountActivity');
+    $error = $window('com.google.android.gms/.auth.uiflows.addaccount.ErrorActivity');
+    $offline = 'Something went wrong There was a problem communicating with Google servers. Try again later.';
     $foreign = 'com.example.unrelated/com.google.android.gms.auth.uiflows.addaccount.AddAccountActivity';
     ensure(
         $editor !== null
@@ -85,7 +102,9 @@ if (PHP_SAPI === 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE
         )
         && calendarOutcome($editor, $editor, 'Surface Meeting') === 'editor'
         && calendarOutcome($editor, $editor, 'No calendars') === 'no-calendars'
-        && calendarOutcome($account, $account, 'Checking info') === 'account-required',
+        && calendarOutcome($account, $account, 'Checking info') === 'account-required'
+        && calendarOutcome($error, $error, 'You do not have a network connection.') === 'account-required'
+        && calendarOutcome($error, $error, $offline) === 'account-unreachable',
         'Missing handler',
     );
     foreach ([
@@ -106,6 +125,16 @@ if (PHP_SAPI === 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE
         [$foreign,          $foreign,          'Surface Meeting'],
         [$window($foreign), $window($foreign), 'Surface Meeting'],
         [null,              null,              'No calendars'],
+        [$error,            $error,            'Something went wrong'],
+        [$error,            $error,            str_replace('Google', 'another service', $offline)],
+        [$error,            $error,            str_replace('Try again later.', '', $offline)],
+        [$error,            $account,          $offline],
+        [$account,          $account,          $offline],
+        [$editor,           $editor,           $offline],
+        [$error,            $error,            "Pending $offline"],
+        [$error,            $error,            "Checking info... $offline"],
+        [$error,            $error,            "Surface Meeting $offline"],
+        [$error,            $error,            "No calendars $offline"],
     ] as $sample) {
         ensure(calendarOutcome(...$sample) === null, 'Accepted a transient or unrelated window');
     }
@@ -150,5 +179,5 @@ if (PHP_SAPI === 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE
     ] as $sample) {
         ensure(!intentReady(...$sample), 'Accepted stale or unrelated contact or agenda');
     }
-    echo "PASS: calendar editor, missing calendar, account prompt, contact sheet and agenda, 34 rejected transitions\n";
+    echo "PASS: calendar, account prompt and offline error, contact sheet and agenda, 44 rejected transitions\n";
 }

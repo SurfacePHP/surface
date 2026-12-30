@@ -149,7 +149,7 @@ foreach ([[0, 'Picker'], [1, 'Contact'], [3, 'Setup'], [3, 'Agenda'], [2, 'Event
             15,
         );
         echo "Calendar hand-off: $outcome\n";
-        if ($outcome === 'account-required') {
+        if (in_array($outcome, ['account-required', 'account-unreachable'], true)) {
             pressKey('4');
         }
         continue;

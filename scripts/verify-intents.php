@@ -159,6 +159,19 @@ function intentActivity(?string $window, string $label): bool
         || ($label === 'Event' && preg_match('~^com\.google\.android\.gms/com\.google\.android\.gms\.auth\.uiflows\.addaccount\.[A-Za-z0-9_$]+$~D', $window) === 1);
 }
 
+function verifyAccountFrame(string $activity, string $text): ?string
+{
+    $prompt = preg_match('/Checking info|network connection/', $text);
+    if (!preg_match('/Something went wrong|communicating with Google/', $text)) {
+        return $prompt ? 'account-required' : null;
+    }
+    if ($prompt || $activity !== 'com.google.android.gms/com.google.android.gms.auth.uiflows.addaccount.ErrorActivity') {
+        return null;
+    }
+    $message = 'Something went wrong There was a problem communicating with Google servers';
+    return preg_match('/\b' . preg_quote($message, '/') . '\.? Try again later\b/', $text) ? 'account-unreachable' : null;
+}
+
 function verifyIntentHistory(string $label, array $samples, array $frames, string $final): string
 {
     ensure(array_is_list($samples) && $samples && count($samples) <= 64 && array_keys($samples) === array_keys($frames),
@@ -178,7 +191,7 @@ function verifyIntentHistory(string $label, array $samples, array $frames, strin
                     && preg_match('/\bAdd to contacts\b.*\bSurface\b.*\bProbe\b.*\b555-?0100\b/', $text) ? 'contact' : null,
                 'Agenda' => str_contains($text, 'Jun') && str_contains($text, '2030') ? 'agenda' : null,
                 'Event' => str_starts_with($sample->before, 'com.google.android.gms/')
-                    ? (!$title && !$empty && preg_match('/Checking info|network connection/', $text) ? 'account-required' : null)
+                    ? (!$title && !$empty ? verifyAccountFrame($sample->before, $text) : null)
                     : ($empty && !$title ? 'no-calendars' : ($title && !$empty ? 'editor' : null)),
             };
         }

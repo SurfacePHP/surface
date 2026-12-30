@@ -98,8 +98,10 @@ The driver and observer each read the heading, name and number from that
 sheet (word centers at y ≥ 1152). The caller can still show `Pending` above
 it. The agenda must display June 2030. The calendar test sends one INSERT
 to the system handler. The observer matches the focused activity on both
-sides of each screenshot with its text. `account-required` and
-`no-calendars` record unavailable states. Neither confirms a saved event.
+sides of each screenshot with its text. `account-required`,
+`account-unreachable` and `no-calendars` record unavailable states.
+`account-unreachable` requires the Google account setup error activity
+and the full server communication error. None confirms a saved event.
 The test does not sign in. A separate local provider checks CalendarContract
 after cancellation (zero rows) and after saving (one `Surface Meeting`
 starting one hour after the request and lasting 30 minutes). Run
