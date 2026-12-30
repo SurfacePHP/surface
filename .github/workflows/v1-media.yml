@@ -1,0 +1,142 @@
+name: Verify mobile media from the installed catalogs
+on:
+  push:
+    branches: [ci/v1-media]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  media:
+    if: github.repository == 'SurfacePHP/surface' && github.event.repository.private == false
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, platform: android, target: x86_64-linux-android }
+          - { os: macos-15, platform: ios, target: aarch64-apple-ios-sim }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 85
+    env:
+      TZ: UTC
+      CARGO_BUILD_JOBS: 3
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+      JOBS: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 12
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.5'
+          tools: composer:v2
+          extensions: gd, fileinfo, zip, openssl, simplexml
+          coverage: none
+      - name: Check test files and source identity
+        run: |
+          mkdir reports
+          php -l tests/mobile-media.php tests/android-media.php tests/media-fixtures.php tests/runtime/mobile-media/app.php
+          bash -n tests/ci-media.sh
+          if [[ "$RUNNER_OS" == Linux ]]; then shellcheck tests/ci-media.sh; fi
+          php tests/mobile-media.php source
+          php tests/media-fixtures.php
+          if ! command -v timeout && [[ "$RUNNER_OS" == macOS ]]; then
+            tools="$(brew --prefix coreutils)/libexec/gnubin"
+            test -x "$tools/timeout"
+            echo "$tools" >> "$GITHUB_PATH"
+          fi
+      - name: Verify the original catalog upload and download its exact bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: php tests/mobile-media.php download
+      - name: Install the 50 packages and compare every file with its ZIP
+        run: |
+          composer install --no-dev --no-interaction --prefer-dist
+          php tests/mobile-media.php project "${{ matrix.platform }}"
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target }}
+      - if: matrix.platform == 'android'
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: platform-tools
+      - name: Prepare the Android build tools and audio decoder
+        if: matrix.platform == 'android'
+        timeout-minutes: 12
+        run: |
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=25 update -qq
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=25 install -y --no-install-recommends \
+            clang libclang-dev autoconf bison re2c libxml2-dev cmake perl pkg-config ffmpeg
+          sdkmanager 'ndk;25.2.9519653' 'platforms;android-36' 'build-tools;36.0.0'
+          curl -fsSL --retry 3 https://services.gradle.org/distributions/gradle-8.14.5-bin.zip -o "$RUNNER_TEMP/gradle.zip"
+          echo "6f74b601422d6d6fc4e1f9a1ab6522f642c2fdcbc15ae33ebd30ba3d7198e854  $RUNNER_TEMP/gradle.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          {
+            echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/25.2.9519653"
+            echo "SURFACE_PROFILE=dev"
+            echo "GRADLE=$RUNNER_TEMP/gradle-8.14.5/bin/gradle"
+            echo "JAVA_HOME=$JAVA_HOME_17_X64"
+          } >> "$GITHUB_ENV"
+      - if: matrix.platform == 'android'
+        uses: ./.github/actions/native-cache
+        with:
+          platform: android
+          php-hash: ${{ hashFiles('platform/android/build-php*.sh', 'platform/android/patch-php.php', 'platform/android/verify-php-symbols.php', 'scripts/mobile-ca.sh') }}
+          php-paths: .surface/android/php-8.5.12/*/install
+      - if: matrix.platform == 'ios'
+        run: |
+          test "$(uname -m)" = arm64
+          echo "APPLE_TARGET=aarch64-apple-ios-sim" >> "$GITHUB_ENV"
+      - if: matrix.platform == 'ios'
+        uses: ./.github/actions/native-cache
+        with:
+          platform: ios
+          php-hash: ${{ hashFiles('platform/apple/build-php*.sh', 'platform/apple/target.sh', 'platform/apple/link-options.php', 'platform/apple/smoke.c', 'scripts/mobile-ca.sh') }}
+          php-paths: |
+            .surface/apple/php-8.5.12/*/*/install.*
+            .surface/apple/php-8.5.12/*/*/install-path
+      - name: Run the installed media APIs on an isolated mobile target
+        run: |
+          bash tests/ci-media.sh "${{ matrix.platform }}"
+          git diff --exit-code
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: media-${{ matrix.platform }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            reports/*.json
+            reports/sample.jpg
+            reports/preview-*.png
+            reports/permission-*.png
+
+  format:
+    if: github.repository == 'SurfacePHP/surface' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.5'
+          coverage: none
+          tools: composer:v2
+      - name: Save the reviewed test formatting separately
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          composer install --no-plugins --no-scripts --prefer-dist --no-interaction
+          vendor/bin/mago format
+          git diff --no-ext-diff -- tests > "$RUNNER_TEMP/format.patch"
+          sha256sum "$RUNNER_TEMP/format.patch"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: media-format-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/format.patch
+          if-no-files-found: error
+          retention-days: 7
