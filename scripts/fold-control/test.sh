@@ -82,6 +82,60 @@ if [[ "${OBSERVE_SETTINGS:-false}" == true ]]; then
     echo "Control: $missed of $n layouts missing at 350 ms"
     exit "$((missed != 0))"
 fi
+if [[ "${COMPARE_EMPTY:-false}" == true ]]; then
+    # Repeat the cold insertion and value change in a process with no Settings
+    # reads or extra observer. Retain the original 25 s deadline on every step.
+    shell settings delete global display_features
+    "${device[@]}" logcat -c
+    shell am start -W -n "$pkg/.Control"
+    pid="$(shell pidof "$pkg")"
+    [[ "$pid" =~ ^[0-9]+$ ]]
+    wait_for registered
+    wait_for 'ExtensionDisplayFeatures\[  \]'
+    shell dumpsys content | grep 'display_features: pid=' > "$out/observers.txt" || true
+    shell cmd device_state state > "$out/device-state.txt"
+    for trial in {1..24}; do
+        for initial in absent empty; do
+            if [[ "$initial" == absent ]]; then
+                shell settings delete global display_features
+                [[ "$(shell settings get global display_features)" == null ]]
+            else
+                shell settings put global display_features "''"
+                [[ -z "$(shell settings get global display_features)" ]]
+            fi
+            if [[ "$trial" != 1 || "$initial" != absent ]]; then
+                wait_for 'ExtensionDisplayFeatures\[  \]'
+            fi
+            "${device[@]}" logcat -c
+            hinge='hinge-[530,0,550,2400]-flat'
+            shell settings put global display_features "$hinge"
+            [[ "$(shell settings get global display_features)" == "$hinge" ]]
+            before=$SECONDS
+            if wait_for 'Rect\(530, 0 - 550, 2400\), type=HINGE, state=FLAT'; then
+                result=PASS
+            else
+                [[ $? == 124 && "$(shell settings get global display_features)" == "$hinge" ]]
+                result=FAIL
+                missed=$((missed + 1))
+            fi
+            elapsed=$((SECONDS - before))
+            [[ "$(shell pidof "$pkg")" == "$pid" ]]
+            echo "$trial $initial $result $pid $elapsed" | tee -a "$out/results.txt"
+            # Require a real layout distinct from both the previous and next
+            # states. It does not turn the preceding timeout into a success.
+            shell settings put global display_features 'fold-[540,0,540,2400]-flat'
+            wait_for 'Rect\(540, 0 - 540, 2400\), type=FOLD, state=FLAT'
+            [[ "$(shell pidof "$pkg")" == "$pid" ]]
+            "${device[@]}" logcat -v brief --pid="$pid" -d -s FoldControl > "$out/$trial-$initial.log"
+            "${device[@]}" logcat -c
+        done
+    done
+    shell settings delete global display_features
+    "${device[@]}" uninstall "$pkg"
+    awk '{print $2, $3}' "$out/results.txt" | sort | uniq -c
+    [[ "$(wc -l < "$out/results.txt")" == 48 && "$missed" == 0 ]]
+    exit
+fi
 for trial in {1..6}; do
     for initial in absent flat; do
         shell am force-stop "$pkg"

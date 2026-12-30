@@ -51,6 +51,22 @@ function waitForProtection(bool $enabled): void
     );
 }
 
+// Android 15 can notify Window Extensions before a new, previously absent
+// global setting becomes visible to its observer. An existing empty value is
+// also interpreted as "no override" by RawFoldingFeatureProducer. Exercise
+// actual changes of geometry without deleting that key between transitions.
+function clearGeometry(): void
+{
+    global $empty;
+    if ($empty) {
+        deviceShell('settings', 'put', 'global', 'display_features', "''");
+    } else {
+        deviceShell('settings', 'delete', 'global', 'display_features');
+    }
+    $actual = deviceShell('settings', 'get', 'global', 'display_features');
+    ensure($actual === ($empty ? '' : 'null'), 'Hinge not cleared');
+}
+
 function windowTest(): void
 {
     locate('Ready', 'initial');
@@ -79,8 +95,7 @@ function windowTest(): void
         $display = openHinge();
         $splitMs = (hrtime(true) - $start) / 1e6;
         $start = hrtime(true);
-        deviceShell('settings', 'delete', 'global', 'display_features');
-        ensure(deviceShell('settings', 'get', 'global', 'display_features') === 'null', 'Hinge not cleared');
+        clearGeometry();
         // The centre of the Protect button is in the gap when split.
         button(1, 'Protect');
         $singleMs = (hrtime(true) - $start) / 1e6;
@@ -154,8 +169,10 @@ $ime = 'show_ime_with_hard_keyboard';
 $original = deviceShell('settings', 'get', 'secure', $ime);
 $features = deviceShell('settings', 'get', 'global', 'display_features');
 $flat = is_file(__DIR__ . '/../scripts/fold-control/start-flat');
+$empty = is_file(__DIR__ . '/../scripts/fold-control/start-empty');
+ensure(!$flat || !$empty, 'Choose only one initial state');
 try {
-    if ($flat) {
+    if ($flat || $empty) {
         ensure(
             $serial === 'emulator-5560'
             && $port === '5038'
@@ -163,17 +180,21 @@ try {
             && deviceShell('getprop', 'ro.kernel.qemu') === '1',
             'Expected a fresh emulator',
         );
-        $start = 'fold-[540,0,540,2400]-flat';
-        deviceShell('settings', 'put', 'global', 'display_features', $start);
+        $start = $empty ? '' : 'fold-[540,0,540,2400]-flat';
+        deviceShell('settings', 'put', 'global', 'display_features', $empty ? "''" : $start);
         ensure(deviceShell('settings', 'get', 'global', 'display_features') === $start, 'Missing initial fold');
     }
     deviceShell('am', 'start', '-W', '-n', ACTIVITY);
-    if ($flat) {
+    if ($flat || $empty) {
         $pid = deviceShell('pidof', PACKAGE);
         ensure(ctype_digit($pid), 'Missing initial process');
         writeJson(ARTIFACTS . '/start.json', compact('start', 'pid'));
         if ($example === 'adaptive') {
-            locate('fold', 'initial-fold');
+            if ($flat) {
+                locate('fold', 'initial-fold');
+            } else {
+                locate('compact', 'initial-empty', absent: ['fold', 'hinge', 'halfopened']);
+            }
         }
     }
     if ($example === 'window') {
@@ -208,7 +229,7 @@ try {
     locate('hinge');
     deviceShell('settings', 'put', 'global', 'display_features', 'fold-[540,0,540,2400]-half-opened');
     locate('halfOpened', 'fold');
-    deviceShell('settings', 'delete', 'global', 'display_features');
+    clearGeometry();
     locate('compact', 'unfolded', absent: ['fold', 'hinge', 'halfopened']);
 } finally {
     if (isset($pid)) {
@@ -224,6 +245,9 @@ try {
         ['secure', $ime,               $original],
     ] as [$scope, $key, $value]) {
         deviceShell('settings', ...$value === 'null' ? ['delete', $scope, $key] : ['put', $scope, $key, $value]);
+    }
+    if ($empty) {
+        ensure(deviceShell('settings', 'get', 'global', 'display_features') === 'null', 'Initial state not restored');
     }
     deviceShell('wm', 'user-rotation', 'free');
     deviceShell('am', 'force-stop', PACKAGE);
