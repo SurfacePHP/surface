@@ -1,0 +1,87 @@
+name: Check interrupted Surface Go reloads
+on:
+  push:
+    branches: [ci/v1-reload]
+permissions:
+  contents: read
+jobs:
+  reload:
+    if: github.repository == 'SurfacePHP/surface' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      BASE: f92ee338e8303392b08cece3ef944103c6f9e41d
+      FIX: 2bc98c17e9e1aed10795d5b47b8e96a0e8019e67
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.5'
+          extensions: zip, ffi, dom, mbstring
+          tools: composer:v2
+          coverage: none
+      - name: Verify source trees and create a separate control checkout
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD^)" = "$FIX"
+          test "$(git rev-parse HEAD^^)" = "$BASE"
+          test "$(git rev-parse "$FIX^{tree}")" = 3229b76e78958063e81308e3dce8d6cf2a03ae6d
+          test "$(git rev-parse "$BASE^{tree}")" = 6c7ea12171149a7a70b7e02041a053ce6fc8cb53
+          test "$(git diff --name-only "$FIX")" = .github/workflows/v1-reload.yml
+          git diff --exit-code "$BASE" -- composer.json composer.lock autoload.php
+          composer install --prefer-dist --no-interaction --no-plugins --no-scripts
+          mkdir "$RUNNER_TEMP/control" "$RUNNER_TEMP/offline"
+          git archive "$BASE" | tar -xC "$RUNNER_TEMP/control"
+          cp -R vendor "$RUNNER_TEMP/control/"
+          cp tests/preview-timeout.php "$RUNNER_TEMP/control/tests/"
+          sha256sum tests/preview-timeout.php src/PreviewConnection.php scripts/preview-server.php
+          (cd "$RUNNER_TEMP/control" && sha256sum tests/preview-timeout.php src/PreviewConnection.php scripts/preview-server.php)
+      - name: Compare the two workers with the same tablet, timeout and PHP dependencies
+        run: |
+          sudo -n /usr/bin/unshare --net /bin/bash -euc '
+            /usr/sbin/ip link set lo up
+            exec /usr/bin/setpriv --reuid="$1" --regid="$2" --init-groups --bounding-set=-all \
+              --inh-caps=-all --ambient-caps=-all --no-new-privs -- /usr/bin/env -i \
+              "SURFACE_TEST_LOOPBACK_NS=$(readlink /proc/self/ns/net)" "${@:3}"
+          ' isolated "$UID" "$(id -g)" "TMPDIR=$RUNNER_TEMP/offline" "PATH=$PATH" LANG=C.UTF-8 \
+            /bin/bash tests/loopback-only.sh bash -euc '
+              code=0
+              (cd "$1/control" && php tests/preview-timeout.php) > "$1/before.log" 2>&1 || code=$?
+              cat "$1/before.log"
+              test "$code" = 1
+              grep -F "Interrupted poll after " "$1/before.log"
+              grep -Fx "surface: Lost Platform.info after poll timeout" "$1/before.log"
+              php tests/preview-timeout.php > "$1/after.log" 2>&1 || { cat "$1/after.log"; exit 1; }
+              cat "$1/after.log"
+              test "$(grep -Fc "Recovered preview poll with pending calls" "$1/after.log")" = 1
+              grep -Fx "PASS: Reloaded 2 medium ios, one HTTP timeout and one fresh platform callback" "$1/after.log"
+              php tests/dev-client.php
+            ' check "$RUNNER_TEMP"
+          test -z "$(find "$RUNNER_TEMP/offline" -mindepth 1 -print -quit)"
+      - name: Verify iOS evidence and PHP regression tests independently
+        if: ${{ !cancelled() }}
+        run: |
+          php tests/rc-ios.php -v
+          vendor/bin/phpunit tests/PreviewConnectionTest.php
+          git diff --exit-code
+      - name: Collect formatting suggestions for the changed files
+        if: ${{ !cancelled() }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          vendor/bin/mago format
+          git diff --no-ext-diff -- tests src > "$RUNNER_TEMP/format.patch"
+          sha256sum "$RUNNER_TEMP/format.patch"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: reload-${{ github.run_attempt }}
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            ${{ runner.temp }}/before.log
+            ${{ runner.temp }}/after.log
+            ${{ runner.temp }}/format.patch
