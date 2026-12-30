@@ -1,0 +1,80 @@
+name: Compare Android editor hand-offs
+on:
+  push:
+    branches: [ci/v1-ime]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  keyboard:
+    if: github.repository == 'SurfacePHP/surface' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        driver: [original, synchronized]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 5
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.5'
+          extensions: zip, dom, mbstring
+          coverage: none
+      - name: Verify both drivers and pin the original installed SDK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRIVER: ${{ matrix.driver }}
+        run: |
+          php tests/android-keyboard.php
+          parent=36eb1a647b462a06429aa6a4d4f03e43cf17e7ab
+          git diff --exit-code "$parent" -- tests/runtime/android-features tests/android-apps.php
+          if [[ "$DRIVER" == original ]]; then
+            git show "$parent:tests/android-features.php" > tests/android-features.php
+          fi
+          sha256sum tests/android-features.php tests/runtime/android-features/app.php
+          endpoint="repos/$GITHUB_REPOSITORY/actions/artifacts/18236268376"
+          gh api "$endpoint" | jq -e '
+            .name == "linux-sdk" and .expired == false and .workflow_run.id == 52736797295 and
+            .workflow_run.head_sha == "22c2184936d615f75772082efcbeed2e5126dbef" and
+            .digest == "sha256:55f753c6ce92b596a44ba12d3c95e8909d1b710319cfd53dc20645b0e4c6304b"'
+          gh api "$endpoint/zip" > "$RUNNER_TEMP/kit.zip"
+          echo "55f753c6ce92b596a44ba12d3c95e8909d1b710319cfd53dc20645b0e4c6304b  $RUNNER_TEMP/kit.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/kit.zip" -d candidate
+          echo '6d1797a1867df6b3a0cddbac5b076bdcefaa2bc431bbd46e3c93f9df25c14bd8  candidate/release/surface-sdk-linux-x64.zip' | sha256sum -c -
+      - name: Prepare Android 15 with the public profile settings
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y imagemagick libzip4t64 libonig5 libsodium23 libcurl4t64 libicu74 \
+            tesseract-ocr tesseract-ocr-rus libgtk-4-1 libwebkitgtk-6.0-4 libsecret-1-0
+          bash tests/ci-image-tools.sh
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" platform-tools 'platforms;android-36' 'build-tools;36.0.0'
+          test -c /dev/kvm
+          sudo chgrp kvm /dev/kvm
+          sudo usermod -aG kvm "$USER"
+          sudo chmod g+rw /dev/kvm
+          export SURFACE_ANDROID_EMULATOR_SDK="$ANDROID_HOME" SURFACE_ANDROID_PARTITION_MB=2048
+          sg kvm -c 'exec bash tests/setup-android-emulator.sh'
+      - name: Run three independent installations with one input per field
+        run: bash tests/ci-keyboard.sh
+      - name: Keep the first failure and all subsequent observations
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: keyboard-${{ matrix.driver }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            observations/*/results.json
+            observations/*/profiles/android-plugins-build.json
+            observations/*/profiles/android-plugins-features/results.json
+            observations/*/profiles/android-plugins-features/features/focus-*.json
+            observations/*/profiles/android-plugins-features/features/hand-off.json
+            observations/*/profiles/android-plugins-features/features/input.json
+            observations/*/profiles/android-plugins-features/features/*.png
+            observations/*/profiles/android-plugins-features/features/custom.json
+            observations/*/profiles/android-plugins-features/features/shapes.json
+            observations/*/profiles/android-plugins-features/features/diff.json
