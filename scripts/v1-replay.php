@@ -15,6 +15,21 @@ const SNAPSHOTS = [
     18253021902 => ['android-plugins-main', '10b170cb4f6715d74a805b08f314a7c588e58308b58d68131bafb73da8390f31'],
 ];
 
+// The IME comparison deliberately installed the original SDK from run
+// 52736797295 (22c2184). The other five captures used 52745073920 (36eb1a6).
+// Each archive has exactly one admissible SDK and compressed mobile runtime.
+function archivedBuild(int $id): array
+{
+    ensure(isset(SNAPSHOTS[$id]), 'Unrecognized capture');
+    return $id === 18241320068 ? [
+        '6d1797a1867df6b3a0cddbac5b076bdcefaa2bc431bbd46e3c93f9df25c14bd8',
+        '24e1668177c898feb2fd1cced59ec57d8b567fdfd8cfebee97a227efd3e540ff',
+    ] : [
+        '4f3873337e1681c4097ffd2ef55032f48ef4ec55a532e72b70811ecf40f1b6f6',
+        'c5e2f877b41398c279059425c5c245da11429396d43774bc9e833f7aeea935fb',
+    ];
+}
+
 function archivedPicker(string $dir, object $row): array
 {
     $inputs = readJson("$dir/inputs.json");
@@ -127,6 +142,7 @@ ensure($argc === 3 && verifiedBuildSource(ROOT, $argv[1], true)->sha === $argv[1
 $errors = [];
 $rate = new RcStream();
 foreach (SNAPSHOTS as $id => [$key, $digest]) {
+    [$sdk, $runtime] = archivedBuild($id);
     $zip = "$argv[2]/$id.zip";
     ensure(!is_link($zip) && filesize($zip) < (8 << 20) && $rate->digest($zip) === $digest, "Different original: $id");
     $root = temporary(sys_get_temp_dir(), 'capture-');
@@ -142,8 +158,9 @@ foreach (SNAPSHOTS as $id => [$key, $digest]) {
                 $dir = "$folder/profiles/$key";
                 $failed = $id === 18250431435 || ($id === 18252477272 && $trial === 3);
                 ensure($profile->tests->install->status === 'PASS' && $profile->tests->install->plugins === 84
-                    && $profile->sdkSha256 === '4f3873337e1681c4097ffd2ef55032f48ef4ec55a532e72b70811ecf40f1b6f6'
-                    && $row->status === ($failed ? 'FAIL' : 'PASS'), 'Unexpected installed profile');
+                    && $profile->version === '1.0.0-rc.6' && $row->status === ($failed ? 'FAIL' : 'PASS'),
+                    'Unexpected installed profile');
+                ensure($profile->sdkSha256 === $sdk, "Different installed SDK for $id");
                 foreach ($files as $path => $hash) {
                     if (str_starts_with($path, "$trial/profiles/$key/") && !str_ends_with($path, '/features/hand-off.json')) {
                         ensure($row->evidence->{substr($path, strlen("$trial/profiles/"))} === $hash, "Wrong evidence: $path");
@@ -158,8 +175,8 @@ foreach (SNAPSHOTS as $id => [$key, $digest]) {
                         === hash_file('sha256', $build), 'Different Android manifest');
                     $keyName = $key === 'android-plugins-main' ? 'intents' : 'features';
                     $apk = readJson($build)->$keyName;
-                    ensure($apk->compressedRuntimeSha256 === 'c5e2f877b41398c279059425c5c245da11429396d43774bc9e833f7aeea935fb',
-                        'Different mobile runtime');
+                    ensure($apk->compressedRuntimeSha256 === $runtime && $apk->versionName === $profile->version,
+                        "Different mobile runtime for $id");
                     $result = $keyName === 'intents' ? archivedIntents($dir, $apk, $session, $id, $trial)
                         : archivedKeyboard($dir, $apk, $session);
                 }

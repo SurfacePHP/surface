@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           path: diagnostic
-          fetch-depth: 2
+          fetch-depth: 3
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -32,6 +32,18 @@ jobs:
           php-version: '8.5'
           extensions: zip, dom, mbstring, ffi
           coverage: none
+          tools: composer:v2
+      - name: Show formatter output in a separate checkout
+        working-directory: diagnostic
+        run: |
+          git worktree add --detach ../format "$SOURCE_COMMIT"
+          cd ../format
+          composer install --no-interaction --prefer-dist --no-progress
+          vendor/bin/mago format
+          vendor/bin/mago format --check
+          git diff --exit-code -- . ':!tests'
+          git diff --no-ext-diff -- tests
+          git diff --name-only -z -- tests | xargs -0 -r sha256sum
       - name: Prepare the exact proposed source and validation tools
         working-directory: diagnostic
         run: |
