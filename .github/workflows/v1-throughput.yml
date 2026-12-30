@@ -83,3 +83,81 @@ jobs:
             "GITHUB_REPOSITORY=$GITHUB_REPOSITORY" "GITHUB_REPOSITORY_ID=$GITHUB_REPOSITORY_ID" \
             /bin/bash tests/loopback-only.sh php "$RUNNER_TEMP/compare.php"
           test -z "$(git status --porcelain=v1 -uall)"
+  replay:
+    if: github.repository == 'SurfacePHP/surface' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      TZ: UTC
+      SURFACE_CI_ARCHIVES: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: verifier
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: f45984d0338d9f97a2c7184975a2f5457a9ebc55
+          path: original
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.5'
+          extensions: zip, dom, mbstring
+          coverage: none
+      - name: Pin the Windows SDK, catalog and original observer output
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git -C original switch -c ci/v1-integration
+          cd "$RUNNER_TEMP"
+          download() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$1/zip" > "$2.zip"
+            echo "$2  $2.zip" | sha256sum -c -
+          }
+          download 18265871406 d4d00a23dd605487f7b85372f497f4d00218b782ebd41d65e20a25db771adca4
+          download 18263159525 7a2fbc74a41996b37c733b21b09fa30b3d59a266bbb2f321b95b75a6c4df051d
+          download 18270336801 95a8d38bd811b78f7995d30428c0350fff1ed4bc9bc62c78fc848a7df1b27d11
+      - name: Compare complete offline replay with the original Windows observer
+        working-directory: verifier
+        run: |
+          cat > "$RUNNER_TEMP/replay.php" <<'PHP'
+          <?php
+          require 'scripts/verify-rebuild.php';
+          ensure(!getenv('GH_TOKEN') && !getenv('GITHUB_TOKEN') && (new RcStream(1))->mib === 32, 'Wrong offline environment');
+          $start = hrtime(true);
+          $dir = __DIR__ . '/observer';
+          rcUnpack(__DIR__ . '/95a8d38bd811b78f7995d30428c0350fff1ed4bc9bc62c78fc848a7df1b27d11.zip', $dir, null, new RcStream(1));
+          $suite = 'windows-x64';
+          $file = "$dir/$suite.json";
+          ensure(hash_file('sha256', $file) === '3166664a4b706ebd3059fdb9cd7052cbbba961cab3075aa3fa224b3aa56d737e', 'Changed report');
+          $snapshot = realpath('../original');
+          $source = integrationPinnedSource($snapshot, 'f45984d0338d9f97a2c7184975a2f5457a9ebc55');
+          $original = readJson($file);
+          ensure($source == $original->source && $original->result->run === 52805241996, 'Changed provenance');
+          $inputs = kitInputNames($suite);
+          $work = temporary(__DIR__, 'archive-');
+          foreach ($inputs as $name) {
+              $pins[$name] = rebuildReceipt($name, $original->result->origins->$name, $dir, __DIR__, $work);
+          }
+          [$roots, $origins] = rcKitReceipts($work, $source, 52805241996, $pins, $inputs, integrationVerifyArtifact(...));
+          [$entries, $result] = integrationPrepareKit($snapshot, $source, $suite, 52805241996, $roots);
+          $result['origins'] = $origins;
+          $result['archive'] = integrationKitArchive("$work/out", $source->sha, $suite, $entries, $result['files']);
+          $name = $result['archive']['name'];
+          ensure(file_get_contents($file) === testReportJson(compact('source', 'suite', 'result')), 'Different report');
+          ensure(file_get_contents("$dir/$suite.sha256") === rcKitSums($result['files']), 'Different checksums');
+          run(['cmp', "$dir/$name", "$work/out/$name"]);
+          printf("Windows kit, JSON and SHA256SUMS identical in %.3f s: %s\n", (hrtime(true) - $start) / 1e9, $result['archive']['sha256']);
+          PHP
+          sudo -n /usr/bin/unshare --net /bin/bash -euc '
+            /usr/sbin/ip link set lo up
+            exec /usr/bin/setpriv --reuid="$1" --regid="$2" --init-groups --bounding-set=-all \
+              --inh-caps=-all --ambient-caps=-all --no-new-privs -- /usr/bin/env -i \
+              "SURFACE_TEST_LOOPBACK_NS=$(readlink /proc/self/ns/net)" "${@:3}"
+          ' isolated "$UID" "$(id -g)" "HOME=$HOME" "PATH=$PATH" LANG=C.UTF-8 TZ=UTC \
+            "SURFACE_CI_ARCHIVES=$SURFACE_CI_ARCHIVES" "RUNNER_ENVIRONMENT=$RUNNER_ENVIRONMENT" \
+            "GITHUB_ACTIONS=$GITHUB_ACTIONS" "GITHUB_REPOSITORY=$GITHUB_REPOSITORY" "GITHUB_REPOSITORY_ID=$GITHUB_REPOSITORY_ID" \
+            /bin/bash tests/loopback-only.sh php -d date.timezone=UTC -d memory_limit=768M "$RUNNER_TEMP/replay.php"
+          test -z "$(git status --porcelain=v1 -uall)"
+          test -z "$(git -C ../original status --porcelain=v1 -uall)"
