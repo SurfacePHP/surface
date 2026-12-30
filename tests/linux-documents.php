@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require __DIR__ . '/display.php';
+require __DIR__ . '/document-rows.php';
 
 [, $bundle, $artifacts] = $argv;
 $ui = new TestDisplay($artifacts);
@@ -19,6 +20,7 @@ $ui->env =
         'GIO_USE_VOLUME_MONITOR' => 'unix',
         'DBUS_SESSION_BUS_ADDRESS' => 'disabled:',
         'GSETTINGS_BACKEND' => 'memory',
+        'SURFACE_DATA_DIR' => $ui->dir,
     ] + array_intersect_key($ui->env, array_flip([
         'DISPLAY',
         'SURFACE_TEST_DISPLAY',
@@ -28,6 +30,12 @@ $ui->env =
         'XDG_DATA_HOME',
     ]));
 mkdir($ui->env['XDG_RUNTIME_DIR'], 0700);
+touch("$ui->dir/document-fixture");
+register_shutdown_function(static function () use ($artifacts): void {
+    if (is_file("$artifacts/documents.jsonl")) {
+        echo implode('', array_slice(file("$artifacts/documents.jsonl"), -3));
+    }
+});
 if ($bundle === '--build') {
     $project = "$ui->dir/Documents";
     $bundle = "$ui->dir/Standalone";
@@ -49,6 +57,7 @@ ensure($program && is_executable($program), 'Pass --build or a standalone plugin
 writeJson("$ui->artifacts/inputs.json", [
     'hostSha256' => hash_file('sha256', "$bundle/surface.bin"),
     'probeSha256' => hash_file('sha256', __FILE__),
+    'rowsSha256' => hash_file('sha256', __DIR__ . '/document-rows.php'),
     'appSha256' => hash_file('sha256', "$bundle/app/app.php"),
     'filesSha256' => hash_file('sha256', "$bundle/lib/plugins/libsurface_plugin_files.so"),
 ]);
@@ -78,7 +87,55 @@ $press = static function (string $label) use ($ui): void {
     ensure($point !== null, "Missing button $label");
     $ui->command('click', 24 + intdiv($point[0], 3), 45 + intdiv($point[1], 3));
 };
-$select = static function (string $label, string $path, string $name, string $expect) use ($ui, $title, $press): void {
+$events = [];
+$observe = static function (
+    string $name,
+    string $operation,
+    string $expect,
+    bool $error = false,
+    array $files = [],
+) use ($ui, &$events): void {
+    $start = count($events);
+    $events[] = ['event' => 'action', 'value' => $operation];
+    if ($files) {
+        $events[] = ['event' => 'documents', 'value' => array_map(static fn($value) => hash('sha256', $value), $files)];
+    }
+    $log = "$ui->dir/documents.jsonl";
+    $rows = until(
+        static function () use ($log, $start, $ui) {
+            if (!is_file($log)) {
+                return null;
+            }
+            $raw = file_get_contents($log);
+            file_put_contents("$ui->artifacts/documents.jsonl", $raw);
+            if (!str_ends_with($raw, "\n") || substr_count($raw, "\n") <= ($start + 1)) {
+                return null;
+            }
+            $rows = array_map(
+                static fn($line) => json_decode($line, true, flags: JSON_THROW_ON_ERROR),
+                explode("\n", rtrim($raw)),
+            );
+            return in_array($rows[array_key_last($rows)]['event'], ['result', 'error'], true) ? $rows : null;
+        },
+        "Document callback: $name",
+        15,
+    );
+    $value = $rows[array_key_last($rows)]['value'];
+    $events[] = ['event' => $error ? 'error' : 'result', 'value' => $value];
+    $ui->shot($name);
+    ensure(
+        $events === $rows && ($error ? str_contains($value, $expect) : $value === $expect),
+        "Unexpected document callback: $name",
+    );
+    $ui->visible($name, $expect);
+    echo "$name: $expect\n";
+};
+$select = static function (string $label, string $path, string $name, string $expect) use (
+    $ui,
+    $title,
+    $press,
+    $observe,
+): void {
     $press($label);
     $ui->focus('Select a file');
     $ui->shot("$name-dialog");
@@ -90,32 +147,35 @@ $select = static function (string $label, string $path, string $name, string $ex
         usleep(600000);
         $ui->command('key', 'enter');
         if (is_dir($path)) {
-            // Recent can still show earlier picks while GTK changes folders.
-            // Require a case-specific filename next to a size or type column,
-            // so the location entry's autocomplete popup cannot count as a row.
-            $point = until(
-                static function () use ($ui, $name): ?array {
-                    $items = words($ui->shot("$name-folder"));
-                    foreach ($items as $item) {
-                        if (strtolower($item['text']) !== $name) {
-                            continue;
-                        }
-                        foreach ($items as $column) {
-                            if (
-                                abs($column['y'] - $item['y']) < $item['height']
-                                && $column['x'] > $item['x']
-                                && in_array(strtolower($column['text']), ['text', 'bytes', 'mb'], true)
-                            ) {
-                                return [$item['x'], $item['y']];
+            $samples = [];
+            $rows = until(
+                static function () use ($ui, $name, &$samples): ?array {
+                    $frame = $ui->shot("$name-folder");
+                    $items = words($frame);
+                    $current = documentRows($items, $name);
+                    if (!$current) {
+                        // Small punctuation and the file icon can merge with
+                        // the name. Re-read the same pixels at double scale.
+                        $scaled = "$ui->dir/rows.png";
+                        run(['magick', $frame, '-resize', '200%', $scaled]);
+                        $items = words($scaled, 6);
+                        foreach ($items as $i => $word) {
+                            foreach (['x', 'y', 'width', 'height'] as $key) {
+                                $items[$i][$key] = intdiv($word[$key], 2);
                             }
                         }
+                        $current = documentRows($items, $name);
                     }
-                    return null;
+                    writeJson("$ui->artifacts/$name-labels.json", $items);
+                    $last = $samples ? end($samples) : null;
+                    $samples[] = $current;
+                    writeJson("$ui->artifacts/$name-rows.json", $samples);
+                    return $last === $current ? $current : null;
                 },
-                'Document list in GTK dialog',
-                8,
+                "Two stable rows in the GTK dialog: $name",
+                12,
             );
-            $ui->command('click', ...$point);
+            $ui->command('click', ...$rows['bravo']);
             usleep(250000);
             $ui->command('key', 'ctrl', 'a');
             usleep(300000);
@@ -125,8 +185,12 @@ $select = static function (string $label, string $path, string $name, string $ex
     }
     usleep(500000);
     $ui->focus($title);
-    $ui->visible($name, $expect);
-    echo "$name: $expect\n";
+    $files = match ($name) {
+        'partial' => ["Surface Alpha\n"],
+        'multi', 'retry' => ["Surface Alpha\n", "Surface Bravo\n"],
+        default => [],
+    };
+    $observe($name, strtolower($label), $expect, in_array($name, ['wrong-type', 'limit', 'total'], true), $files);
 };
 $stream = "$ui->dir/stream_input.txt";
 file_put_contents($stream, str_repeat("Surface sample\n", 8000));
@@ -140,6 +204,7 @@ file_put_contents($stream, str_repeat("Surface sample\n", 8000));
 $select('Stream', $stream, 'stream-retry', 'Stream and close verified');
 $select('Multiple', '', 'cancel', 'Cancelled');
 $select('Single', $single, 'single', 'Alpha verified');
+$select('Multiple', $single, 'partial', 'Unexpected selection');
 foreach ([
     'multi' => 'Both documents verified',
     'limit' => 'Too many documents',
@@ -152,8 +217,12 @@ foreach ([
     $select($name === 'limit' ? 'Limit' : 'Multiple', $files, $name, $expected);
 }
 $press('Message');
-$ui->visible('target', 'does not report');
+$observe('target', 'text', 'does not report', true);
 $press('Observe');
-$ui->visible('recording', 'recording events require');
+$observe('recording', 'observe', 'recording events require', true);
 $ui->close();
+ensure(
+    file_get_contents("$ui->dir/documents.jsonl") === file_get_contents("$ui->artifacts/documents.jsonl"),
+    'Unexpected late document callback',
+);
 echo "Streaming, single, multi-selection, cancellation, limits, retry and desktop limitations passed\n";

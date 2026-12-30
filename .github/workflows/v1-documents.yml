@@ -1,0 +1,74 @@
+name: Verify Linux document selection
+on:
+  push:
+    branches: [ci/v1-documents]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  picker:
+    if: github.repository == 'SurfacePHP/surface' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        driver: [original, observed]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 6
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.5'
+          extensions: zip, dom, mbstring
+          tools: composer:v2
+          coverage: none
+      - name: Bind the test to the installed SDK, fixture and driver
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRIVER: ${{ matrix.driver }}
+        run: |
+          php tests/document-rows.php
+          parent=36eb1a647b462a06429aa6a4d4f03e43cf17e7ab
+          git diff --exit-code "$parent" -- tests/acceptance.php tests/acceptance-profiles.php tests/{display,ocr}.php plugins/files
+          if [[ "$DRIVER" == original ]]; then
+            for path in tests/linux-documents.php tests/runtime/plugin-extensions/app.php; do
+              git show "$parent:$path" > "$path"
+            done
+          fi
+          sha256sum tests/linux-documents.php tests/runtime/plugin-extensions/app.php tests/{display,document-rows,ocr}.php
+          endpoint="repos/$GITHUB_REPOSITORY/actions/artifacts/18240174813"
+          gh api "$endpoint" | jq -e '
+            .name == "linux-sdk" and .expired == false and .workflow_run.id == 52745073920 and
+            .workflow_run.head_sha == "36eb1a647b462a06429aa6a4d4f03e43cf17e7ab" and
+            .digest == "sha256:1bda7d4e36304e1ee06efe06febec4d084f2a95f770fdd2254b34d3b74fc7b2b"'
+          gh api "$endpoint/zip" > "$RUNNER_TEMP/kit.zip"
+          echo "1bda7d4e36304e1ee06efe06febec4d084f2a95f770fdd2254b34d3b74fc7b2b  $RUNNER_TEMP/kit.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/kit.zip" -d candidate
+          echo '4f3873337e1681c4097ffd2ef55032f48ef4ec55a532e72b70811ecf40f1b6f6  candidate/release/surface-sdk-linux-x64.zip' | sha256sum -c -
+      - name: Prepare the private X11 display and GTK picker
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsecret-1-0 libgtk-4-1 libwebkitgtk-6.0-4 libasound2t64 \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good xvfb xauth at-spi2-core mesa-vulkan-drivers \
+            libzip4t64 libonig5 libsodium23 libcurl4t64 libicu74 imagemagick tesseract-ocr tesseract-ocr-rus \
+            fonts-dejavu-core dbus-x11 libglib2.0-bin zenity file
+          bash tests/ci-image-tools.sh
+          cargo build --locked --manifest-path tests/x11/Cargo.toml --target-dir tests/x11/target
+      - name: Run three installations with separate apps, displays and homes
+        run: bash tests/ci-documents.sh
+      - name: Keep the original reports and all synthetic picker observations
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: documents-${{ matrix.driver }}-${{ github.run_attempt }}
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            observations/*/results.json
+            observations/*/profiles/documents.log
+            observations/*/profiles/documents/*.png
+            observations/*/profiles/documents/*.json
+            observations/*/profiles/documents/documents.jsonl
