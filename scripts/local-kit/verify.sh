@@ -4,6 +4,24 @@ set -eu
 umask 077
 kit="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)"
 cd "$kit"
+if [ -n "${SURFACE_VERIFY_REPORT:-}" ]; then
+    case "$SURFACE_VERIFY_REPORT" in
+        /*) ;;
+        *) echo 'Use a fresh absolute path for SURFACE_VERIFY_REPORT.' >&2; exit 2 ;;
+    esac
+    if [ -e "$SURFACE_VERIFY_REPORT" ] || [ -L "$SURFACE_VERIFY_REPORT" ]; then
+        echo 'The report directory already exists.' >&2
+        exit 2
+    fi
+    report="$(realpath -m -- "$SURFACE_VERIFY_REPORT")" || exit 2
+    case "$report" in
+        "$kit"|"$kit"/*) echo 'Choose a report directory outside the kit.' >&2; exit 2 ;;
+    esac
+    if [ "$report" != "$SURFACE_VERIFY_REPORT" ]; then
+        echo 'Use the canonical report path without links, .. or a trailing slash.' >&2
+        exit 2
+    fi
+fi
 sha256sum --quiet -c SHA256SUMS
 work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
@@ -18,4 +36,4 @@ echo 'Standalone example: Updated linux, Count: 2'
 if [ "$#" -eq 0 ]; then
     set -- --package device
 fi
-php checks/acceptance.php "$kit" --report "$work/report" --platform linux "$@"
+php checks/acceptance.php "$kit" --report "${SURFACE_VERIFY_REPORT:-$work/report}" --platform linux "$@"

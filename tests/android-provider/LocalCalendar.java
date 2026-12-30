@@ -35,11 +35,14 @@ public final class LocalCalendar extends Activity {
             });
             setContentView(save);
             return;
-        } else if (getIntent().getBooleanExtra("verify", false)) {
+        } else if (getIntent().getBooleanExtra("verify", false) || getIntent().getBooleanExtra("verifyEmpty", false)) {
             try (Cursor rows = getContentResolver().query(Events.CONTENT_URI,
-                    new String[]{Events.DTSTART, Events.DTEND},
-                    "title=? AND deleted=0 AND account_name=?", new String[]{"Surface Meeting", "fixture@example.test"}, null)) {
-                if (rows.getCount() == 1 && rows.moveToFirst()) {
+                    new String[]{Events.DTSTART, Events.DTEND, Events.TITLE},
+                    "deleted=0 AND account_name=? AND calendar_id=?",
+                    new String[]{"fixture@example.test", Long.toString(getPreferences(0).getLong("calendar", -1))}, null)) {
+                if (getIntent().getBooleanExtra("verifyEmpty", false)) {
+                    Log.i("SurfaceFixture", "cancelled rows " + rows.getCount());
+                } else if (rows.getCount() == 1 && rows.moveToFirst() && "Surface Meeting".equals(rows.getString(2))) {
                     Log.i("SurfaceFixture", "saved " + rows.getLong(0) + " " + rows.getLong(1));
                 }
             }

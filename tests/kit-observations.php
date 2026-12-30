@@ -287,34 +287,44 @@ function checkFormatReceipts(): void
     }
 }
 
-function checkLinuxReports(): void
+function checkLinuxReports(bool $retained): void
 {
     $pins = readJson(ROOT . '/scripts/component-versions.json');
-    $version = $pins->plugins->device;
     $work = '/tmp/surface-acceptance-' . str_repeat('a', 24);
     $name = "SurfacePHP-$pins->sdk-linux-x64";
     $dir = "/home/runner/work/_temp/rehearsal/clean/$name";
     $sdk = "$work/Установка SDK";
     $cli = "$sdk/surface";
-    $lib = 'linux/libsurface_plugin_device.so';
     $digest = static fn($input) => hash('sha256', $input);
     $kit = (object) [
         'sdk' => $digest('sdk'),
         'archive' => (object) ['name' => "$name.zip"],
         'catalog' => $digest('catalog'),
-        'assets' => (object) [$lib => $digest('device.so')],
+        'assets' => new stdClass(),
         'executables' => (object) [
             'surface' => $digest('surface'),
             'surface-core.bin' => $digest('binary'),
             'app-launcher.sh' => $digest('launcher'),
         ],
         'deviceFiles' => 9,
+        'exampleFiles' => (object) ['device' => 9, 'clipboard' => 10, 'files' => 14],
         'files' => (object) [
             'versions.json' => $digest('pins'),
             'examples/device/app.php' => $digest('demo'),
-            "catalog/packages/device-$version.zip" => $digest('device.zip'),
         ],
     ];
+    $selection = new stdClass();
+    $projects = (object) ['empty' => []];
+    foreach ($retained ? ['clipboard', 'files'] : ['device'] as $slug) {
+        $version = $pins->plugins->$slug;
+        $kit->files->{"catalog/packages/$slug-$version.zip"} = $digest("$slug.zip");
+        $kit->assets->{"linux/libsurface_plugin_$slug.so"} = $digest("$slug.so");
+        $selection->$slug = (object) ['version' => $version, 'sha256' => $digest("$slug.zip"), 'native' => new stdClass()];
+        $projects->$slug = [$slug];
+    }
+    if ($retained) {
+        $projects->combined = ['clipboard', 'files'];
+    }
     $case = static function (array $commands, ?string $project = null) use ($cli, $work, $digest): object {
         return (object) [
             'status' => 'PASS',
@@ -336,9 +346,8 @@ function checkLinuxReports(): void
     ]);
     $install->cliSha256 = $kit->executables->surface;
     $install->plugins = 84;
-    $install->selected = 1;
+    $install->selected = count((array) $selection);
     $tests = (object) compact('install');
-    $projects = (object) ['empty' => [], 'device' => ['device']];
     foreach ($projects as $group => $packages) {
         $project = "$work/case-" . substr($digest($group), 0, 24) . '/Проект Ω';
         $bundle = dirname($project) . '/Standalone bundle';
@@ -346,28 +355,35 @@ function checkLinuxReports(): void
         $prepare = [[$cli, 'new', $project]];
         $run = [[$cli, 'check', $project], [$cli, 'build', $project, $bundle], ["$bundle/surface", '--check']];
         if ($packages) {
-            $prepare[] = [$cli, 'plugin', 'add', 'device'];
+            $prepare[] = [$cli, 'plugin', 'add', ...$packages];
+        }
+        $libraries = new stdClass();
+        $count = 0;
+        foreach ($packages as $slug) {
+            $lib = "linux/libsurface_plugin_$slug.so";
+            $libraries->$lib = $kit->assets->$lib;
+            $count += $kit->exampleFiles->$slug;
             $run[] = [
                 '/usr/bin/php8.5',
                 '-d',
                 'ffi.enable=1',
                 "$dir/checks/package-abi.php",
-                "$bundle/lib/plugins/libsurface_plugin_device.so",
-                'device',
+                "$bundle/lib/plugins/libsurface_plugin_$slug.so",
+                $slug,
             ];
         }
         $prepared = $case([...$prepare, $features], $project);
         $prepared->packages = $packages;
-        $prepared->verifiedFiles = $packages ? 9 : 0;
+        $prepared->verifiedFiles = $count;
         $prepared->fixtureSha256 = hash_file('sha256', __DIR__ . '/runtime/package/app.php');
         $prepared->features = [];
         $tests->{"composer/$group"} = $prepared;
         $launched = $case($run);
-        $launched->libraries = $packages ? $kit->assets : new stdClass();
+        $launched->libraries = $libraries;
         $tests->{"linux/$group"} = $launched;
         if ($packages) {
-            $tests->{'remove/device'} = $case([
-                [$cli, 'plugin', 'remove', 'device'],
+            $tests->{"remove/$group"} = $case([
+                [$cli, 'plugin', 'remove', ...$packages],
                 $features,
                 ["$sdk/php.bin", '-n', "$sdk/plugins.php", 'discover', $project],
             ], $project);
@@ -390,13 +406,9 @@ function checkLinuxReports(): void
             'studioVersion' => $pins->studio,
             'studioBase' => trim(file_get_contents(ROOT . '/scripts/studio-revision')),
         ]],
-        'selection' => (object) ['device' => (object) [
-            'version' => $version,
-            'sha256' => $digest('device.zip'),
-            'native' => new stdClass(),
-        ]],
+        'selection' => $selection,
         'projects' => $projects,
-        'counts' => (object) ['PASS' => 6],
+        'counts' => (object) ['PASS' => $retained ? 12 : 6],
         'tests' => $tests,
     ];
     foreach ([
@@ -408,7 +420,33 @@ function checkLinuxReports(): void
     ] as $key => $source) {
         $kit->files->{"checks/$source"} = $report->{$key . 'Sha256'} = hash_file('sha256', __DIR__ . "/$source");
     }
-    confirmDevice($report, $kit);
+    if ($retained) {
+        $report->command = [
+            'checks/acceptance.php', $dir, '--report', '/home/runner/work/_temp/rehearsal/Selected packages',
+            '--platform', 'linux', '--package', 'files', '--package', 'clipboard',
+        ];
+        confirmLinuxProjects($report, $kit, true);
+        foreach ([
+            static fn($r) => $r->command[3] = '/tmp/other',
+            static fn($r) => $r->command[7] = 'clipboard',
+            static fn($r) => $r->selection->files->version = 'dev',
+            static fn($r) => $r->selection->clipboard->native = (object) ['extra' => $digest('other')],
+            static fn($r) => $r->projects->combined = ['files', 'clipboard'],
+            static fn($r) => $r->tests->install->selected = 1,
+            static fn($r) => $r->tests->{'composer/combined'}->verifiedFiles = 23,
+            static fn($r) => $r->tests->{'composer/clipboard'} = $r->tests->{'composer/empty'},
+            static fn($r) => $r->tests->{'linux/files'}->libraries = $r->tests->{'linux/combined'}->libraries,
+            static fn($r) => $r->tests->{'linux/combined'}->commands[4] = $r->tests->{'linux/combined'}->commands[3],
+            static fn($r) => $r->tests->{'linux/combined'}->level = 'build',
+            static fn($r) => $r->tests->{'remove/combined'}->commands[0]->argv[4] = 'clipboard',
+            static fn($r) => $r->counts->PASS = 11,
+        ] as $change) {
+            rejectObservation(fn() => confirmLinuxProjects(observationCopy($report, $change), $kit, true));
+        }
+        return;
+    }
+    $lib = 'linux/libsurface_plugin_device.so';
+    confirmLinuxProjects($report, $kit, false);
     foreach ([
         static fn($r) => $r->catalogs[0]->versionsSha256 = $digest('other'),
         static fn($r) => $r->selection->device->native = (object) ['extra' => $digest('other')],
@@ -424,7 +462,7 @@ function checkLinuxReports(): void
         static fn($r) => $r->packageAbiSha256 = $digest('different'),
         static fn($r) => $r->php = 'PHP 8.5.0 (cli)',
     ] as $change) {
-        rejectObservation(fn() => confirmDevice(observationCopy($report, $change), $kit));
+        rejectObservation(fn() => confirmLinuxProjects(observationCopy($report, $change), $kit, false));
     }
 
     $out = workspace('studio-observations');
@@ -517,14 +555,15 @@ function checkShortcutFrames(): void
     rejectObservation(fn() => confirmShortcut($work, $kit, $log), 'Wrong shortcut pixels: recorded');
 }
 
-foreach (['linux-x64' => 17, 'macos-arm64' => 7, 'windows-x64' => 5] as $platform => $count) {
+foreach (['linux-x64' => 18, 'macos-arm64' => 7, 'windows-x64' => 5] as $platform => $count) {
     checkCollection($platform, $count);
     checkLinks($platform);
 }
 checkDeployment('msix');
 checkDeployment('pkg');
 checkFormatReceipts();
-checkLinuxReports();
+checkLinuxReports(false);
+checkLinuxReports(true);
 checkShortcutFrames();
 echo
     'PASS rehearsal fixtures: manifests, URI delivery, metadata, Device, Studio, installation, GPG and RGB; rejected ',

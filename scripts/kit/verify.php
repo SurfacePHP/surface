@@ -154,12 +154,21 @@ function confirmFormats(string $dir, string $runtime, string $log): array
     return $formats;
 }
 
-function confirmDevice(object $report, object $kit): void
+function confirmLinuxProjects(object $report, object $kit, bool $retained): void
 {
     $p = readJson(ROOT . '/scripts/component-versions.json');
-    $version = $p->plugins->device;
+    $names = $retained ? ['clipboard', 'files'] : ['device'];
+    $projects = ['empty' => []];
+    foreach ($names as $name) {
+        $projects[$name] = [$name];
+        $version = $p->plugins->$name;
+        $selection = $report->selection->$name;
+        ensure($selection->version === $version && $selection->sha256 === $kit->files->{"catalog/packages/$name-$version.zip"}
+            && rcExactMap($selection->native, []) && is_int($kit->exampleFiles->$name) && $kit->exampleFiles->$name > 0,
+            "Different installed package: $name");
+    }
+    if ($retained) $projects['combined'] = $names;
     $test = $report->tests;
-    $library = 'linux/libsurface_plugin_device.so';
     $cli = $test->install->commands[1]->argv[0];
     $sdk = dirname($cli);
     $dir = $test->install->commands[0]->argv[3];
@@ -170,32 +179,45 @@ function confirmDevice(object $report, object $kit): void
         && rcExactMap($report->catalogs[0], ['entries' => 85, 'sha256' => $kit->catalog,
             'versionsSha256' => $kit->files->{'versions.json'}, 'studioVersion' => $p->studio,
             'studioBase' => trim(file_get_contents(ROOT . '/scripts/studio-revision'))])
-        && array_keys((array) $report->selection) === ['device'] && $report->selection->device->version === $version
-        && $report->selection->device->sha256 === $kit->files->{"catalog/packages/device-$version.zip"}
-        && rcExactMap($report->selection->device->native, [])
-        && rcExactMap($report->projects, ['empty' => [], 'device' => ['device']])
+        && array_keys((array) $report->selection) === $names && rcExactMap($report->projects, $projects)
+        && $kit->exampleFiles->device === $kit->deviceFiles
         && $dir === '/home/runner/work/_temp/rehearsal/clean/' . basename($kit->archive->name, '.zip')
         && preg_match('~^/tmp/surface-acceptance-[0-9a-f]{24}/Установка SDK$~D', $sdk)
         && array_all($test->install->commands, fn($call) => $call->cwd === dirname($sdk))
-        && basename($cli) === 'surface' && $test->install->plugins === 84 && $test->install->selected === 1
+        && basename($cli) === 'surface' && $test->install->plugins === 84 && $test->install->selected === count($names)
         && $test->install->cliSha256 === $kit->executables->surface
         && array_column($test->install->commands, 'argv') === [['sh', "$dir/install.sh", '--from', $dir], [$cli, '--version'],
-            [$cli, '--help'], ["$sdk/php.bin", '-n', '-v'], [$cli, 'plugin', 'list']], 'Different Linux Device project');
+            [$cli, '--help'], ["$sdk/php.bin", '-n', '-v'], [$cli, 'plugin', 'list']], 'Different Linux kit installation');
+    if ($retained) {
+        ensure($report->command === ['checks/acceptance.php', $dir, '--report', dirname($dir, 2) . '/Selected packages',
+            '--platform', 'linux', '--package', 'files', '--package', 'clipboard'], 'Different retained report command');
+    }
     foreach (['runner' => 'acceptance.php', 'processRunner' => 'acceptance-process.php', 'androidBuild' => 'android-libraries.php',
         'packageAbi' => 'package-abi.php', 'packageFixture' => 'runtime/package/app.php'] as $key => $name) {
         ensure($report->{$key . 'Sha256'} === $kit->files->{"checks/$name"}, "Wrong shipped check: $name");
     }
-    rcVerifyResults($report, ['install', 'composer/empty', 'linux/empty', 'composer/device', 'linux/device', 'remove/device']);
-    ensure(array_all((array) $test, fn($row) => $row->level === 'runtime'), 'Wrong Device evidence level');
-    ensure($test->{'composer/empty'}->commands[0]->argv[2] !== $test->{'composer/device'}->commands[0]->argv[2],
-        'Reused the empty project');
-    foreach ($report->projects as $group => $selected) {
-        $libs = $selected ? [$library => $kit->assets->$library] : [];
-        $entries = $selected ? ['device' => readJson(ROOT . '/plugins/device/composer.json')->extra->surfacephp] : [];
-        rcInstallation($test->{"composer/$group"}, $entries, $selected ? $kit->deviceFiles : 0);
-        ensure(rcExactMap($test->{"linux/$group"}->libraries, $libs), 'Unexpected Device libraries');
+    $cases = ['install'];
+    $paths = [];
+    foreach ($projects as $group => $selected) {
+        array_push($cases, "composer/$group", "linux/$group");
+        if ($selected) $cases[] = "remove/$group";
+        $project = $test->{"composer/$group"}->commands[0]->argv[2];
+        ensure(!isset($paths[$project]), 'Reused a kit project');
+        $paths[$project] = true;
+        $entries = $libs = [];
+        $count = 0;
+        foreach ($selected as $slug) {
+            $library = "linux/libsurface_plugin_$slug.so";
+            $libs[$library] = $kit->assets->$library;
+            $entries[$slug] = readJson(ROOT . "/plugins/$slug/composer.json")->extra->surfacephp;
+            $count += $kit->exampleFiles->$slug;
+        }
+        rcInstallation($test->{"composer/$group"}, $entries, $count);
+        ensure(rcExactMap($test->{"linux/$group"}->libraries, $libs), 'Unexpected Linux kit libraries');
         rcProjectCommandSet($test, $group, $selected, $libs, false, $dir);
     }
+    rcVerifyResults($report, $cases);
+    ensure(array_all((array) $test, fn($row) => $row->level === 'runtime'), 'Wrong Linux kit evidence level');
 }
 
 function confirmStudio(string $dir, object $kit, string $log): object
@@ -251,11 +273,19 @@ function confirmShortcut(string $dir, object $kit, string $log): object
 
 function confirmLinux(string $dir, object $kit, string $log): array
 {
-    confirmDevice(readJson("$dir/device/results.json"), $kit);
+    kitLine($log, 'PASS retained report: 12 checks, six unsafe destinations rejected');
+    $path = "$dir/Selected packages/results.json";
+    $retained = readJson($path);
+    confirmLinuxProjects($retained, $kit, true);
+    kitLine($log, 'Results: ' . $retained->command[3] . '/results.json SHA-256: ' . hash_file('sha256', $path));
+    $device = readJson("$dir/device/results.json");
+    confirmLinuxProjects($device, $kit, false);
+    ensure($device->tests->install->commands[1]->argv !== $retained->tests->install->commands[1]->argv,
+        'Reused the Device installation');
     $studio = confirmStudio($dir, $kit, $log);
     $rgb = confirmShortcut($dir, $kit, $log);
     $formats = confirmFormats($dir, $kit->executables->{'surface-core.bin'}, $log);
-    return compact('formats', 'studio', 'rgb') + ['device' => 6];
+    return compact('formats', 'studio', 'rgb') + ['device' => 6, 'selected' => 12];
 }
 
 function confirmApple(string $dir, object $kit, string $log): array

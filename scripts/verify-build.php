@@ -25,10 +25,11 @@ function downloadVerified(object $receipt, string $dir): string
     return $data;
 }
 
-function sdkArtifact(HostedBuild $build, string $name, string $root): string
+function sdkArtifact(HostedBuild $build, string $name, string $root, ?string &$producerLog = null): string
 {
     $receipt = $build->sdkReceipt($name);
-    $receipt->job->logSha256 = rcVerifyUpload($receipt, rcApi("jobs/{$receipt->job->id}/logs", limit: 128 << 20));
+    $producerLog = rcApi("jobs/{$receipt->job->id}/logs", limit: 128 << 20);
+    $receipt->job->logSha256 = rcVerifyUpload($receipt, $producerLog);
     $data = downloadVerified($receipt, "$root/$name");
     if ($name === 'rc-catalog') {
         rcValidateCatalog($data, readJson(__DIR__ . '/component-versions.json'));
@@ -148,7 +149,7 @@ function verifySuite(HostedBuild $build, string $root, string $suite): array
         ensure(file_get_contents("$data/ios-verified.json") === testReportJson($result['simulator']), 'Different iOS observations');
         return $result;
     }
-    $data = sdkArtifact($build, 'rc-catalog', $root);
+    $data = sdkArtifact($build, 'rc-catalog', $root, $producerLog);
     if ($suite === 'plugins') {
         $result = catalogProof($root, $data);
         $result['split'] = splitProof($build, $root, $data);
@@ -159,7 +160,10 @@ function verifySuite(HostedBuild $build, string $root, string $suite): array
     }
     if ($suite === 'sources') {
         require_once __DIR__ . '/verify-sources.php';
-        return restoreProof($build->source, $root, $data, $build->pins->catalog);
+        $result = restoreProof($build->source, $root, $data, $build->pins->catalog);
+        matchSourceRestore($producerLog, $result);
+        echo "Source manifest and checksums match the isolated producer\n";
+        return $result;
     }
     foreach (kitInputNames($suite) as $name) {
         if ($name !== 'rc-catalog') {

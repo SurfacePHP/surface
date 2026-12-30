@@ -19,6 +19,17 @@ use Surface\Storage;
 use Surface\SystemWindow;
 use Surface\Text;
 
+// The Linux test runs on a private display with synthetic documents. Retain
+// only the count and content digests so a partial selection is diagnosable.
+function extensionObservation(string $event, mixed $value): void
+{
+    $dir = getenv('SURFACE_DATA_DIR');
+    if ($dir && is_file("$dir/document-fixture")) {
+        $record = json_encode(compact('event', 'value'), JSON_THROW_ON_ERROR);
+        file_put_contents("$dir/documents.jsonl", "$record\n", FILE_APPEND | LOCK_EX);
+    }
+}
+
 function verifyDocument(array $file): string
 {
     $body = base64_decode($file['base64'], true);
@@ -46,6 +57,7 @@ function extensionAction(string $op): Generator
             }
             $bytes = array_map(verifyDocument(...), $picked);
             sort($bytes);
+            extensionObservation('documents', array_map(static fn($text) => hash('sha256', $text), $bytes));
             return $bytes === $samples ? 'Both documents verified' : 'Unexpected selection';
         case 'stream':
             $doc = yield Files::open('text/plain');
@@ -195,6 +207,7 @@ function advance(Generator $steps, Signal $status, Signal $busy, mixed $value = 
             : (func_num_args() === 3 ? $steps->current() : $steps->send($value));
         if (!$steps->valid()) {
             $status->value = $steps->getReturn();
+            extensionObservation('result', $status->value);
             $busy->value = false;
             return;
         }
@@ -208,6 +221,7 @@ function advance(Generator $steps, Signal $status, Signal $busy, mixed $value = 
     } catch (Throwable $e) {
         $busy->value = false;
         $status->value = $e instanceof NativePluginException ? $e->reason : $e->getMessage();
+        extensionObservation('error', $status->value);
     }
 }
 
@@ -229,6 +243,7 @@ $busy = new Signal(false, key: false);
 $start = static function (string $name) use ($status, $busy): void {
     if (!$busy->value) {
         $busy->value = true;
+        extensionObservation('action', $name);
         $status->value = 'Pending';
         advance(extensionAction($name), $status, $busy);
     }

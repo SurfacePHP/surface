@@ -172,6 +172,24 @@ jobs:
           sg kvm -c 'exec bash tests/setup-android-emulator.sh'
       - name: Test the public release in a disposable loopback namespace
         run: bash tests/ci-installed.sh "${{ matrix.suite }}"
+      - name: Check plugin captures before upload
+        if: matrix.suite == 'plugins' || matrix.suite == 'android-plugins'
+        env:
+          OMP_THREAD_LIMIT: '1'
+          MAGICK_THREAD_LIMIT: '1'
+        run: php tests/profile-captures.php "${{ matrix.suite }}"
+      - name: Preserve GTK picker frames and standalone document callbacks
+        if: always() && matrix.suite == 'plugins'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: document-picker-${{ github.run_attempt }}
+          path: |
+            observations/profiles/profiles/documents.log
+            observations/profiles/profiles/documents/*.png
+            observations/profiles/profiles/documents/*.json
+            observations/profiles/profiles/documents/documents.jsonl
+          if-no-files-found: error
+          retention-days: 14
       - name: Preserve emulator transitions separately from the profile manifest
         if: always() && matrix.suite == 'android-native'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -202,11 +220,44 @@ jobs:
             observations/profiles/profiles/android-plugins-features/results.json
             observations/profiles/profiles/android-plugins-features/features/editors.png
             observations/profiles/profiles/android-plugins-features/features/input.json
+            observations/profiles/profiles/android-plugins-features/features/focus-*.json
+            observations/profiles/profiles/android-plugins-features/features/component-events.json
             observations/profiles/profiles/android-plugins-features/features/plots.png
             observations/profiles/profiles/android-plugins-features/features/custom.png
             observations/profiles/profiles/android-plugins-features/features/custom.json
             observations/profiles/profiles/android-plugins-features/features/shapes.json
             observations/profiles/profiles/android-plugins-features/features/diff.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Preserve contact and calendar transitions and local provider results
+        if: always() && matrix.suite == 'android-plugins'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: android-intents-${{ github.run_attempt }}
+          path: |
+            observations/profiles/profiles/android-plugins-build.json
+            observations/profiles/profiles/android-plugins-main/results.json
+            observations/profiles/profiles/android-plugins-main/*/crashes.txt
+            observations/profiles/profiles/android-plugins-main/intents/*.json
+            observations/profiles/profiles/android-plugins-main/intents/Event-*.png
+            observations/profiles/profiles/android-plugins-main/intents/Agenda-*.png
+            observations/profiles/profiles/android-plugins-main/intents/Contact-*.png
+            observations/profiles/profiles/android-plugins-main/intents/Saved.png
+            observations/profiles/profiles/android-plugins-main/intents/selected.png
+            observations/profiles/profiles/android-plugins-main/intents/Cancelled.png
+            observations/profiles/profiles/android-plugins-main/intents/dimensions.png
+            observations/profiles/profiles/android-plugins-main/intents/Verified.png
+            observations/profiles/profiles/android-plugins-main/intents/not-allowed.png
+            observations/profiles/profiles/android-plugins-main/intents/failure.png
+            observations/profiles/profiles/android-plugins-main/intents/test.log
+            observations/profiles/profiles/android-plugins-main/providers/calendar.json
+            observations/profiles/profiles/android-plugins-main/providers/test.log
+            observations/profiles/profiles/android-plugins-main/providers/editor.png
+            observations/profiles/profiles/android-plugins-main/providers/closed.png
+            observations/profiles/profiles/android-plugins-main/providers/Save.png
+            observations/profiles/profiles/android-plugins-main/providers/confirmed.png
+            observations/profiles/profiles/android-plugins-main/providers/speech.png
+            observations/profiles/profiles/android-plugins-main/providers/failure.png
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -275,6 +326,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD_RUNS: ${{ inputs.verify_runs }}
+          MAGICK_THREAD_LIMIT: '1'
+          OMP_THREAD_LIMIT: '1'
         run: |
           php -d date.timezone=UTC -d memory_limit=768M scripts/verify-build.php "$SUITE" "$RUNNER_TEMP/verify"
           test -z "$(git status --porcelain=v1 -uall)"

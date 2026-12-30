@@ -84,6 +84,71 @@ function verifyComponentPixels(string $plot, string $editor, object $shapes, obj
         'Different keyboard, editor or terminal observations');
 }
 
+// Reconstruct the first usable input connection for each field from all of
+// its samples. Do not use the driver's decision as the source of truth.
+function verifyKeyboardTimeline(object $input, array $timeline): void
+{
+    ensure(array_keys($timeline) === [0, 1, 2], 'Expected three focus timelines');
+    $used = [];
+    foreach ($timeline as $samples) {
+        ensure(is_array($samples) && array_is_list($samples) && $samples !== [] && count($samples) <= 32,
+            'Missing or oversized focus timeline');
+        foreach ($samples as $i => $ids) {
+            ensure(is_array($ids) && array_is_list($ids) && count($ids) <= 32
+                && array_all($ids, static fn($id) => is_int($id) && $id >= 0 && $id <= 2147483647), 'Invalid focus sample');
+            $ready = count($ids) >= 3 && $ids[0] > 0 && !in_array($ids[0], $used, true)
+                && array_all($ids, static fn($id) => $id === $ids[0]);
+            ensure($ready === ($i === array_key_last($samples)), 'Premature or late Android input');
+        }
+        $used[] = $ids[0];
+    }
+    ensure($input->keyboard === $used, 'Unexpected keyboard connection sequence');
+}
+
+function verifyComponentEvents(object $pages, object $input, object $chart): void
+{
+    ensure($pages->driverSha256 === hash_file('sha256', ROOT . '/tests/android-features.php')
+        && $pages->keyboardSha256 === hash_file('sha256', ROOT . '/tests/android-keyboard.php'), 'Different input driver');
+    $counts = [
+        'editors' => ['term-size' => 1, 'editor' => 1, 'rich' => 1, 'terminal' => 1, 'code-change' => 6,
+            'rich-change' => 6, 'focused' => 1, 'term-input' => 7, 'read-code' => 1, 'read-rich' => 1,
+            'reset' => 1, 'rewritten' => 1],
+        'plots' => ['term-size' => 1, 'emoji' => 1],
+    ];
+    foreach ($counts as $name => $page) {
+        $events = (array) $pages->$name->events;
+        ensure($pages->$name->status === 'PASS' && count($events) === count($page), "Incomplete component page: $name");
+        foreach ($page as $key => $count) {
+            $rows = $events[$key];
+            ensure(is_array($rows) && array_is_list($rows) && count($rows) === $count
+                && array_all($rows, static fn($item) => is_array($item) && array_keys($item) === [0, 1] && $item[1] === null),
+                "Wrong or failed callbacks: $key");
+            $answers[$name][$key] = array_column($rows, 0);
+        }
+        $size = $answers[$name]['term-size'][0];
+        ensure(is_int($size->cols) && $size->cols > 10 && is_int($size->rows) && $size->rows >= 3, 'Missing terminal size');
+    }
+    $editor = $answers['editors'];
+    $text = static function (object $doc): string {
+        ensure($doc->type === 'doc' && count($doc->content) === 1 && $doc->content[0]->type === 'paragraph'
+            && count($doc->content[0]->content) === 1 && $doc->content[0]->content[0]->type === 'text', 'Wrong rich content');
+        return $doc->content[0]->content[0]->text;
+    };
+    $revision = 0;
+    foreach ($editor['rich-change'] as $i => $row) {
+        $next = $row->change->revision;
+        ensure(is_int($next) && $next > $revision && $editor['code-change'][$i]->value === 'Changed' . substr('alpha', 0, $i),
+            'Out-of-order editor callbacks');
+        $revision = $next;
+    }
+    ensure($revision === $input->revision && $editor['editor'] === ['Changed'] && $editor['read-code'] === [$input->editor]
+        && $text($editor['rich'][0]) === 'Inserted' && $text($editor['read-rich'][0]) === $input->rich
+        && $editor['focused'] === [null] && trim($editor['terminal'][0]) === 'Written'
+        && array_column($editor['term-input'], 'data') === str_split($input->terminal)
+        && trim($editor['reset'][0]) === $input->reset && trim($editor['rewritten'][0]) === $input->rewritten
+        && $answers['plots']['emoji'][0]->emoji === $chart->emoji, 'Component readback differs from app events');
+}
+
 function verifyPlotSession(object $profile, object $session, object $apk, string $runtime): void
 {
     $base = '/home/runner/work/surface/surface';
@@ -128,15 +193,21 @@ function androidPlotProof(HostedBuild $build, string $root, object $producer, ob
     $name = "android-plots-{$producer->job->run_attempt}";
     [$proof, $folder] = secondaryInput($build, 'profiles', 'public-kit (android-plugins)', $name, $root);
     ensure($proof->job == $producer->job, 'Different Android component jobs');
-    $dir = "$folder/android-plugins-features";
     $expected = ['android-plugins-build.json' => $profile->tests->{'profile/android-plugins-build'}->manifestSha256];
     $inputs = $profile->tests->{'profile/android-plugins-features'}->evidence;
     foreach (['results.json', 'features/plots.png', 'features/custom.png', 'features/custom.json', 'features/editors.png', 'features/input.json',
-        'features/shapes.json', 'features/diff.json'] as $path) {
+        'features/shapes.json', 'features/diff.json', 'features/focus-0.json', 'features/focus-1.json', 'features/focus-2.json',
+        'features/component-events.json'] as $path) {
         $key = "android-plugins-features/$path";
         $expected[$key] = $inputs->$key;
     }
     ensure(rcExactMap($proof->files, $expected), 'Different Android plot files');
+    return compact('proof') + verifyAndroidComponents($folder, $profile, $runtime);
+}
+
+function verifyAndroidComponents(string $folder, object $profile, string $runtime): array
+{
+    $dir = "$folder/android-plugins-features";
     $apk = readJson("$folder/android-plugins-build.json")->features;
     $session = readJson("$dir/results.json");
     verifyPlotSession($profile, $session, $apk, $runtime);
@@ -144,6 +215,10 @@ function androidPlotProof(HostedBuild $build, string $root, object $producer, ob
     $shapes = readJson("$dir/features/shapes.json");
     $diff = readJson("$dir/features/diff.json");
     $input = readJson("$dir/features/input.json");
+    $focus = array_map(static fn($n) => readJson("$dir/features/focus-$n.json"), [0, 1, 2]);
+    verifyKeyboardTimeline($input, $focus);
+    $events = readJson("$dir/features/component-events.json");
+    verifyComponentEvents($events, $input, $chart);
     foreach (['plots', 'custom', 'editors'] as $frame) {
         $file = "$dir/features/$frame.png";
         [$width, $height, $type] = getimagesize($file);
@@ -156,5 +231,5 @@ function androidPlotProof(HostedBuild $build, string $root, object $producer, ob
     verifyPlotValues($chart, $shapes, $diff, $bars['plots'], $bars['custom']);
     verifyComponentPixels($rgb['plots'], $rgb['editors'], $shapes, $input, $diff);
     echo 'Android plot pixels: ', json_encode($bars, JSON_THROW_ON_ERROR), "\n";
-    return compact('proof', 'apk', 'chart', 'shapes', 'diff', 'bars', 'input');
+    return compact('apk', 'chart', 'shapes', 'diff', 'bars', 'input', 'focus', 'events');
 }

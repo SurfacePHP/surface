@@ -178,10 +178,16 @@ function verifyPlans(): array
     foreach (PUBLIC_SUITES as $suite => $_) {
         $steps = ['Check the public Linux SDK producer and exact commit', 'Prepare test dependencies',
             'Test the public release in a disposable loopback namespace'];
-        if ($suite === 'android-native') {
+        if ($suite === 'plugins' || $suite === 'android-plugins') {
+            $steps[] = 'Check plugin captures before upload';
+        }
+        if ($suite === 'plugins') {
+            $steps[] = 'Preserve GTK picker frames and standalone document callbacks';
+        } elseif ($suite === 'android-native') {
             $steps[] = 'Preserve emulator transitions separately from the profile manifest';
         } elseif ($suite === 'android-plugins') {
             $steps[] = 'Preserve the two Android plots and their build and launch records';
+            $steps[] = 'Preserve contact and calendar transitions and local provider results';
         }
         $plans['profiles']["public-kit ($suite)"] = ['ubuntu-24.04', $steps];
     }

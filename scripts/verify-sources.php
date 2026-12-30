@@ -5,6 +5,16 @@ declare(strict_types=1);
 require_once ROOT . '/scripts/studio-build.php';
 require_once ROOT . '/scripts/studio-catalog.php';
 
+// Only accept a single pair of output lines from the job which uploaded
+// this exact catalog. A partial retry may have reused an earlier producer.
+function matchSourceRestore(string $log, array $result): void
+{
+    preg_match_all('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+Z Rebuilt source (manifest|checksums): ([^\r\n]*)\r?$/m',
+        $log, $matches);
+    ensure($matches[1] === ['manifest', 'checksums'] && rcHash($result['manifest']) && rcHash($result['checksums'])
+        && $matches[2] === [$result['manifest'], $result['checksums']], 'Different source restoration by catalog producer');
+}
+
 // Assemble only regular files from the two pinned public Git trees. The
 // observer, release binaries and its other inputs stay outside the source set.
 function collectTree(string $repo, string $sha, string $target, RcStream $budget): array
@@ -61,11 +71,11 @@ function componentArchive(string $path, string $base, array $paths, RcStream $bu
     return $hashes;
 }
 
-function restoreProof(object $source, string $root, string $data, string $catalogHash): array
+function restoreProof(object $source, string $root, string $data, string $catalogHash, string $studioPath = ROOT . '/../studio'): array
 {
-    $studio = realpath(ROOT . '/../studio');
+    $studio = realpath($studioPath);
     $base = trim(file_get_contents(ROOT . '/scripts/studio-revision'));
-    ensure($base === '2bd736a4592c1457e436dca802fcd4f9425cc446'
+    ensure($studio !== false && $base === '2bd736a4592c1457e436dca802fcd4f9425cc446'
         && trim(output(['git', 'rev-parse', 'HEAD'], $studio)) === $base
         && trim(output(['git', 'rev-parse', 'HEAD^{tree}'], $studio)) === 'a2fe9266035a05e74e5e6bc00ac22eafddb58888',
         'Different Studio tree');

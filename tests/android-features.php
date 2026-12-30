@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require __DIR__ . '/android.php';
+require __DIR__ . '/android-keyboard.php';
 
 ensure(
     getenv('SURFACE_ANDROID_EPHEMERAL') === '1'
@@ -83,6 +84,7 @@ function inspectEditors(): void
     ensure($inspect !== null && $focus !== null, 'Inspect and Focus controls');
     $size = observed('term-size');
     ensure($size['cols'] > 10 && $size['rows'] >= 3, 'Terminal dimensions');
+    $keyboard = [];
     foreach (['alpha', 'bravo', 'charlie'] as $i => $word) {
         if ($i === 2) {
             // NSH's terminal uses a hidden input. Focus it through its component ref.
@@ -93,16 +95,13 @@ function inspectEditors(): void
         }
         // The caret keeps UIAutomator from becoming idle. Verify the IME
         // connection and each component's actual input event instead.
-        until(
-            static function () use ($i) {
-                $state = deviceShell('dumpsys', 'input_method');
-                preg_match_all(
-                    '/^.*(?:packageName=|mCurFocusedWindow=).*dev\\.surfacephp\\.features.*$/m',
-                    $state,
-                    $lines,
-                );
-                writeJson(ARTIFACTS . "/focus-$i.json", $lines[0]);
-                return (bool) preg_match('/packageName=' . preg_quote(PACKAGE, '/') . ' autofillId=[1-9]/', $state);
+        $samples = [];
+        $keyboard[] = until(
+            static function () use ($i, $keyboard, &$samples) {
+                $ids = keyboardConnections(deviceShell('dumpsys', 'input_method'));
+                $samples[] = $ids;
+                writeJson(ARTIFACTS . "/focus-$i.json", $samples);
+                return nextKeyboardConnection($ids, $keyboard);
             },
             "Keyboard connection $i",
             6,
@@ -150,6 +149,7 @@ function inspectEditors(): void
         'rewritten',
         'revision',
         'diffTop',
+        'keyboard',
     ));
     $pixels = output([
         'magick',
@@ -378,6 +378,12 @@ function inspectSpeech(string &$stage): void
 }
 
 $results = [];
+// Keep the two synthetic component pages separate from service responses,
+// logcat, the full input method dump and any system identifiers.
+$pages = [
+    'driverSha256' => hash_file('sha256', __FILE__),
+    'keyboardSha256' => hash_file('sha256', __DIR__ . '/android-keyboard.php'),
+];
 foreach (['editors', 'plots', 'services', 'speech'] as $section) {
     $stage = 'launch';
     try {
@@ -400,6 +406,10 @@ foreach (['editors', 'plots', 'services', 'speech'] as $section) {
         capture("failed-$section");
     }
     $results[$section]['events'] = observations($section);
+    if ($section === 'editors' || $section === 'plots') {
+        $pages[$section] = array_intersect_key($results[$section], array_flip(['status', 'events']));
+        writeJson(ARTIFACTS . '/component-events.json', $pages);
+    }
     writeJson(ARTIFACTS . '/observations.json', $results);
     echo "$section: " . ($results[$section]['reason'] ?? 'PASS') . "\n";
 }

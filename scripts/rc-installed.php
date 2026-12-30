@@ -74,8 +74,8 @@ function rcProjectCommands(object $tests, string $group, array $selected, array 
     rcProjectCommandSet($tests, $group, $selected, $libs, $apkBuild, null);
 }
 
-// The shipped Linux kit places its scripts under checks/ and the documented
-// Device command requests Linux only. Full SDK profiles always check both mobile targets.
+// The Linux kit places its scripts under checks/. Its Device and retained
+// selection runs request Linux only. Full SDK profiles check both mobile targets.
 function rcProjectCommandSet(object $tests, string $group, array $selected, array $libs, bool $apkBuild, ?string $kit): void
 {
     $cli = $tests->install->commands[1]->argv[0];
@@ -98,7 +98,8 @@ function rcProjectCommandSet(object $tests, string $group, array $selected, arra
     $admob = in_array('admob', $selected, true);
     if ($kit !== null) {
         ensure(!$apkBuild && $selected === match ($group) {
-            'empty' => [], 'device' => ['device'],
+            'empty' => [], 'device' => ['device'], 'files' => ['files'], 'clipboard' => ['clipboard'],
+            'combined' => ['clipboard', 'files'],
         } && $tests->install->commands[0]->argv === ['sh', "$kit/install.sh", '--from', $kit], 'Wrong Linux kit project');
     }
     foreach ($kit === null ? ['android', 'ios'] : [] as $target) {

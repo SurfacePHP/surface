@@ -178,7 +178,22 @@ function inspectAndroidApp(string $apk, string $project, string $name, array $en
         );
     } else {
         ensure($zip->getFromName($app . 'app.php') === file_get_contents("$project/app.php"), 'Missing project entry');
-        if ($name === 'features') {
+        if (in_array(
+            $name,
+            [
+                'actions',
+                'biometrics',
+                'checks',
+                'device',
+                'extensions',
+                'features',
+                'intents',
+                'plugins',
+                'radio',
+                'storage',
+            ],
+            true,
+        )) {
             $result['entrySha256'] = hash('sha256', $zip->getFromName($app . 'app.php'));
         }
     }

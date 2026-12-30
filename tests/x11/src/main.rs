@@ -24,7 +24,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 // System chooser titles vary with GTK and the current locale.
                 let parent: Window = args[2].parse()?;
                 if let Ok(prop) = conn
-                    .get_property(false, id, AtomEnum::WM_TRANSIENT_FOR, AtomEnum::WINDOW, 0, 1)?
+                    .get_property(
+                        false,
+                        id,
+                        AtomEnum::WM_TRANSIENT_FOR,
+                        AtomEnum::WINDOW,
+                        0,
+                        1,
+                    )?
                     .reply()
                 {
                     if prop.value32().and_then(|mut ids| ids.next()) == Some(parent) {
@@ -93,10 +100,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 out.write_all(&[pixel[2], pixel[1], pixel[0]])?;
             }
         }
-        "click" | "drag" => {
+        "move" | "click" | "drag" => {
             let x = origin.dst_x + args[3].parse::<i16>()?;
             let y = origin.dst_y + args[4].parse::<i16>()?;
             input(MOTION_NOTIFY_EVENT, 0, x, y)?;
+            if args[1] == "move" {
+                let pointer = conn.query_pointer(id)?.reply()?;
+                if !pointer.same_screen || (pointer.root_x, pointer.root_y) != (x, y) {
+                    return Err("Pointer did not reach the requested position".into());
+                }
+                return Ok(());
+            }
             input(BUTTON_PRESS_EVENT, 1, 0, 0)?;
             if args[1] == "drag" {
                 let end = origin.dst_x + args[5].parse::<i16>()?;
@@ -120,24 +134,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .ok_or("Unknown key")
             };
             if args[1] == "key" {
-                let keys = args[3..].iter().map(|name| {
-                    code(match name.as_str() {
-                        "ctrl" => 0xffe3,
-                        "alt" => 0xffe9,
-                        "shift" => 0xffe1,
-                        "enter" => 0xff0d,
-                        "escape" => 0xff1b,
-                        "tab" => 0xff09,
-                        "space" => 0x20,
-                        "down" => 0xff54,
-                        "up" => 0xff52,
-                        "left" => 0xff51,
-                        "right" => 0xff53,
-                        "backspace" => 0xff08,
-                        other if other.len() == 1 => other.as_bytes()[0] as u32,
-                        _ => return Err("Unknown key"),
+                let keys = args[3..]
+                    .iter()
+                    .map(|name| {
+                        code(match name.as_str() {
+                            "ctrl" => 0xffe3,
+                            "alt" => 0xffe9,
+                            "shift" => 0xffe1,
+                            "enter" => 0xff0d,
+                            "escape" => 0xff1b,
+                            "tab" => 0xff09,
+                            "space" => 0x20,
+                            "down" => 0xff54,
+                            "up" => 0xff52,
+                            "left" => 0xff51,
+                            "right" => 0xff53,
+                            "backspace" => 0xff08,
+                            other if other.len() == 1 => other.as_bytes()[0] as u32,
+                            _ => return Err("Unknown key"),
+                        })
                     })
-                }).collect::<Result<Vec<_>, _>>()?;
+                    .collect::<Result<Vec<_>, _>>()?;
                 for &key in &keys {
                     input(KEY_PRESS_EVENT, key, 0, 0)?;
                 }

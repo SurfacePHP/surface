@@ -28,7 +28,20 @@ cd "$kit"
 sha256sum --quiet -c SHA256SUMS
 echo 'Checking documented default, selected and combined installations'
 sh verify.sh
-sh verify.sh --package files --package clipboard
+selected="$out/Selected packages"
+SURFACE_VERIFY_REPORT="$selected" sh verify.sh --package files --package clipboard
+jq -e '.counts == {"PASS":12} and .projects == {"empty":[], "clipboard":["clipboard"], "files":["files"],
+  "combined":["clipboard","files"]} and .tests["linux/combined"].status == "PASS"' "$selected/results.json"
+digest="$(sha256sum "$selected/results.json")"
+ln -s "$kit" "$out/alias"
+ln -s "$out/missing" "$out/dangling"
+for invalid in "$selected" relative "$kit/report" "$out/alias/report" "$out/dangling" "$out/other/../unsafe"; do
+    rc=0
+    SURFACE_VERIFY_REPORT="$invalid" sh verify.sh || rc=$?
+    [[ "$rc" == 2 && "$(sha256sum "$selected/results.json")" == "$digest" ]]
+done
+[[ ! -e "$kit/report" && ! -e "$out/missing" && ! -e "$out/unsafe" && ! -e "$out/other" ]]
+echo 'PASS retained report: 12 checks, six unsafe destinations rejected'
 sh verify.sh --combined-only
 echo 'Checking the six Device scenarios'
 php checks/acceptance.php . --platform linux --package device --report "$out/device"

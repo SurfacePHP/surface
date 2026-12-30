@@ -14,7 +14,7 @@ const KIT_OBSERVATION_LIMIT = 16 << 20;
 function rehearsalFiles(string $platform): array
 {
     $names = match ($platform) {
-        'linux-x64' => ['device/results.json', 'studio/observations.json', 'shortcut/events.json', 'links/host.json',
+        'linux-x64' => ['device/results.json', 'Selected packages/results.json', 'studio/observations.json', 'shortcut/events.json', 'links/host.json',
             ...array_map(fn($name) => "shortcut/$name.png", KIT_SCREENSHOTS),
             ...array_map(fn($name) => "formats/$name.json", KIT_FORMATS)],
         'windows-x64' => ['portable/runtime.json', 'browser/desktop.json', 'deployment.json'],

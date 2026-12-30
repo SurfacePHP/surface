@@ -320,9 +320,12 @@ function prepareVerifiedKit(string $snapshot, object $source, string $target, in
     $budget = new RcStream();
     if ($target === 'linux-x64') {
         $desktop = $roots['rc-installed-desktop'];
-        $device = apkFile("$platform/release/catalog/packages/device-{$pins->plugins->device}.zip");
-        $result['deviceFiles'] = count(apkEntries($device));
-        $device->close();
+        foreach (['device', 'clipboard', 'files'] as $slug) {
+            $package = apkFile("$platform/release/catalog/packages/$slug-{$pins->plugins->$slug}.zip");
+            $result['exampleFiles'][$slug] = count(apkEntries($package));
+            $package->close();
+        }
+        $result['deviceFiles'] = $result['exampleFiles']['device'];
         $observations = rcInstalledReport('desktop', $source->sha, $platform, $desktop);
         $result['desktop'] = $observations['verified'];
         $demo = $entries['examples/device-linux-x64.zip'] = "$desktop/studio/application.zip";

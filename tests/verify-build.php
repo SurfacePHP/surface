@@ -6,6 +6,41 @@ require_once __DIR__ . '/rc-support.php';
 require_once __DIR__ . '/android-native-suite.php';
 require_once ROOT . '/scripts/verify-build.php';
 require_once ROOT . '/scripts/kit/verify.php';
+require_once __DIR__ . '/verify-documents.php';
+require_once __DIR__ . '/verify-intents.php';
+
+// Match the lazy import in verifySuite(), including its local scope.
+(static function (): void {
+    require_once ROOT . '/scripts/verify-sources.php';
+    $line = '        return is_file("$this->sdk/preview-server.php");';
+    ensure(
+        studioBuildSource('src/Workspace.php', "$line\r\n") === "$line\n"
+        && function_exists('studioCatalogWorker')
+        && function_exists('restoreProof'),
+        'Source verification cannot load the Studio transformations',
+    );
+})();
+
+$restore = ['manifest' => str_repeat('a', 64), 'checksums' => str_repeat('b', 64)];
+$stamp = '2026-12-30T14:03:09.6877480Z ';
+$manifest = "{$stamp}Rebuilt source manifest: $restore[manifest]\n";
+$checksums = "{$stamp}Rebuilt source checksums: $restore[checksums]\n";
+$log = $manifest . $checksums;
+matchSourceRestore($log, $restore);
+matchSourceRestore(str_replace("\n", "\r\n", $log), $restore);
+foreach ([
+    '',
+    $manifest,
+    $checksums,
+    $checksums . $manifest,
+    $log . $manifest,
+    $log . $checksums,
+    str_replace($stamp, '', $log),
+    str_replace($restore['manifest'], $restore['checksums'], $log),
+    str_replace($restore['checksums'], $restore['manifest'], $log),
+] as $invalid) {
+    rcRefuse(fn() => matchSourceRestore($invalid, $restore), 'Different source restoration');
+}
 
 [$components, $source, $workflow] = rcFixture();
 $source->version = $components->sdk;
@@ -374,6 +409,8 @@ foreach ([
 }
 testNativeSession($components->sdk);
 testPlotSession($components);
+testPickerEvidence();
+testIntentEvidence($components);
 
 function testPlotSession(object $pins): void
 {
@@ -535,7 +572,9 @@ function testPlotSession(object $pins): void
         'rewritten' => 'After reset',
         'revision' => 8,
         'diffTop' => 540,
+        'keyboard' => [1073741825, 1073741824, 1073741826],
     ];
+    testKeyboardEvidence($input, $chart);
     $paint = static function (string &$img, int $x, int $y, string $color, int $count): void {
         $img = substr_replace($img, str_repeat(hex2bin($color), $count), (($y * 540) + $x) * 3, $count * 3);
     };
@@ -577,6 +616,93 @@ function testPlotSession(object $pins): void
             [60, 31],
         ));
     }
+}
+
+function testKeyboardEvidence(object $input, object $chart): void
+{
+    [$a, $b, $c] = $input->keyboard;
+    $first = [$a, $a, $a];
+    $second = [$b, $b, $b];
+    $third = [$c, $c, $c];
+    // One real failure exposed the next ID in just the first of three rows.
+    $mixed = [$b, $a, $a];
+    $focus = [[[], $first], [$first, $mixed, $second], [[$c], $third]];
+    verifyKeyboardTimeline($input, $focus);
+    verifyKeyboardTimeline($input, [[$first], [$second], [$third]]);
+    rcRefuse(fn() => verifyKeyboardTimeline(rcChange($input, ['keyboard' => [$b, $a, $c]]), $focus));
+    rcRefuse(fn() => verifyKeyboardTimeline($input, array_slice($focus, 1)));
+    foreach ([
+        [],
+        [$mixed],
+        [$first],
+        [$second, $second],
+        [$second, $mixed, $second],
+        [[$b, $b]],
+        [[$b, $b, $b, $a]],
+        [[0, 0, 0]],
+        [['1', '1', '1'], $second],
+        [[$b, -1, 0], $second],
+        [[2147483648], $second],
+        [[1 => $b], $second],
+        [...array_fill(0, 32, []), $second],
+    ] as $invalid) {
+        rcRefuse(fn() => verifyKeyboardTimeline($input, [$focus[0], $invalid, $focus[2]]));
+    }
+    $answer = static fn($value) => [[$value, null]];
+    $doc = static fn($text) => [
+        'type' => 'doc',
+        'content' => [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => $text]]]],
+    ];
+    $size = $answer(['cols' => 50, 'rows' => 5]);
+    $events = [
+        'term-size' => $size,
+        'editor' => $answer('Changed'),
+        'rich' => $answer($doc('Inserted')),
+        'terminal' => $answer("Written\n\n\n\n"),
+        'focused' => $answer(null),
+        'read-code' => $answer($input->editor),
+        'read-rich' => $answer($doc($input->rich)),
+        'reset' => $answer("\n\n\n\n"),
+        'rewritten' => $answer("After reset\n\n\n\n"),
+    ];
+    foreach ([1, 3, 4, 5, 6, 8] as $i => $revision) {
+        $events['code-change'][] = [['value' => 'Changed' . substr('alpha', 0, $i)], null];
+        $events['rich-change'][] = [['change' => compact('revision')], null];
+    }
+    foreach (str_split('charlie') as $data) {
+        $events['term-input'][] = [compact('data'), null];
+    }
+    $bytes = testReportJson([
+        'driverSha256' => hash_file('sha256', __DIR__ . '/android-features.php'),
+        'keyboardSha256' => hash_file('sha256', __DIR__ . '/android-keyboard.php'),
+        'editors' => ['status' => 'PASS', 'events' => $events],
+        'plots' => ['status' => 'PASS', 'events' => ['term-size' => $size, 'emoji' => $answer(['emoji' => '😀'])]],
+    ]);
+    $verify = static fn($page) => verifyComponentEvents($page, $input, $chart);
+    $verify(json_decode($bytes, flags: JSON_THROW_ON_ERROR));
+    $changes = [
+        static fn($p) => $p->driverSha256 = $p->keyboardSha256,
+        static fn($p) => $p->keyboardSha256 = 'stale',
+        static fn($p) => $p->editors->status = 'FAIL',
+        static fn($p) => $p->plots->events->emoji[0][0]->emoji = 'other',
+        static fn($p) => $p->plots->events->cancel = [[null, null]],
+        static fn($p) => $p->editors->events->focused[0][1] = 'not focused',
+        static fn($p) => $p->editors->events->editor[] = ['Changed', null],
+        static fn($p) => $p->editors->events->{'term-size'}[0][0]->cols = 8,
+        static fn($p) => $p->editors->events->{'term-input'}[3][0]->data = 'l',
+        static fn($p) => $p->editors->events->{'code-change'}[2][0]->value = 'Changedall',
+        static fn($p) => $p->editors->events->{'rich-change'}[2][0]->change->revision = 3,
+        static fn($p) => $p->editors->events->{'rich-change'}[5][0]->change->revision = 7,
+        static fn($p) => $p->editors->events->{'read-rich'}[0][0]->content[0]->content[0]->text = 'Inserted',
+        static fn($p) => $p->editors->events->reset[0][0] = 'Written',
+        static fn($p) => $p->editors->events->rewritten[0][0] = '',
+    ];
+    foreach ($changes as $change) {
+        $page = json_decode($bytes, flags: JSON_THROW_ON_ERROR);
+        $change($page);
+        rcRefuse(fn() => $verify($page));
+    }
+    echo "PASS: refused 15 changed Android focus histories and 15 changed component reports\n";
 }
 
 function testNativeSession(string $version): void

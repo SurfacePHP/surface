@@ -46,7 +46,9 @@ YAML;
         substr($source, 0, $first + 1) . $replacement . substr($source, $end));
 }
 
-if (realpath($argv[0]) === __FILE__) {
+// The source observer imports this file inside a function, where the CLI's
+// $argv is not in scope. Only a direct invocation should edit the export.
+if (PHP_SAPI === 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
     require __DIR__ . '/cli.php';
     ensure($argc === 2 && !file_exists("$argv[1]/.git") && !is_link($argv[1]), 'Use an exported Studio tree');
     foreach (['src/Workspace.php', 'templates/surface-build.yml'] as $name) {

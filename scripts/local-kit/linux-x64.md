@@ -57,7 +57,12 @@ sh verify.sh --package files --package clipboard
 sh verify.sh --combined-only
 ```
 
-To keep a JSON report for one package, run:
+To keep `results.json` and command logs from any `verify.sh` run, set
+`SURFACE_VERIFY_REPORT` to a new absolute directory outside the kit.
+Use the full path without symbolic links, `..` or a trailing slash. For
+example, `SURFACE_VERIFY_REPORT="$HOME/Device check" sh verify.sh` checks
+the Device example. With no output directory the script removes its
+temporary files on exit. To run the check directly and keep a report:
 
 ```sh
 php checks/acceptance.php . --platform linux --package device --report "$(mktemp -d)/results"

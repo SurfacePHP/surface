@@ -71,6 +71,9 @@ jobs:
           php tests/rc-delivery.php -v
           php tests/rc-kit.php -v
           php tests/verify-build.php
+          php tests/android-keyboard.php
+          php tests/document-rows.php
+          php tests/calendar-window.php
           php tests/kit-observations.php
           php tests/rc-android-deps.php -v
           php tests/platform-fixtures.php
@@ -94,6 +97,12 @@ jobs:
           fi
           php tests/desktop-reports.php candidate/catalog
           tar -C candidate -cf catalog.tar catalog
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: SurfacePHP/studio
+          ref: 2bd736a4592c1457e436dca802fcd4f9425cc446
+          path: .surface/source-studio
+          persist-credentials: false
       - name: Test locked dependencies and mobile callbacks with only loopback networking
         if: ${{ !cancelled() }}
         run: |
@@ -110,7 +119,9 @@ jobs:
             /bin/bash tests/loopback-only.sh bash -euc '
               php tests/installed-components.php
               bash packages/mobile/with-peer.sh local
-            '
+              export HOME="$TMPDIR" CARGO_HOME="$3" RUSTUP_HOME="$4" TZ=UTC
+              php -d date.timezone=UTC tests/restore-build.php "$1" "$2" "$PWD/candidate" "$PWD/.surface/source-studio"
+            ' isolated "$GITHUB_SHA" "$GITHUB_REF_NAME" "${CARGO_HOME:-$HOME/.cargo}" "${RUSTUP_HOME:-$HOME/.rustup}"
           test -z "$(find "$RUNNER_TEMP/isolated" -mindepth 1 -print -quit)"
           git diff --exit-code
           git rev-parse 'HEAD^{tree}'

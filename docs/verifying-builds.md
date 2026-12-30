@@ -57,6 +57,19 @@ the screen captures by OCR and checks six fold/unfold cycles, the process
 IDs and the restored display setting. A failed attempt remains in the
 workflow history. Download reports before the uploads expire.
 
+The SDK source job exports the two pinned Git trees, applies the Studio
+changes, restores all 89 source archives and rebuilds all 85 Composer ZIPs
+with only loopback networking. The `sources` observer repeats this with the
+uploaded catalog. It compares the manifest and `SHA256SUMS` digests to the
+two lines printed by the original source job. To reproduce the first check
+on Linux, use a separate clean Studio checkout at `scripts/studio-revision`,
+the catalog built above and an installed Rust toolchain:
+
+```bash
+TZ=UTC bash tests/loopback-only.sh php -d date.timezone=UTC \
+  tests/restore-build.php "$sha" "$branch" "$work" /path/to/studio
+```
+
 The Android plugin job launches a separate app with ten packages. The
 observer checks its installed version, runtime, PHP entry point, provider,
 driver and process ID, then measures the bar heights again in the original
@@ -65,6 +78,40 @@ screenshots. `Charts::bar()` must show 42/168/84 pixels and the custom
 The observer also recounts the line, formula contrast, syntax highlighting
 and diff colors from the original images. It checks the values read back
 after typing in both editors and the terminal, including the terminal reset.
+Each word is sent once. Before typing, the driver waits for at least three
+matching positive Android input IDs for this app, distinct from the IDs of
+the previous fields. The observer checks every sample in `focus-0.json`
+through `focus-2.json` and verifies that the driver stopped at the first
+valid connection. It checks each code edit, rich text revision, terminal
+character and emoji callback against the synthetic app's readback.
+Run `php tests/android-keyboard.php` to check the hand-off parser locally.
+
+Before uploading, the two plugin jobs run `php tests/profile-captures.php`
+with `plugins` or `android-plugins` in the producing checkout. This reads
+the screenshots, callbacks and installed SDK again. The independent
+observer repeats the checks from the original uploads on another runner.
+
+On the disposable Android 15 emulator, the contacts test saves one
+synthetic contact, picks it again and reads its name and phone number in
+PHP. The compact editor covers the lower part of the 1080 × 2400 display.
+The driver and observer each read the heading, name and number from that
+sheet (word centers at y ≥ 1152). The caller can still show `Pending` above
+it. The agenda must display June 2030. The calendar test sends one INSERT
+to the system handler. The observer matches the focused activity on both
+sides of each screenshot with its text. `account-required` and
+`no-calendars` record unavailable states. Neither confirms a saved event.
+The test does not sign in. A separate local provider checks CalendarContract
+after cancellation (zero rows) and after saving (one `Surface Meeting`
+starting one hour after the request and lasting 30 minutes). Run
+`php tests/calendar-window.php` for the window and transition fixtures.
+
+On Linux the Files test uses an isolated GTK picker. It waits for both
+filenames in the new directory and checks both highlighted rows before
+submitting. A separate single-file selection exercises the partial result.
+The observer reads the original picker and app screenshots, checks the
+content digests, compares all 31 log entries, and verifies cancellation,
+the MIME, count and size errors, and a successful retry. Run
+`php tests/document-rows.php` for the row and selection fixtures.
 
 The three desktop exports and the iPhone Simulator also exercise seven NSH
 packages. Each report separates the eleven PHP views, six injected events
@@ -95,6 +142,10 @@ job is diagnostic evidence only.
   build an APK, test keyboard shortcuts and observe four URI deliveries
   twice through a temporary handler. Check AppImage, pacman, DEB, RPM and
   Flatpak signatures, reject tampered packages and run the Flatpak sandbox.
+  Preserve `Selected packages/results.json` with `SURFACE_VERIFY_REPORT`.
+  Check the twelve results for empty, Clipboard, Files and combined projects,
+  including the commands, native libraries and removal. Verify that existing,
+  relative, linked and in-kit destinations leave the report and kit untouched.
 - Windows: run the seven portable checks and install, activate, upgrade
   and remove an MSIX. The VM creates and removes a temporary certificate.
 - Apple Silicon: run the documented desktop and iOS Simulator probes, then
