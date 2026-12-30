@@ -1,0 +1,84 @@
+name: Check RC.6 standalone desktop plugin operations
+on:
+  push:
+    branches: [ci/verify-rc6]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  operations:
+    if: >-
+      github.repository == 'SurfacePHP/surface' && github.event.repository.private == false &&
+      (contains(github.event.head_commit.message, '[ops-win]') || contains(github.event.head_commit.message, '[ops-mac]'))
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: >-
+          ${{ fromJSON(format('["{0}"{1}]', contains(github.event.head_commit.message, '[ops-win]') && 'windows-x64' || 'macos-arm64',
+            contains(github.event.head_commit.message, '[ops-win]') && contains(github.event.head_commit.message, '[ops-mac]') && ',"macos-arm64"' || '')) }}
+    runs-on: ${{ matrix.platform == 'macos-arm64' && 'macos-15' || 'windows-2022' }}
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.5'
+          extensions: zip, mbstring
+          coverage: none
+      - name: Verify the original RC.6 delivery and both ZIP layers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          php -l scripts/rc6-operations.php scripts/rc6-operations-app.php
+          php scripts/rc6-rehearse.php ${{ matrix.platform }}
+      - name: Install sixteen plugins and export the application
+        shell: pwsh
+        env:
+          COMPOSER_DISABLE_NETWORK: '1'
+          SURFACE_APP_BUILD: '42'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $root = Join-Path $env:RUNNER_TEMP 'rehearsal'
+          $kit = Join-Path $root 'clean/SurfacePHP-1.0.0-rc.6-${{ matrix.platform }}'
+          $sdk = Join-Path $root 'sdk'
+          $project = Join-Path $root 'Project'
+          $env:COMPOSER_HOME = Join-Path $root 'composer'
+          if ($IsWindows) {
+            & "$kit/install.ps1" -From $kit -Destination $sdk
+            $cli = "$sdk/surface.cmd"
+            $export = "$root/Export"
+          } else {
+            $env:SURFACE_INSTALL_DIR = $sdk
+            sh "$kit/install.sh" --from $kit
+            $cli = "$sdk/surface"
+            $export = "$root/Export.app"
+          }
+          $packages = @(php scripts/rc6-operations.php --packages)
+          if ($packages.Count -ne 16) { throw 'Unexpected selection' }
+          & $cli new $project
+          Push-Location $project
+          try { & $cli plugin add @packages } finally { Pop-Location }
+          Copy-Item scripts/rc6-operations-app.php "$project/app.php" -Force
+          & $cli build $project $export
+          $fixture = (Get-FileHash scripts/rc6-operations-app.php).Hash
+          $files = @(Get-ChildItem -Path $export -Filter app.php -File -Recurse |
+            Where-Object { (Get-FileHash $_.FullName).Hash -eq $fixture })
+          if ($files.Count -ne 1) { throw 'Unexpected standalone entry' }
+          Move-Item $sdk "$sdk-moved"
+          Move-Item $project "$project-moved"
+          Move-Item $kit "$kit-moved"
+          "OPS_ENTRY=$($files[0].FullName)" >> $env:GITHUB_ENV
+      - name: Exercise the exported PHP APIs in two fresh processes
+        shell: pwsh
+        run: php scripts/rc6-operations.php "$env:OPS_ENTRY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: operations-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/rehearsal/input.json
+            ${{ runner.temp }}/rehearsal/operations.json
+          retention-days: 14
+          if-no-files-found: error
