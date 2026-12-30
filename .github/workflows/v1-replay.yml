@@ -1,0 +1,112 @@
+name: Check archived plugin captures and source restoration
+on:
+  push:
+    branches: [ci/v1-replay]
+permissions:
+  contents: read
+  actions: read
+env:
+  SOURCE_COMMIT: ac242e175cd129a2abec687e8094f562a331d734
+  TZ: UTC
+  OMP_THREAD_LIMIT: '1'
+  MAGICK_THREAD_LIMIT: '1'
+jobs:
+  diagnostic:
+    if: github.repository == 'SurfacePHP/surface' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: diagnostic
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: SurfacePHP/studio
+          ref: 2bd736a4592c1457e436dca802fcd4f9425cc446
+          path: studio
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.5'
+          extensions: zip, dom, mbstring, ffi
+          coverage: none
+      - name: Prepare the exact proposed source and validation tools
+        working-directory: diagnostic
+        run: |
+          git diff --exit-code "$SOURCE_COMMIT" HEAD -- . ':!.github/workflows/v1-replay.yml' ':!scripts/v1-replay.php'
+          git worktree add -b ci/v1-integration ../source "$SOURCE_COMMIT"
+          git -C ../source log -1 --format='%H %T'
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng imagemagick
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
+            -o "$RUNNER_TEMP/actionlint.tar.gz"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum -c -
+          tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/actionlint.tar.gz" actionlint
+          mkdir "$RUNNER_TEMP/isolated" "$RUNNER_TEMP/raw"
+      - name: Check the proposed CI and fixtures
+        working-directory: source
+        run: |
+          "$RUNNER_TEMP/actionlint" -color=false .github/workflows/*.yml ../diagnostic/.github/workflows/v1-replay.yml
+          rustfmt --edition 2021 --check tests/x11/src/main.rs
+          sh -n scripts/local-kit/verify.sh
+          bash -n scripts/kit/linux.sh
+          shellcheck scripts/local-kit/verify.sh scripts/kit/linux.sh
+          php tests/android-keyboard.php
+          php tests/calendar-window.php
+          php tests/document-rows.php
+          php tests/verify-build.php
+          php tests/rc-kit.php -v
+          php tests/kit-observations.php
+      - name: Restore the proposed commit with only loopback networking
+        if: ${{ !cancelled() }}
+        working-directory: source
+        run: |
+          sudo -n /usr/bin/unshare --net /bin/bash -euc '
+            /usr/sbin/ip link set lo up
+            exec /usr/bin/setpriv --reuid="$1" --regid="$2" --init-groups --bounding-set=-all \
+              --inh-caps=-all --ambient-caps=-all --no-new-privs -- /usr/bin/env -i \
+              "SURFACE_TEST_LOOPBACK_NS=$(readlink /proc/self/ns/net)" "${@:3}"
+          ' isolated "$UID" "$(id -g)" "TMPDIR=$RUNNER_TEMP/isolated" "PATH=$PATH" LANG=C.UTF-8 TZ=UTC \
+            "CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}" "RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}" \
+            "HOME=$RUNNER_TEMP/isolated" /bin/bash tests/loopback-only.sh bash -euc '
+              php scripts/rc-source.php ci/v1-integration
+              php -d date.timezone=UTC scripts/package-catalog.php "$1/catalog" --dev-client tools/local-dev-client
+              echo "e356f6522c1ac3e4d6cb8d5d2e85a5ef7145b5da1af886cd0dc1ab4e807251fa  $1/catalog/catalog.json" | sha256sum -c -
+              php -d date.timezone=UTC tests/restore-build.php "$2" ci/v1-integration "$1" "$PWD/../studio"
+            ' isolated "$RUNNER_TEMP" "$SOURCE_COMMIT"
+          test -z "$(find "$RUNNER_TEMP/isolated" -mindepth 1 -print -quit)"
+          test -z "$(git status --porcelain=v1 -uall)"
+          test -z "$(git -C ../studio status --porcelain=v1 -uall)"
+      - name: Get the six pinned public uploads
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/raw"
+          for id in 18245163637 18241320068 18250126250 18250431435 18252477272 18253021902; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$id.zip"
+          done
+          sha256sum -c - <<'CHECKSUMS'
+          2fecb2a9b9dfadcf7c5c66585973c6c1fd1cbc1fb0fb01bf4cf408861f2af27f  18245163637.zip
+          17677acdd62b205fddfee39b9c6041739d04259550dea9f269be1ab57f422618  18241320068.zip
+          06a25f5247ae2d2e380a06ab28f3cbebef557236817dfba9fba3aed97aa9ba68  18250126250.zip
+          b859b95312dc7a1bf8ba817f30523056d388ddb36272fead4d7bd0d487595057  18250431435.zip
+          735d270032ae35ba6b3a6b18b9e66f64f9c8a083c6e9337f348769d314e061e9  18252477272.zip
+          10b170cb4f6715d74a805b08f314a7c588e58308b58d68131bafb73da8390f31  18253021902.zip
+          CHECKSUMS
+      - name: Independently parse archived images, callbacks and logs
+        if: ${{ !cancelled() }}
+        working-directory: source
+        run: |
+          sudo -n /usr/bin/unshare --net /bin/bash -euc '
+            /usr/sbin/ip link set lo up
+            exec /usr/bin/setpriv --reuid="$1" --regid="$2" --init-groups --bounding-set=-all \
+              --inh-caps=-all --ambient-caps=-all --no-new-privs -- /usr/bin/env -i \
+              "SURFACE_TEST_LOOPBACK_NS=$(readlink /proc/self/ns/net)" "${@:3}"
+          ' isolated "$UID" "$(id -g)" "TMPDIR=$RUNNER_TEMP/isolated" "PATH=$PATH" LANG=C.UTF-8 TZ=UTC \
+            "HOME=$RUNNER_TEMP/isolated" OMP_THREAD_LIMIT=1 MAGICK_THREAD_LIMIT=1 /bin/bash tests/loopback-only.sh \
+            php ../diagnostic/scripts/v1-replay.php "$SOURCE_COMMIT" "$RUNNER_TEMP/raw"
+          test -z "$(git status --porcelain=v1 -uall)"
