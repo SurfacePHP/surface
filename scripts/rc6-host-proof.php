@@ -94,7 +94,7 @@ function hostProof(string $target, string $root): array
         'windows-x64' => 'windows-2022',
     };
     [$id, $sha, $tree, $kind, $steps] = $linux
-        ? [52634229179, '579b472b483d79fcc45fa8b31b7f74ed4138ed96', '9fd74fd6a9e71a544e8d69c1fe110827f0e363fc', 'clean',
+        ? [52637150678, '1cd29d40a0bb6e4f6aa24f87b927ccbc6a9d5c56', '6ee5a55ef1b86f1d907a034c3a743fa2a0fd8e0d', 'clean',
             ['Verify the archive producer and extract both ZIP layers into a fresh workspace',
                 'Run the documented Linux commands with only loopback networking']]
         : [52633119363, '4cedf28e37ea9caf017f7deac3c7856970f38923', '2679f52bf365f5fdd4a318c0fa9e6c28dc777179', 'desktop',
@@ -121,7 +121,19 @@ function hostProof(string $target, string $root): array
     foreach ($proof->files as $path => $_) {
         ensure(in_array($path, ['input.json', $file], true) || ($linux && preg_match(
             '~^(?:device/results\.json|studio/observations\.json|shortcut/(?:events\.json|[a-z]+\.png))$~D', $path)),
-            'Unexpected host proof file');
+            "Unexpected host proof file: $path");
+    }
+    if ($linux) {
+        $events = readJson("$dir/shortcut/events.json");
+        $rgb = $events->pixels;
+        ensure($events->status === 'PASS' && $events->events->recorded === 'Recorded: ctrl+k'
+            && $rgb->observed === $rgb->references->correct && $rgb->observed !== $rgb->references->incorrect
+            && $rgb->observed !== $rgb->empty && rcHash($rgb->observed)
+            && str_contains($log, "Shortcut RGB: $rgb->observed, ctrl+k=$rgb->observed, ctri+k={$rgb->references->incorrect}"),
+            'Unexpected shortcut references');
+        foreach (['initial', 'focused', 'recorded', 'cleared', 'correct', 'incorrect'] as $shot) {
+            ensure(isset($proof->files->{"shortcut/$shot.png"}), "Missing shortcut screenshot: $shot");
+        }
     }
     $report = readJson("$dir/$file");
     $checked = hostObservations($target, $input, $report);

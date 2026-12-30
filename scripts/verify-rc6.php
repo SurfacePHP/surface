@@ -23,7 +23,7 @@ function originalJob(object $source, int $id, string $name, string $runner, ?arr
     static $runs = [], $history = [], $artifacts = [];
     [$workflow, $file, $event] = match ($id) {
         52630920335, 52630695762 => [473544598, 'verify-rc6', 'push'],
-        52634229179 => [473572705, 'rc6-rehearse', 'push'],
+        52637150678 => [473572705, 'rc6-rehearse', 'push'],
         52633119363 => [473611375, 'rc6-desktop', 'push'],
         WEB_RUN => [446470115, 'native-sdk', 'workflow_dispatch'],
         GO_RUN => [446470113, 'android-native', 'workflow_dispatch'],

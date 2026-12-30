@@ -115,7 +115,15 @@ function openHinge(): array
             throw $error;
         }
         $same = hash_file('sha256', ARTIFACTS . '/Protect.png') === hash_file('sha256', ARTIFACTS . '/panes.png');
-        writeJson(ARTIFACTS . ($same ? '/hinge-unchanged.json' : '/hinge-unreadable.json'), ['status' => 'FAIL']);
+        $failure = ['status' => 'FAIL'];
+        try {
+            $failure['setting'] = deviceShell('settings', 'get', 'global', 'display_features');
+            $failure['uptime'] = deviceShell('cat', '/proc/uptime');
+            $failure['pid'] = deviceShell('pidof', PACKAGE);
+        } catch (RuntimeException $diagnostic) {
+            fwrite(STDERR, 'Diagnostic state failed: ' . $diagnostic->getMessage() . "\n");
+        }
+        writeJson(ARTIFACTS . ($same ? '/hinge-unchanged.json' : '/hinge-unreadable.json'), $failure);
         // Keep the original timeout. Record whether a separate input or a second
         // geometry notification makes an already-delivered feature visible.
         // A stale two-pane view can hide the centre of the button.

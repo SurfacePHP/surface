@@ -98,7 +98,10 @@ jobs:
             done
             for case in window adaptive; do
               for marker in hinge-unchanged hinge-unreadable; do
-                if [[ -s "$dir/$case/$marker.json" ]]; then echo "$case: $marker"; fi
+                if [[ -s "$dir/$case/$marker.json" ]]; then
+                  echo "$case: $marker"
+                  jq -c . "$dir/$case/$marker.json"
+                fi
               done
               grep -Eo 'Window layout extension unavailable|Cannot read folding features|Activity configuration changed without recreation|Activity create' "$dir/$case/logcat.txt" || true
               if [[ "$case" == window ]]; then
@@ -106,6 +109,7 @@ jobs:
                   if grep -F 'FoldTrace ' "$dir/$case/logcat.txt"; then exit 1; fi
                 else
                   grep -Eo 'FoldTrace .*' "$dir/$case/logcat.txt"
+                  if grep -F 'FoldTrace error' "$dir/$case/logcat.txt"; then exit 1; fi
                 fi
                 if [[ -f "$dir/$case/cycles.json" ]]; then
                   jq -c . "$dir/$case/cycles.json"

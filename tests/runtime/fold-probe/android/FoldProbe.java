@@ -28,7 +28,10 @@ public final class FoldProbe implements SurfacePlugin {
     @Override public void call(Activity activity, String op, JSONObject args, Consumer<JSONObject> done) {
         try {
             Object folds = read(activity, "folds");
-            observe(activity, folds);
+            // Avoid warming the Settings cache or repeatedly waking the UI thread
+            // during launch and the first transition. A missing pane times out
+            // after 25 seconds; sample the stalled state before any recovery input.
+            main.postDelayed(() -> observe(activity, folds), 12000);
             done.accept(new JSONObject().put("ok", true).put("value", true));
         } catch (Exception error) {
             throw new IllegalStateException(error);
