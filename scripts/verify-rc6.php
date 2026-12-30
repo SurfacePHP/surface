@@ -293,6 +293,17 @@ if ($benchmark) {
 } elseif (str_starts_with($suite, 'host-')) {
     require_once __DIR__ . '/rc6-host-proof.php';
     $result = hostProof(substr($suite, 5), $root);
+    // A partial rerun can copy earlier successful jobs. Check the producer
+    // and original upload for each platform, including the fourth Mac attempt.
+    [$job, $attempt, $upload, $digest] = match ($suite) {
+        'host-linux-x64' => [162889661502, 1, 18194162751, '02ba32fad0eaa96aae0be37a6950d3df42f55c5e04ec5a64399f063402bac7f7'],
+        'host-windows-x64' => [162876188957, 1, 18192971538, 'f4576c6615694ed23e31b679c300b80882281412ba68e233593fd51a18f003e7'],
+        'host-macos-arm64' => [163111039869, 4, 18222277789, '0dc524eba746ee0ee4d0b7510be0cfd511c10c66f0981ab1462fb1ac1983b4f5'],
+    };
+    $original = $result['proof'];
+    ensure($original->job->id === $job && $original->job->run_attempt === $attempt
+        && $original->artifact->id === $upload && $original->artifact->digest === "sha256:$digest",
+        'Wrong original desktop job or upload');
 } elseif ($suite === 'samples') {
     require_once __DIR__ . '/rc6-samples.php';
     $result = checkSamples($root);
