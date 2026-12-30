@@ -32,6 +32,28 @@ $receipt = fn($workflow = null, $jobs = null, $items = null) => rcMetadata(
 );
 ensure($receipt()->version === $pins->sdk, 'Incorrect RC version');
 $roots = array_keys((array) $pins->plugins);
+$integration = 'ci/v1-integration';
+$base = rcChange($pins, ['sdk' => '1.0.0-rc.6', 'studio' => '1.0.0-rc.6']);
+ensure(
+    validateIntegration($integration, $source->sha, $base, $roots) === "integration-$source->sha",
+    'Integration builds need a commit identity',
+);
+rcRefuse(fn() => validateIntegration($integration, 'HEAD', $base, $roots), 'integration source');
+rcRefuse(fn() => validateIntegration($integration, $source->sha, $base, array_slice($roots, 1)), 'plugin list');
+rcRefuse(fn() => validateIntegration($source->branch, $source->sha, $base, $roots), 'integration source');
+rcRefuse(fn() => validateCandidate($integration, $base, $roots), 'exact RC branch');
+rcRefuse(fn() => $receipt(rcChange($run, ['head_branch' => $integration])), 'exact RC branch');
+$testRun = rcChange($run, ['head_branch' => $integration]);
+$testItem = rcChange($item, ['workflow_run' => rcChange($item->workflow_run, ['head_branch' => $integration])]);
+$testProof = integrationMetadata(42, $source->sha, 'rc-catalog', $testRun, [$job], [$testItem], $base);
+ensure(
+    $testProof->version === "integration-$source->sha" && $testProof->sdk === $base->sdk
+    && $testProof->channel === 'integration' && $testProof->distributable === false,
+    'A test receipt must be distinct from the release',
+);
+rcRefuse(fn() => integrationMetadata(42, $source->sha, 'rc-catalog', $run, [$job], [$item], $base));
+rcRefuse(fn() => integrationMetadata(42, $source->sha, 'rc-catalog', $testRun, [$job], [$item], $base));
+rcRefuse(fn() => integrationMetadata(42, str_repeat('c', 40), 'rc-catalog', $testRun, [$job], [$testItem], $base));
 foreach ([
     '1.0.0',
     '1.0.1',
@@ -99,6 +121,10 @@ $log =
     . "T Artifact rc-catalog successfully finalized. Artifact ID 30\n"
     . "T Artifact download URL: https://github.com/SurfacePHP/surface/actions/runs/42/artifacts/30\n";
 ensure(rcVerifyUpload($receipt(), $log) === hash('sha256', $log), 'Unexpected log hash');
+$other = str_replace(['rc-catalog', '30', str_repeat('f', 64)], ['other', '31', str_repeat('a', 64)], $log);
+foreach ([$other . $log, $log . $other, str_replace("\n", "\r\n", $other . $log)] as $several) {
+    ensure(rcVerifyUpload($receipt(), $several) === hash('sha256', $several), 'Lost a separate upload');
+}
 foreach ([
     '',
     $log . $log,
@@ -106,6 +132,9 @@ foreach ([
     str_replace('42', '43', $log),
     str_replace('ff', 'ee', $log),
     str_replace('rc-catalog', 'other', $log),
+    str_replace('T Finalizing', "T SHA256 digest of uploaded artifact is " . str_repeat('e', 64) . "\nT Finalizing", $log),
+    str_replace('T Finalizing', "T Artifact other successfully finalized. Artifact ID 31\nT Finalizing", $log),
+    str_replace('T Artifact download', "T Artifact download URL: https://example.org/other\nT Artifact download", $log),
     str_replace('T Finalizing', str_repeat("T gap\n", 6) . 'T Finalizing', $log),
 ] as $bad) {
     rcRefuse(fn() => rcVerifyUpload($receipt(), $bad));
@@ -150,6 +179,19 @@ writeJson($path, $proof);
 $hash = hash_file('sha256', $path);
 $verify = fn($tree = null, $run = null) => rcVerifyArtifact($root, 'rc-catalog', $source->sha, $hash, $tree, $run);
 ensure($verify($source->tree, 42) == $proof, 'Receipt changed');
+rcRefuse(fn() => integrationVerifyArtifact($root, 'rc-catalog', $source->sha, $hash, $source->tree, 42));
+$testProof->files = $proof->files;
+$testProof->job->logSha256 = $proof->job->logSha256;
+writeJson($path, $testProof);
+$testHash = hash_file('sha256', $path);
+rcRefuse(fn() => rcVerifyArtifact($root, 'rc-catalog', $source->sha, $testHash, $source->tree, 42), 'exact RC branch');
+if ($pins->sdk === $base->sdk) {
+    ensure(
+        integrationVerifyArtifact($root, 'rc-catalog', $source->sha, $testHash, $source->tree, 42) == $testProof,
+        'Integration receipt changed',
+    );
+}
+writeJson($path, $proof);
 rcRefuse(fn() => $verify(run: 16), 'Wrong artifact receipt');
 rcRefuse(fn() => $verify(str_repeat('c', 40)), 'Wrong artifact receipt');
 writeJson($path, rcChange($proof, ['run' => 16]));

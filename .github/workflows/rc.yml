@@ -1,8 +1,9 @@
 name: SurfacePHP release candidate
+run-name: ${{ github.ref_name == 'ci/v1-integration' && 'Integration tests' || 'Candidate checks' }} · ${{ github.sha }}
 
 on:
   push:
-    branches: ['ci/rc/1.0.0-rc.*']
+    branches: [ci/v1-integration, 'ci/rc/1.0.0-rc.*']
 
 # No job in this workflow can publish a release, create tags or modify the source.
 permissions:
@@ -17,7 +18,7 @@ jobs:
   source:
     if: github.repository == 'SurfacePHP/surface' && github.event.repository.private == false
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -26,7 +27,31 @@ jobs:
         with:
           php-version: '8.5'
           extensions: zip, ffi, dom, mbstring
+          tools: composer:v2
+          coverage: none
+      - name: Check workflow syntax and shell entry points
+        run: |
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
+            -o "$RUNNER_TEMP/actionlint.tar.gz"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum -c -
+          tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/actionlint.tar.gz" actionlint
+          "$RUNNER_TEMP/actionlint" -color=false .github/workflows/*.yml
+          git ls-files -z -- '*.sh' | xargs -0 -r -n 1 bash -n
+      - name: Parse the PowerShell scripts
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($file in (git ls-files -- '*.ps1')) {
+            $errors = $null
+            $path = (Resolve-Path -LiteralPath $file).ProviderPath
+            [void][System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$null, [ref]$errors)
+            if ($errors.Count) { throw ($errors | Out-String) }
+            Write-Output "Parsed $file"
+          }
       - name: Verify candidate pins and public sources
+        if: ${{ !cancelled() }}
         run: |
           php scripts/rc-source.php "$GITHUB_REF_NAME"
           git ls-files -z -- '*.php' | xargs -0 -r -n 100 php -l
@@ -44,18 +69,49 @@ jobs:
           php tests/rc-ios.php -v
           php tests/rc-delivery.php -v
           php tests/rc-kit.php -v
+          php tests/verify-build.php
           php tests/rc-android-deps.php -v
           php tests/platform-fixtures.php
           php tests/apple-privacy.php
+          php tests/desktop-settings.php
+          bash tests/bundle-contents.sh
           php tests/ios-builder.php
           node --test tests/studio-window.test.mjs
           php tests/acceptance-runner.php -v
+          php tests/go-prepare.php
+          php tests/update-sdk.php
+          php tests/local-channel.php
           bash tests/android-emulator-tools.sh
           TZ=UTC php -d date.timezone=UTC scripts/package-catalog.php candidate/catalog --dev-client tools/local-dev-client
           archives=(candidate/catalog/packages/*.zip)
           test "${#archives[@]}" -eq 85
           php scripts/source-policy.php "${archives[@]}"
+          sha256sum candidate/catalog/catalog.json
+          if [[ "$GITHUB_REF_NAME" == ci/v1-integration ]]; then
+            echo "e356f6522c1ac3e4d6cb8d5d2e85a5ef7145b5da1af886cd0dc1ab4e807251fa  candidate/catalog/catalog.json" | sha256sum -c -
+          fi
+          php tests/desktop-reports.php candidate/catalog
           tar -C candidate -cf catalog.tar catalog
+      - name: Test locked dependencies and mobile callbacks with only loopback networking
+        if: ${{ !cancelled() }}
+        run: |
+          composer install --no-dev --prefer-dist --no-interaction --no-progress --no-plugins --no-scripts
+          composer check-platform-reqs --no-dev --no-plugins
+          git diff --exit-code -- composer.json composer.lock
+          mkdir "$RUNNER_TEMP/isolated"
+          sudo -n /usr/bin/unshare --net /bin/bash -euc '
+            /usr/sbin/ip link set lo up
+            exec /usr/bin/setpriv --reuid="$1" --regid="$2" --init-groups --bounding-set=-all \
+              --inh-caps=-all --ambient-caps=-all --no-new-privs -- /usr/bin/env -i \
+              "SURFACE_TEST_LOOPBACK_NS=$(readlink /proc/self/ns/net)" "${@:3}"
+          ' isolated "$UID" "$(id -g)" "TMPDIR=$RUNNER_TEMP/isolated" "PATH=$PATH" LANG=C.UTF-8 \
+            /bin/bash tests/loopback-only.sh bash packages/mobile/with-peer.sh local
+          test -z "$(find "$RUNNER_TEMP/isolated" -mindepth 1 -print -quit)"
+          git diff --exit-code
+          git rev-parse 'HEAD^{tree}'
+      - name: Check formatting of changed Rust modules
+        if: ${{ !cancelled() }}
+        run: rustfmt --edition 2021 --check runtime/native_plugins.rs runtime/nsh_runtime.rs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: rc-catalog

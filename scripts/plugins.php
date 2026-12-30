@@ -485,6 +485,29 @@ function selectedLibrary(string $platform, string $name): ?string
     }
 }
 
+function desktopBuildNumber(string $build): int
+{
+    ensure(
+        (bool) preg_match('/^[1-9][0-9]*$/D', $build) && (string) (int) $build === $build,
+        'SURFACE_APP_BUILD must be a positive integer',
+    );
+    return (int) $build;
+}
+
+/** Store only public build properties, outside the project's own files. */
+function stageDesktopInfo(string $dir, string $id, string $name, string $version, bool $release): void
+{
+    $number = getenv('SURFACE_APP_BUILD');
+    $build = $number === false ? 1 : desktopBuildNumber($number);
+    $development = !$release;
+    $info = compact('id', 'name', 'version', 'build', 'development');
+    foreach ([$id, $name, $version] as $text) {
+        ensure(trim($text) !== '' && !preg_match('/[\x00-\x1f]/', $text), 'Invalid desktop app metadata');
+    }
+    ensure(strlen(json_encode($info, JSON_THROW_ON_ERROR)) <= 16384, 'Desktop app metadata too large');
+    writeJson("$dir/app-info.json", $info);
+}
+
 /** Keep per-app settings out of the SDK's shared native libraries. */
 function stageUpdateSettings(string $destination): void
 {
@@ -492,11 +515,7 @@ function stageUpdateSettings(string $destination): void
     $url = getenv('SURFACE_UPDATE_URL');
     $settings = [];
     if ($build !== false) {
-        ensure(
-            (bool) preg_match('/^[1-9][0-9]*$/D', $build) && (string) (int) $build === $build,
-            'SURFACE_APP_BUILD must be a positive integer',
-        );
-        $settings['build'] = $build;
+        $settings['build'] = (string) desktopBuildNumber($build);
     }
     if ($url !== false) {
         $parts = parse_url($url);
@@ -572,8 +591,13 @@ function stageDesktopSettings(string $id, mixed $fields, string $destination): v
     }
 }
 
-function stagePlugins(string $project, string $platform, string $destination, string $fallback): void
-{
+function stagePlugins(
+    string $project,
+    string $platform,
+    string $destination,
+    string $fallback,
+    ?string $settingsDirectory = null,
+): void {
     ensure(
         in_array(
             $platform,
@@ -583,6 +607,10 @@ function stagePlugins(string $project, string $platform, string $destination, st
         "Unsupported plugin platform: $platform",
     );
     directory($destination);
+    $settingsDirectory ??= $destination;
+    if ($settingsDirectory !== $destination) {
+        directory($settingsDirectory);
+    }
     $override = getenv('SURFACE_PLUGIN_CACHE');
     $caches = $override ? [$override] : ["$project/.surface/plugins", "$project/.surface/local/native", $fallback];
     $unavailable = [];
@@ -604,10 +632,10 @@ function stagePlugins(string $project, string $platform, string $destination, st
                 continue;
             }
             if ($id === 'force_update' && $package->name === 'surfacephp/force-update') {
-                stageUpdateSettings($destination);
+                stageUpdateSettings($settingsDirectory);
             }
             if (property_exists($meta, 'desktopSettings')) {
-                stageDesktopSettings($id, $meta->desktopSettings, $destination);
+                stageDesktopSettings($id, $meta->desktopSettings, $settingsDirectory);
             }
         }
         $name = match ($os) {
@@ -656,7 +684,11 @@ if (realpath($argv[0]) === __FILE__) {
         case 'stage-project':
             stageProject($argv[2], $argv[3], ($argv[4] ?? 'native') !== 'native');
             break;
+        case 'stage-info':
+            ensure($argc === 6 && in_array($argv[5], ['0', '1'], true), 'Expected desktop app metadata');
+            stageDesktopInfo($argv[2], rtrim(file_get_contents($argv[2] . '/app-id'), "\r\n"), $argv[3], $argv[4], $argv[5] === '1');
+            break;
         default:
-            throw new RuntimeException('Expected features, all, discover, stage or stage-project');
+            throw new RuntimeException('Expected features, all, discover, stage, stage-info or stage-project');
     }
 }

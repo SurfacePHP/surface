@@ -1,7 +1,7 @@
 name: SurfacePHP v1 plugin candidates
 on:
   push:
-    branches: [ci/v1-plugins, 'ci/rc/1.0.0-rc.*']
+    branches: [ci/v1-integration, ci/v1-plugins, 'ci/rc/1.0.0-rc.*']
 permissions:
   contents: read
 jobs:

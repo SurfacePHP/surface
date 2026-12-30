@@ -213,7 +213,11 @@ function privacyPackaging(string $work, ?string $runtime): void
         $actual = [];
         foreach (filesIn($bundle) as $name => $file) {
             ensure(basename($name) !== '.env.local', 'Bundled environment file');
+            if (str_starts_with($name, 'Contents/Frameworks/')) {
+                ensure(str_ends_with($name, '.dylib'), "Non-code in Frameworks: $name");
+            }
             if (str_ends_with($name, '.dylib')) {
+                ensure(dirname($name) === 'Contents/Frameworks/plugins', 'Plugin outside signed code directory');
                 $actual[] = basename($name);
             }
         }
@@ -221,6 +225,25 @@ function privacyPackaging(string $work, ?string $runtime): void
             sort($actual);
             sort($libs);
             ensure($actual === $libs, 'Unexpected plugins');
+            $metadata = readJson("$bundle/Contents/Resources/app-info.json");
+            ensure(
+                $metadata->id === $info->CFBundleIdentifier
+                && $metadata->name === $info->CFBundleDisplayName
+                && $metadata->version === $info->CFBundleShortVersionString
+                && $metadata->build === (int) $info->CFBundleVersion
+                && $metadata->development === (($settings['SURFACE_APPLE_RELEASE'] ?? '') !== '1'),
+                'Desktop App.info disagrees with Info.plist',
+            );
+            $update = "$bundle/Contents/Resources/plugins/force-update.json";
+            $build = $settings['SURFACE_APP_BUILD'] ?? null;
+            if ($build !== null && in_array('force-update', $plugins, true)) {
+                ensure((array) readJson($update) === [
+                    'build' => $build,
+                    'url' => $settings['SURFACE_UPDATE_URL'],
+                ], 'Different packaged update settings');
+            } else {
+                ensure(!file_exists($update), 'Unexpected update settings');
+            }
             $full = array_intersect($plugins, ['speech', 'charts']);
             ensure(
                 file_get_contents("$bundle/Contents/MacOS/surface.bin") === ($full ? 'full' : 'core'),
@@ -269,6 +292,11 @@ function privacyPackaging(string $work, ?string $runtime): void
         $package('macos', $plugins, $reasons, []);
     }
     $package('macos', ['permissions'], [], []);
+    $update = ['SURFACE_APP_BUILD' => '42', 'SURFACE_UPDATE_URL' => 'https://example.org/update'];
+    $package('macos', ['force-update'], [], []);
+    $package('macos', ['force-update', 'device'], $update, []);
+    $package('macos', ['device'], $update, []);
+    $package('macos', ['force-update'], ['SURFACE_UPDATE_URL' => 'http://example.org'], [], 'SURFACE_UPDATE_URL');
     $package('macos', ['permissions'], $reasons, $all);
     $package('macos', ['permissions'], ['SURFACE_MACOS_CAMERA_REASON' => 'Scan'], [$camera => 'Scan']);
     $package('macos', ['speech'], [], [$mic => null, $speech => null]);
@@ -317,7 +345,7 @@ function privacyPackaging(string $work, ?string $runtime): void
     foreach (['0', '-1', '123?ref=fixture', '４２', '9223372036854775808', "12\n"] as $value) {
         $package('ios', ['force-update'], ['SURFACE_APP_STORE_ID' => $value], [], 'SURFACE_APP_STORE_ID');
     }
-    ensure($count === 37, 'Missing packaging cases');
+    ensure($count === 41, 'Missing packaging cases');
     echo "PASS $count packaging checks; local plutil and codesign doubles only\n";
 }
 

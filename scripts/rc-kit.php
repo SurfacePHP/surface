@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/rc-delivery.php';
 require_once __DIR__ . '/rc-checks.php';
+require_once __DIR__ . '/rc-guides.php';
 
 const RC_KIT_CHECKS = [
     'linux-x64' => ['acceptance.php', 'acceptance-process.php', 'acceptance-android.php', 'android-libraries.php',
@@ -26,7 +27,7 @@ function rcKitDocuments(string $target): array
         $docs["checks/$key"] = "tests/$key";
     }
     foreach (['LICENSE', 'NSH-LICENSE', 'docs/release-1.0.0.md', 'docs/migration-1.0.md', 'docs/compatibility.md',
-        'docs/wiki/Native-API.md', 'examples/nsh-shortcut.php', 'packages/versions.json', 'packages/README.md'] as $key) {
+        'docs/wiki/Native-API.md', 'examples/nsh-shortcut/app.php', 'packages/versions.json', 'packages/README.md'] as $key) {
         $docs[$key] = $key;
     }
     foreach (inTreePlugins() as $slug => $_) {
@@ -196,9 +197,30 @@ function rcKitStage(string $path, string $base, array $entries, RcStream $budget
 
 function rcKitArchive(string $output, string $base, array $entries, ?array $prepared = null, int $rate = 3, ?callable $hash = null): array
 {
-    $hash ??= rcKitHashes(...);
     ensure((bool) preg_match('/^SurfacePHP-1\.0\.0-rc\.[1-9][0-9]?-(linux-x64|windows-x64|macos-arm64)$/D', $base),
         'Invalid candidate archive name');
+    ensure(!isset($entries['INTEGRATION-ONLY.txt']), 'Integration kits cannot be released');
+    return writeVerifiedKit($output, $base, $entries, $prepared, $rate, $hash ?? rcKitHashes(...));
+}
+
+function integrationKitArchive(string $output, string $sha, string $target, array $entries, array $prepared): array
+{
+    ensure(isset(RC_TARGETS[$target]) && preg_match('/^[a-f0-9]{40}$/D', $sha)
+        && ($entries['INTEGRATION-ONLY.txt'] ?? null) instanceof RcKitText
+        && ($entries['versions.json'] ?? null) instanceof RcKitText, 'Expected a marked test kit');
+    $versions = json_decode($entries['versions.json']->bytes, flags: JSON_THROW_ON_ERROR);
+    ensure($entries['INTEGRATION-ONLY.txt']->bytes === "Test build $sha. Do not distribute or use for updates.\n"
+        && $versions->channel === 'integration' && $versions->source->sha === $sha
+        && $versions->source->channel === 'integration' && $versions->source->version === "integration-$sha"
+        && $versions->source->branch === 'ci/v1-integration' && $versions->source->distributable === false
+        && array_keys((array) $versions->platforms) === [$target], 'Different integration kit');
+    return writeVerifiedKit($output, "SurfacePHP-integration-$sha-$target", $entries, $prepared, 3, rcKitHashes(...));
+}
+
+function writeVerifiedKit(string $output, string $base, array $entries, ?array $prepared, int $rate, callable $hash): array
+{
+    ensure(preg_match('/^SurfacePHP-(?:1\.0\.0-rc\.[1-9][0-9]?|integration-[a-f0-9]{40})-(linux-x64|windows-x64|macos-arm64)$/D', $base)
+        && str_starts_with($base, 'SurfacePHP-integration-') === isset($entries['INTEGRATION-ONLY.txt']), 'Invalid kit channel');
     $budget = new RcStream($rate);
     $expected = $hash($entries, $budget);
     ensure($prepared === null || $expected === $prepared, 'Kit inputs changed after verification');
@@ -237,13 +259,30 @@ function rcKitReceipts(string $root, object $source, int $run, array $pins, arra
 
 function rcPrepareKit(string $snapshot, object $source, string $target, int $run, array $roots): array
 {
+    $pins = readJson(__DIR__ . '/component-versions.json');
+    ensure($source->version === validateCandidate($source->branch, $pins, array_keys((array) $pins->plugins))
+        && !property_exists($source, 'channel'), 'Expected a release source');
+    return prepareVerifiedKit($snapshot, $source, $target, $run, $roots, null);
+}
+
+function integrationPrepareKit(string $snapshot, object $source, string $target, int $run, array $roots): array
+{
+    ensure(integrationPinnedSource($snapshot, $source->sha) == $source, 'Expected exact integration source');
+    return prepareVerifiedKit($snapshot, $source, $target, $run, $roots, $source->sha);
+}
+
+function prepareVerifiedKit(string $snapshot, object $source, string $target, int $run, array $roots, ?string $integration): array
+{
     $platform = $roots[RC_TARGETS[$target]];
-    $tested = rcRelease($platform, $target, $roots['rc-catalog']);
-    ensure($source->version === $tested['version'] && $tested['target'] === $target, 'Wrong platform or version');
+    $tested = verifyPlatformBuild($platform, $target, $roots['rc-catalog'], $integration);
+    $version = $integration === null ? $source->version : $source->sdk;
+    ensure($version === $tested['version'] && $tested['target'] === $target, 'Wrong platform or version');
     $docs = rcKitDocuments($target);
-    $sources = [...array_values($docs), ...array_values(rcSourceMap($target)), 'scripts/component-versions.json',
+    $sources = [...array_values($docs), ...array_values(rcSourceMap($target)), ...RC_GUIDES, 'scripts/rc-guides.php', 'scripts/component-versions.json',
         'scripts/studio-revision', 'scripts/package-sdk-release.php', 'scripts/studio-catalog.php', 'scripts/studio-formats.patch',
-        'scripts/studio-build.php', 'installer/install.sh', 'tests/desktop-probes.php', 'tests/package-abi.php'];
+        'scripts/studio-build.php', 'installer/install.sh', 'tests/desktop-probes.php', 'tests/package-abi.php',
+        'scripts/rc-desktop.php', 'scripts/desktop-operations.php', 'tests/desktop-export.ps1',
+        'tests/runtime/desktop-info/app.php', 'tests/runtime/desktop-operations/app.php'];
     if ($target === 'windows-x64') {
         $sources[] = 'installer/install.ps1';
         $prefix = 'platform/windows/installer';
@@ -266,7 +305,8 @@ function rcPrepareKit(string $snapshot, object $source, string $target, int $run
         $sources[] = publicPluginPath($slug) . '/composer.json';
     }
     $inputs = rcVerifyCheckout($snapshot, $source->sha, $sources);
-    $result = compact('target', 'source', 'run', 'inputs') + array_intersect_key($tested, array_flip(['sdk', 'catalog', 'assets']));
+    $result = compact('target', 'source', 'run', 'inputs')
+        + array_intersect_key($tested, array_flip(['sdk', 'catalog', 'assets', 'exports', 'executables']));
     $entries = [];
     $expected = $tested['release'];
     foreach ($expected as $name => $_) {
@@ -280,6 +320,9 @@ function rcPrepareKit(string $snapshot, object $source, string $target, int $run
     $budget = new RcStream();
     if ($target === 'linux-x64') {
         $desktop = $roots['rc-installed-desktop'];
+        $device = apkFile("$platform/release/catalog/packages/device-{$pins->plugins->device}.zip");
+        $result['deviceFiles'] = count(apkEntries($device));
+        $device->close();
         $observations = rcInstalledReport('desktop', $source->sha, $platform, $desktop);
         $result['desktop'] = $observations['verified'];
         $demo = $entries['examples/device-linux-x64.zip'] = "$desktop/studio/application.zip";
@@ -293,12 +336,23 @@ function rcPrepareKit(string $snapshot, object $source, string $target, int $run
         $entries['examples/device/app.php'] = new RcKitText($zip->getFromName('Application/app/app.php'));
         $zip->close();
     }
+    if ($integration !== null) {
+        $entries['INTEGRATION-ONLY.txt'] = new RcKitText("Test build $integration. Do not distribute or use for updates.\n");
+    }
     $entries['versions.json'] = new RcKitText(testReportJson((array) $pins + [
-        'channel' => 'prerelease', 'target' => '1.0.0', 'abi' => 1, 'studioBase' => trim(file_get_contents(__DIR__ . '/studio-revision')),
+        'channel' => $integration === null ? 'prerelease' : 'integration',
+        'target' => '1.0.0', 'abi' => 1, 'studioBase' => trim(file_get_contents(__DIR__ . '/studio-revision')),
         'catalogSha256' => $tested['catalog'], 'source' => (array) $source + ['run' => $run],
         'platforms' => [$target => ['url' => "surface-sdk-$target.zip", 'sha256' => $tested['sdk']]],
     ]));
+    rcCompleteGuides($entries, $result);
     $result['files'] = rcKitHashes($entries, $budget);
+    foreach (RC_GUIDES as $name) {
+        ensure($budget->digest(ROOT . "/$name") === $inputs[$name], "Changed guide input: $name");
+        if ($name !== 'docs/plugins.md') {
+            $expected[$name] = $inputs[$name];
+        }
+    }
     ensure(!array_diff_assoc($expected, $result['files']), 'Input changed while preparing kit');
     return [$entries, $result];
 }

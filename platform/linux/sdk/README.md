@@ -7,6 +7,12 @@ from a new project. For
 distributing your own app, use `surface build . --format deb` (or `rpm`,
 `pacman`, `flatpak`, `appimage`) instead.
 
+For native exports, set `SURFACE_APP_ID`, `SURFACE_APP_LABEL`,
+`SURFACE_APP_VERSION` and `SURFACE_APP_BUILD` before `surface build`.
+The launcher reads the ID and the runtime reads `app-info.json` beside
+`surface.bin`. Keep these files with the application. A project's own
+`app-info.json` stays in `app/` and has no effect on the runtime metadata.
+
 ## Install one format
 
 Verify the files in the download directory with `sha256sum -c SHA256SUMS`.

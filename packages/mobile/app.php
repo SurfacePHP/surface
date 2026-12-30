@@ -62,10 +62,29 @@ try {
         || $prefs->has('cities') || $cache->has('bytes'))) {
         throw new RuntimeException('Removal failed');
     }
-    try {
-        UrlLauncher::web('file:///not-a-web-link');
-        throw new RuntimeException('Unsafe URL accepted');
-    } catch (InvalidArgumentException) {
+    if ($pass === 2) {
+        $cache->set('cleanup', 'temporary');
+        if (!$cache->clear() || $cache->has('cleanup') || $cache->clear()) {
+            throw new RuntimeException('Cache cleanup failed');
+        }
+    }
+    $invalidInputs = [];
+    foreach ([
+        'web' => static fn() => UrlLauncher::web('file:///not-a-web-link'),
+        'email' => static fn() => UrlLauncher::email('demo@example.org', "two\nlines"),
+        'phone' => static fn() => UrlLauncher::phone('not a number'),
+        'sms' => static fn() => UrlLauncher::sms(''),
+        'print' => static fn() => Printing::pdf('bad header'),
+        'search' => static fn() => Geocoding::search(" \t"),
+        'reverse' => static fn() => Geocoding::reverse(91, 20),
+        'timeout' => static fn() => Sensors::read('gyroscope', 99),
+    ] as $key => $call) {
+        try {
+            $call();
+            throw new RuntimeException("Invalid input accepted: $key");
+        } catch (InvalidArgumentException) {
+            $invalidInputs[] = $key;
+        }
     }
     $csv = new Csv();
     $rows = [$value, ['a,b', "a\nb"]];
@@ -76,16 +95,37 @@ try {
         throw new RuntimeException('CSV or polyline round trip failed');
     }
     $pdf = Pdf::text("Report\fPage 2");
+    $text = 'Проверка QR — 東京';
+    $svg = QrGenerator::svg($text, 'Q');
+    $matrix = QrGenerator::matrix($text, 'Q');
+    $side = count($matrix);
+    $raster = array_fill(0, $side, array_fill(0, $side, false));
+    preg_match_all('/M(\d+) (\d+)h(\d+)v1h-\3z/', $svg, $runs, PREG_SET_ORDER);
+    foreach ($runs as [, $x, $y, $length]) {
+        for ($i = 0; $i < $length; ++$i) {
+            $raster[$y - 4][$x - 4 + $i] = true;
+        }
+    }
+    if ($matrix !== $raster) {
+        throw new RuntimeException('QR matrix and SVG differ');
+    }
     $result = exerciseExtensions($data, $pass) + [
         'portable' => exercisePortable(__DIR__),
+        'invalidInputs' => $invalidInputs,
+        'cacheCleared' => $pass === 2,
         'csv' => hash('sha256', $export),
         'pdf' => hash('sha256', $pdf),
         'route' => $route,
+        'distanceMeters' => (int) round(Geo::distance([0, 179], [0, -179])),
+        'west' => Geo::bearing([0, 0], [0, -1]),
+        'localTime' => Timezone::at('Asia/Kathmandu', 1704067200)->format('Y-m-d H:i P'),
         'overlap' => Timezone::instants('America/New_York', '2024-11-03 01:30:00'),
         'storage' => $pass === 1 ? 'written' : 'restored and removed',
-        'qr' => hash('sha256', QrGenerator::svg('Проверка QR — 東京', 'Q')),
+        'qr' => hash('sha256', $svg),
+        'grid' => $side,
     ];
     $pending = array_fill_keys(['info', 'directory', 'battery', 'zone', 'paths', 'audio', 'pauseError',
+        'display', 'label', 'startError', 'resumeError', 'stopError', 'cancelAudio', 'cancelSensors',
         'geocoder', 'cancelGeo', 'crop', 'review', 'printing', 'sensors', 'sample'], true);
     $complete = static function (string $key, mixed $value, ?string $error = null) use (
         &$pending, &$result, $save, $pass,
@@ -111,11 +151,15 @@ try {
             $save($result + ['opened' => $opened, 'urlError' => $error]);
         });
     };
-    AppInfo::current(static fn(?AppInfo $info, ?string $error) => $complete('info', $info, $error));
+    AppInfo::current(static function (?AppInfo $info, ?string $error) use ($complete): void {
+        $complete('info', $info, $error);
+        $complete('display', $info?->displayName());
+        $complete('label', $info?->versionLabel());
+    });
     AppInfo::dataDirectory(static fn(?string $path, ?string $error) => $complete('directory', $path, $error));
     // Never show a store, print, microphone or permission prompt in CI.
     foreach ([
-        'audio' => AudioRecorder::status(),
+        'cancelAudio' => AudioRecorder::cancel(),
         'geocoder' => Geocoding::available(),
         'cancelGeo' => Geocoding::cancel(),
         'review' => InAppReview::backend(),
@@ -124,31 +168,60 @@ try {
         $request->then(static fn($value) => $complete($key, $value),
             static fn(Throwable $error) => $complete($key, null, $error->getMessage()));
     }
-    $pauseFailure = static fn(Throwable $e) => $complete('pauseError', $e instanceof NativePluginException ? $e->reason : null);
-    try {
-        AudioRecorder::pause()->then(static fn() => $complete('pauseError', null, 'Paused while idle'), $pauseFailure);
-    } catch (NativePluginException $error) {
-        $pauseFailure($error);
+    $idle = static function (string $op, Closure $call) use ($complete): void {
+        $failed = static fn(Throwable $e) => $complete($op . 'Error', $e instanceof NativePluginException
+            && $e->plugin === 'audio_recorder' && $e->operation === $op ? $e->reason : null);
+        try {
+            $call()->then(static fn() => $complete($op . 'Error', null, "Unexpected audio success: $op"), $failed);
+        } catch (NativePluginException $error) {
+            $failed($error);
+        }
+    };
+    AudioRecorder::status()->then(static function ($status) use ($complete, $idle): void {
+        $complete('audio', $status);
+        if (($status['granted'] ?? null) !== false || ($status['state'] ?? null) !== 'idle') {
+            $complete('startError', null, 'Expected a fresh profile without microphone permission');
+            return;
+        }
+        $idle('start', AudioRecorder::start(...));
+    }, static function (Throwable $e) use ($complete): void {
+        $complete('audio', null, $e->getMessage());
+        $complete('startError', null);
+    });
+    foreach (['pause' => AudioRecorder::pause(...), 'resume' => AudioRecorder::resume(...),
+        'stop' => AudioRecorder::stop(...)] as $op => $call) {
+        $idle($op, $call);
     }
     $pixels = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGP4z8DA8J8BAAf/Af8Bf4mnAAAAAElFTkSuQmCC', true);
     ImageCropper::crop($pixels, 1, 0, 1, 1)->then(
         static fn($png) => $complete('crop', $png),
         static fn(Throwable $error) => $complete('crop', null, $error->getMessage()),
     );
-    Sensors::available()->then(static function (array $available) use ($complete, $pass): void {
+    $sensorResult = static function ($value, ?string $error = null) use ($complete): void {
+        $complete('sample', $value, $error);
+        Sensors::cancel()->then(static fn($active) => $complete('cancelSensors', $active),
+            static fn(Throwable $e) => $complete('cancelSensors', null, $e->getMessage()));
+    };
+    Sensors::available()->then(static function (array $available) use ($complete, $pass, $sensorResult): void {
         $complete('sensors', $available);
         $kind = $pass === 1 ? 'accelerometer' : 'gyroscope';
-        if (!$available[$kind]) {
-            $complete('sample', 'unavailable');
-            return;
+        $failed = static function (Throwable $error) use ($available, $kind, $sensorResult): void {
+            if (!$available[$kind] && $error instanceof NativePluginException && $error->plugin === 'sensors'
+                && $error->operation === 'read' && $error->reason === 'unavailable') {
+                $sensorResult('unavailable');
+            } else {
+                $sensorResult(null, $error->getMessage());
+            }
+        };
+        try {
+            Sensors::read($kind, 5000)->then($sensorResult, $failed);
+        } catch (NativePluginException $error) {
+            $failed($error);
         }
-        Sensors::read($kind, 5000)->then(
-            static fn($sample) => $complete('sample', $sample),
-            static fn(Throwable $error) => $complete('sample', null, $error->getMessage()),
-        );
     }, static function (Throwable $error) use ($complete): void {
         $complete('sensors', null, $error->getMessage());
         $complete('sample', null);
+        $complete('cancelSensors', null);
     });
     Timezone::device(1704067200)->then(
         static fn($zone) => $complete('zone', $zone),

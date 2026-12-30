@@ -21,6 +21,7 @@ foreach ([1, 2] as $pass) {
     $ios->info = clone $row->info;
     $ios->info->version = '1.0';
     $ios->info->build = 1;
+    $ios->label = '1.0 (1)';
     $ios->battery = 'unavailable';
     $ios->review = 'storekit';
     $ios->sensors = (object) ['accelerometer' => false, 'gyroscope' => false];
@@ -52,9 +53,15 @@ foreach ([1, 2] as $pass) {
     $invalid = ['portable' => array_slice($row->portable, 1), 'pass' => 0, 'battery' => 'unavailable', 'info' => null, 'directory' => null,
         'storage' => 'stale', 'qr' => 'wrong', 'error' => 'failed',
         'zip' => false, 'openssl' => false, 'archive' => 'wrong', 'websocket' => 'wrong', 'untrusted' => false,
+        'zipLimit' => false, 'timeout' => 'connecting', 'binary' => 'stale', 'pong' => 'wrong',
+        'invalidPing' => false, 'abort' => 'open',
         'csv' => 'wrong', 'pdf' => 'wrong', 'route' => '', 'paths' => false, 'overlap' => [1730611800],
         'zone' => (object) ['id' => 'UTC', 'offsetSeconds' => 3600],
         'audio' => (object) ['state' => 'idle', 'granted' => true], 'pauseError' => 'busy',
+        'startError' => 'inactive', 'resumeError' => 'busy', 'stopError' => 'busy', 'cancelAudio' => true,
+        'cancelSensors' => true, 'invalidInputs' => [], 'cacheCleared' => $pass === 1, 'grid' => 21,
+        'west' => 90, 'distanceMeters' => 0, 'localTime' => '2024-01-01 00:00 +00:00',
+        'display' => 'Wrong', 'label' => '1.0 (1)',
         'geocoder' => 1, 'cancelGeo' => true, 'printing' => null, 'review' => 'storekit',
         'crop' => 'broken', 'sensors' => null, 'sample' => (object) ['x' => 1, 'y' => 0]];
     if ($pass === 2) {
@@ -78,7 +85,7 @@ foreach ([1, 2] as $pass) {
         throw new RuntimeException("Accepted modified $key");
     }
 }
-ensure($rejected === 72, 'Missing negative fixture');
+ensure($rejected === 110, 'Missing negative fixture');
 echo "Mobile fixture: two PHP processes, simulated callbacks, $rejected rejected reports\n";
 
 $project = "$data/target";

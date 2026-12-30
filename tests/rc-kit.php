@@ -96,6 +96,19 @@ ensure(
 rcRefuse(fn() => rcVerifyKit($path, $base, $expected, $budget), 'inventory');
 foreach (array_keys(RC_TARGETS) as $target) {
     $docs = rcKitNames(rcKitDocuments($target));
+    $entries = array_map(static fn($path) => ROOT . "/$path", $docs) + rcGuideEntries();
+    ensure(rcGuideLinks($entries) >= 50, 'Incomplete local link checks');
+    foreach (RC_GUIDES as $guide) {
+        $broken = $entries;
+        unset($broken[$guide]);
+        rcRefuse(fn() => rcGuideLinks($broken), 'Missing kit link');
+    }
+    $broken = $entries;
+    $broken['docs/plugin-platforms.md'] = new RcKitText("# Platform plugins\n");
+    rcRefuse(fn() => rcGuideLinks($broken), 'Missing kit heading');
+    $broken = $entries;
+    $broken['START-HERE.md'] = new RcKitText('[Escape](../docs/plugins.md)');
+    rcRefuse(fn() => rcGuideLinks($broken), 'Link outside kit');
     ensure(
         isset($docs['START-HERE.md'])
         && array_all($docs, fn($file) => is_file(ROOT . "/$file"))
@@ -121,12 +134,14 @@ foreach (array_keys(RC_TARGETS) as $target) {
         );
     }
     $native = file_get_contents(ROOT . '/' . $docs['docs/wiki/Native-API.md']);
-    $example = 'examples/nsh-shortcut.php';
+    $example = 'examples/nsh-shortcut';
+    $command = $target === 'windows-x64' ? "run ./$example" : "run $example";
+    $end = $target === 'linux-x64' ? "\n" : '`';
     ensure(
         str_contains($native, '### Moving from NSH 0.10.1 to 0.11.1')
-        && str_contains($native, $example)
-        && str_contains($start, $example)
-        && str_contains(file_get_contents(ROOT . '/' . $docs[$example]), 'ShortcutInput'),
+        && str_contains($native, "run $example`")
+        && str_contains(str_replace('\\', '/', $start), $command . $end)
+        && str_contains(file_get_contents(ROOT . '/' . $docs["$example/app.php"]), 'ShortcutInput'),
         'Missing example',
     );
 }
@@ -137,6 +152,9 @@ $source = (object) [
     'branch' => "ci/rc/$version",
 ];
 $entry = rcChange($source, ['job' => new stdClass(), 'artifact' => new stdClass()]);
+$integration = rcChange($source, ['branch' => 'ci/v1-integration', 'version' => "integration-$source->sha"]);
+rcRefuse(fn() => rcIdentity($integration->version, 'linux-x64'));
+rcRefuse(fn() => rcPrepareKit($work, $integration, 'linux-x64', 42, []), 'exact RC branch');
 $pin = str_repeat('a', 64);
 $verify = static function (...$args) use ($work, $source, $entry, $pin) {
     ensure($args === ["$work/rc-catalog", 'rc-catalog', $source->sha, $pin, $source->tree, 123], 'Wrong receipt scope');

@@ -212,7 +212,7 @@ to compare registries and run headless tests. Device behavior needs platform tes
 - `ShortcutInput` records a keyboard shortcut. Use `defaultValue` for the
   initial shortcut or `value` for a controlled input. `change` reports the
   new shortcut in `$event['value']`; Backspace clears it and Escape stops
-  recording. Run `surface run examples/nsh-shortcut.php` with a rebuilt SDK.
+  recording. Run `surface run examples/nsh-shortcut` with a rebuilt SDK.
 - `DataTable` adds `scrollOffset` and `scrollToOffset`; `DiffView` adds
   `revealLine` and `visibleRange`; `Editor` adds `offsetAt` and `revealLineAtTop`.
   `DataTable` now follows the order of keys in `columns`. Persist the `order`

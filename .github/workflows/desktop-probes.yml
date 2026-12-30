@@ -6,14 +6,26 @@ on:
   workflow_dispatch:
     inputs:
       candidate_run:
-        description: Optional RC run on this exact commit for public installed SDK profiles
+        description: Optional SDK run on this exact commit for public installed profiles
+        required: false
+        type: string
+      verify_runs:
+        description: Independently verify a complete build (JSON with sha, tree, catalog and six run IDs)
+        required: false
+        type: string
+      kit_run:
+        description: Rehearse the kits from this successful verifier run with the same verify_runs JSON
+        required: false
+        type: string
+      rehearsal_run:
+        description: Verify all three installations from this run with the original kit_run and verify_runs
         required: false
         type: string
 permissions:
   contents: read
 jobs:
   native:
-    if: ${{ !inputs.candidate_run }}
+    if: ${{ !inputs.candidate_run && !inputs.verify_runs && !inputs.kit_run && !inputs.rehearsal_run }}
     strategy:
       fail-fast: false
       matrix:
@@ -38,7 +50,10 @@ jobs:
       - run: php tests/desktop-probes.php
 
   public-kit:
-    if: inputs.candidate_run && github.repository == 'SurfacePHP/surface' && github.event.repository.private == false && startsWith(github.ref, 'refs/heads/ci/rc/1.0.0-rc.')
+    if: >-
+      inputs.candidate_run && !inputs.verify_runs && !inputs.kit_run && !inputs.rehearsal_run &&
+      github.repository == 'SurfacePHP/surface' && github.event.repository.private == false &&
+      (github.ref == 'refs/heads/ci/v1-integration' || startsWith(github.ref, 'refs/heads/ci/rc/1.0.0-rc.'))
     permissions:
       actions: read
       contents: read
@@ -157,6 +172,26 @@ jobs:
           sg kvm -c 'exec bash tests/setup-android-emulator.sh'
       - name: Test the public release in a disposable loopback namespace
         run: bash tests/ci-installed.sh "${{ matrix.suite }}"
+      - name: Preserve emulator transitions separately from the profile manifest
+        if: always() && matrix.suite == 'android-native'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: display-transitions-${{ github.run_attempt }}
+          path: |
+            observations/profiles/profiles/android-native-build.json
+            observations/profiles/profiles/android-native-main/results.json
+            observations/profiles/profiles/android-native-main/window/*.json
+            observations/profiles/profiles/android-native-main/window/test.log
+            observations/profiles/profiles/android-native-main/window/panes.png
+            observations/profiles/profiles/android-native-main/window/Protect.png
+            observations/profiles/profiles/android-native-main/adaptive/start.json
+            observations/profiles/profiles/android-native-main/adaptive/test.log
+            observations/profiles/profiles/android-native-main/adaptive/initial-empty.png
+            observations/profiles/profiles/android-native-main/adaptive/hinge.png
+            observations/profiles/profiles/android-native-main/adaptive/fold.png
+            observations/profiles/profiles/android-native-main/adaptive/unfolded.png
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
@@ -166,3 +201,244 @@ jobs:
             observations/profiles/results.json
           if-no-files-found: error
           retention-days: 7
+
+  verify:
+    if: >-
+      inputs.verify_runs && !inputs.kit_run && !inputs.rehearsal_run &&
+      github.repository == 'SurfacePHP/surface' && github.event.repository.private == false &&
+      (github.ref == 'refs/heads/ci/v1-integration' || startsWith(github.ref, 'refs/heads/ci/rc/1.0.0-rc.'))
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [runs, plugins, sources, apple, linux-x64, windows-x64, macos-arm64]
+    env:
+      TZ: UTC
+      SUITE: ${{ matrix.suite }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: matrix.suite == 'sources'
+        with:
+          repository: SurfacePHP/studio
+          ref: 2bd736a4592c1457e436dca802fcd4f9425cc446
+          path: studio
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.5'
+          extensions: zip, dom, mbstring
+          coverage: none
+      - name: Check the public checkout and verifier fixtures
+        working-directory: candidate
+        env:
+          OTHER_MODE: ${{ inputs.candidate_run }}
+        run: |
+          test -z "$OTHER_MODE"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          php scripts/rc-source.php "$GITHUB_REF_NAME"
+          php tests/verify-build.php
+          if [[ "$SUITE" == apple ]]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends libplist-utils
+          elif [[ "$SUITE" == linux-x64 ]]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng
+          fi
+      - name: Verify original executions, uploads and observations
+        id: observer
+        working-directory: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUNS: ${{ inputs.verify_runs }}
+        run: |
+          php -d date.timezone=UTC -d memory_limit=768M scripts/verify-build.php "$SUITE" "$RUNNER_TEMP/verify"
+          test -z "$(git status --porcelain=v1 -uall)"
+      - name: Rebuild from original ZIPs without network access or credentials
+        if: contains(fromJSON('["linux-x64","windows-x64","macos-arm64"]'), matrix.suite)
+        working-directory: candidate
+        env:
+          REPORT_SHA: ${{ steps.observer.outputs.report }}
+        run: |
+          root="$RUNNER_TEMP/verify"
+          reports="$root/verified"
+          dest="$RUNNER_TEMP/replay"
+          sudo -n /usr/bin/unshare --net /bin/bash -euc '
+            /usr/sbin/ip link set lo up
+            exec /usr/bin/setpriv --reuid="$1" --regid="$2" --init-groups --bounding-set=-all \
+              --inh-caps=-all --ambient-caps=-all --no-new-privs -- /usr/bin/env -i \
+              "SURFACE_TEST_LOOPBACK_NS=$(readlink /proc/self/ns/net)" "${@:3}"
+          ' isolated "$UID" "$(id -g)" "HOME=$HOME" "PATH=$PATH" LANG=C.UTF-8 TZ=UTC \
+            /bin/bash tests/loopback-only.sh php -d date.timezone=UTC -d memory_limit=768M \
+            scripts/verify-rebuild.php "$reports/$SUITE.json" "$REPORT_SHA" "$root/originals" "$dest"
+          test -z "$(git status --porcelain=v1 -uall)"
+          file="$(jq -er '.result.archive.name' "$reports/$SUITE.json")"
+          cmp "$reports/$file" "$dest/$file"
+          cmp "$reports/$SUITE.json" "$dest/$SUITE.json"
+          unzip -p "$reports/$file" '*/SHA256SUMS' | cmp - "$dest/SHA256SUMS"
+          cp "$dest/SHA256SUMS" "$reports/$SUITE.sha256"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: verified-${{ matrix.suite }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/verify/verified
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+
+  rehearse:
+    if: >-
+      inputs.kit_run && !inputs.rehearsal_run && github.repository == 'SurfacePHP/surface' && github.event.repository.private == false &&
+      (github.ref == 'refs/heads/ci/v1-integration' || startsWith(github.ref, 'refs/heads/ci/rc/1.0.0-rc.'))
+    permissions:
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, platform: linux-x64}
+          - {os: windows-2022, platform: windows-x64}
+          - {os: macos-15, platform: macos-arm64}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.5'
+          extensions: zip, mbstring, dom, ffi
+          coverage: none
+      - name: Verify the source and rehearsal mode
+        shell: bash
+        env:
+          OTHER_MODE: ${{ inputs.candidate_run }}
+          KIT_RUN: ${{ inputs.kit_run }}
+        run: |
+          [[ -z "$OTHER_MODE" && "$KIT_RUN" =~ ^[1-9][0-9]*$ ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --exit-code
+          for file in scripts/kit/*.sh; do bash -n "$file"; done
+          php -l scripts/kit/*.php
+      - name: Check the original observer, replay and every kit file
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KIT_RUN: ${{ inputs.kit_run }}
+          BUILD_RUNS: ${{ inputs.verify_runs }}
+        run: php scripts/kit/prepare.php ${{ matrix.platform }}
+      - name: Prepare Linux display, browser, Android and package tools
+        if: runner.os == 'Linux'
+        run: bash scripts/kit/linux-tools.sh
+      - name: Run the documented Linux checks and Studio with only loopback networking
+        if: runner.os == 'Linux'
+        run: bash scripts/kit/linux.sh
+      - name: Build and verify signed Linux applications
+        if: runner.os == 'Linux'
+        run: |
+          status=0
+          for fmt in appimage pacman deb rpm; do
+            bash scripts/kit/formats.sh "$fmt" || status=1
+          done
+          exit "$status"
+      - name: Run the Flatpak in a disposable user sandbox
+        if: runner.os == 'Linux'
+        run: |
+          export HOME="$RUNNER_TEMP/formats/flatpak-home"
+          export XDG_DATA_HOME="$HOME/data" XDG_CONFIG_HOME="$HOME/config" XDG_CACHE_HOME="$HOME/cache"
+          mkdir -p "$HOME"
+          flatpak --user remote-add flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak --user install -y --noninteractive --no-related flathub org.gnome.Platform//50
+          flatpak --user info --show-commit org.gnome.Platform//50
+          dbus-run-session -- bash scripts/kit/formats.sh flatpak
+          cd "$RUNNER_TEMP/formats"
+          jq -se '
+            (map(.format) | sort) == ["appimage","deb","flatpak","pacman","rpm"] and
+            (map(.runtime) | unique | length) == 1 and (map(.sha256) | unique | length) == 5 and
+            all(.[]; (.runtime | test("^[a-f0-9]{64}$")) and (.sha256 | test("^[a-f0-9]{64}$"))
+              and .extract=="PASS" and .signature=="PASS" and .tamper=="PASS"
+              and .sandbox==(if .format=="flatpak" then "PASS" else "N/A" end))
+          ' ./*.json
+          sha256sum ./*.json
+      - name: Install the macOS kit and exercise its Apple probes
+        if: runner.os == 'macOS'
+        run: bash scripts/kit/macos.sh
+      - name: Install the Windows kit and check the seven portable launches
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          COMPOSER_DISABLE_NETWORK: '1'
+        run: ./scripts/kit/windows.ps1
+      - name: Verify two browser deliveries after relocating all inputs
+        if: runner.os != 'Linux'
+        shell: pwsh
+        env:
+          COMPOSER_DISABLE_NETWORK: '1'
+        run: ./scripts/kit/browser.ps1
+      - name: Install, upgrade, activate and remove a test MSIX
+        if: runner.os == 'Windows'
+        shell: powershell
+        env:
+          COMPOSER_DISABLE_NETWORK: '1'
+        run: .\scripts\kit\msix.ps1
+      - name: Install, upgrade, launch and remove a test PKG
+        if: runner.os == 'macOS'
+        env:
+          COMPOSER_DISABLE_NETWORK: '1'
+        run: bash scripts/kit/pkg.sh
+      - name: Collect the exact rehearsal files
+        run: php scripts/kit/collect.php ${{ matrix.platform }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: rehearsed-${{ matrix.platform }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/observations
+          retention-days: 14
+          if-no-files-found: error
+
+  confirm:
+    if: >-
+      inputs.rehearsal_run && github.repository == 'SurfacePHP/surface' && github.event.repository.private == false &&
+      (github.ref == 'refs/heads/ci/v1-integration' || startsWith(github.ref, 'refs/heads/ci/rc/1.0.0-rc.'))
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.5'
+          extensions: zip, dom, mbstring
+          coverage: none
+      - name: Verify the source and confirmation mode
+        env:
+          OTHER_MODE: ${{ inputs.candidate_run }}
+        run: |
+          test -z "$OTHER_MODE"
+          php scripts/rc-source.php "$GITHUB_REF_NAME"
+          php tests/verify-build.php
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends imagemagick
+      - name: Verify the three original installations, manifests and observed effects
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUNS: ${{ inputs.verify_runs }}
+          KIT_RUN: ${{ inputs.kit_run }}
+          REHEARSAL_RUN: ${{ inputs.rehearsal_run }}
+        run: php -d memory_limit=512M scripts/kit/verify.php
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: confirmed-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/confirmation/confirmation.json
+          retention-days: 14
+          if-no-files-found: error

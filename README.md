@@ -62,12 +62,18 @@ requirements, agent access and platform limitations.
 
 ## Plugin catalog
 
-The [RC.6 offline kit](docs/release-1.0.0.md) includes 84 plugins and a
+The [1.0 offline kit](docs/release-1.0.0.md) includes 84 plugins and a
 separate Dev Client package. In a project managed by that SDK, run
 `surface plugin list` to see pinned versions. Try `surface plugin add csv geo`
 and load `vendor/autoload.php` in your app. See the [50 additions and examples](packages/README.md)
 and [migration guide](docs/migration-1.0.md). The published SDK may have a
 different catalog.
+
+For a native desktop example, run `surface run examples/nsh-shortcut` from
+this checkout or an extracted kit. Focus the field, press a shortcut and
+use Backspace to clear it. The [compatibility guide](docs/compatibility.md)
+explains how to match an SDK, runtime and catalog. Maintainers can
+[verify the build and replay its archives](docs/verifying-builds.md).
 
 ## Mobile plugins
 

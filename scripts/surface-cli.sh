@@ -451,6 +451,8 @@ case "${1:-help}" in
             "$root/php.bin" "$root/project.php" bundle "$project" "$staging/app/surface.web.json"
         else
             "$root/php.bin" "$root/plugins.php" stage-project "$project" "$staging/app"
+            "$root/php.bin" "$root/plugins.php" stage-info "$staging" \
+                "${SURFACE_APP_LABEL:-$(basename -- "$project")}" "${SURFACE_APP_VERSION:-0.1.0}" 0
         fi
         mv -T -- "$staging" "$output"
         trap - EXIT
@@ -533,6 +535,10 @@ case "${1:-help}" in
             output="$staging/release.$suffix"
         fi
         "$root/surface" build "$project" "$staging/bundle" "${native_flags[@]}"
+        if [[ "${release:-0}" == 1 && ! -f "$project/surface.web.json" ]]; then
+            LD_LIBRARY_PATH="$root/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+                "$root/php.bin" "$root/plugins.php" stage-info "$staging/bundle" "$label" "$version" 1
+        fi
         if [[ "$format" == pacman ]]; then
             bash "$package_root/$packager/package.sh" "$staging/bundle" "$output" "$app_id" "$version" "$label"
         else

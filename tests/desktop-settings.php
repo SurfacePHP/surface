@@ -6,6 +6,29 @@ require __DIR__ . '/support.php';
 require ROOT . '/scripts/plugins.php';
 
 $root = workspace('desktop-settings');
+putenv('SURFACE_APP_BUILD=42');
+stageDesktopInfo($root, 'dev.surfacephp.test', 'Example Ω', '1.2.3', true);
+$metadata = "$root/app-info.json";
+ensure(
+    (array) readJson($metadata) === [
+        'id' => 'dev.surfacephp.test',
+        'name' => 'Example Ω',
+        'version' => '1.2.3',
+        'build' => 42,
+        'development' => false,
+    ],
+    'Incorrect release metadata',
+);
+unlink($metadata);
+putenv('SURFACE_APP_BUILD');
+foreach (['', '  ', "Test\n", "Test\0Name", str_repeat('x', 16384)] as $invalid) {
+    try {
+        stageDesktopInfo($root, 'dev.surfacephp.test', $invalid, '1.2.3', false);
+        throw new LogicException('Accepted malformed app metadata');
+    } catch (RuntimeException $error) {
+        ensure(str_contains($error->getMessage(), 'metadata') && !file_exists($metadata), 'Incomplete app metadata');
+    }
+}
 $project = "$root/project";
 directory("$project/vendor/composer");
 directory("$root/cache/linux");
@@ -109,6 +132,18 @@ run([
 ]);
 $cert = file_get_contents($file);
 ensure($build($valid + ['CA_FILE' => $file]) === ($expected + ['ca' => $cert]), 'Wrong CA certificate');
+$library = 'libsurface_plugin_sample_service.dylib';
+directory("$root/cache/macos/arm64");
+file_put_contents("$root/cache/macos/arm64/$library", 'fixture');
+$code = "$root/Contents/Frameworks/plugins";
+$resources = "$root/Contents/Resources/plugins";
+stagePlugins($project, 'macos/arm64', $code, "$root/empty", $resources);
+ensure(
+    scandir($code) === ['.', '..', $library]
+    && scandir($resources) === ['.', '..', 'sample_service.settings.json']
+    && (array) readJson("$resources/sample_service.settings.json") === ($expected + ['ca' => $cert]),
+    'macOS code and settings must be separate',
+);
 foreach ([$cert, file_get_contents("$root/key"), "unexpected\n"] as $extra) {
     file_put_contents($file, $cert . $extra);
     $build(['CA_FILE' => $file], $prefix . 'CA_FILE');

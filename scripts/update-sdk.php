@@ -71,15 +71,52 @@ function channel(string $root): string
     return $base;
 }
 
+// A test build keeps the component versions of its compatibility baseline.
+// Only the disposable producer can exercise a local ZIP update on that SHA.
+function integrationUpdate(string $sha, string $url): void
+{
+    ensure(
+        preg_match('/^[0-9a-f]{40}$/D', $sha) && str_starts_with($url, 'file:///')
+        && getenv('GITHUB_ACTIONS') === 'true'
+        && getenv('RUNNER_ENVIRONMENT') === 'github-hosted' && getenv('GITHUB_REPOSITORY') === 'SurfacePHP/surface'
+        && getenv('GITHUB_REF_NAME') === 'ci/v1-integration' && getenv('GITHUB_SHA') === $sha,
+        'Integration builds are for isolated tests only. Use a published SDK for updates.',
+    );
+}
+
+function integrationMarker(string $root): ?string
+{
+    $path = "$root/integration-commit";
+    ensure(!is_link($path), 'Linked integration marker');
+    if (!file_exists($path)) {
+        return null;
+    }
+    ensure(is_file($path) && filesize($path) === 41, 'Invalid integration marker');
+    $raw = file_get_contents($path);
+    ensure(preg_match('/^[0-9a-f]{40}\n$/D', $raw) === 1, 'Invalid integration marker');
+    return trim($raw);
+}
+
 function release(string $root, ?string $requested, bool $preview): array
 {
     $base = channel($root);
+    $installed = integrationMarker($root);
+    if ($installed !== null) {
+        integrationUpdate($installed, $base);
+    }
     $input = tmpfile();
     download($base, $input, MAX_INDEX);
     rewind($input);
     $index = json_decode(stream_get_contents($input), flags: JSON_THROW_ON_ERROR);
     fclose($input);
     ensure($index->schema === 1 && is_array($index->releases), 'Unsupported release index');
+    $integration = null;
+    if (property_exists($index, 'integration')) {
+        ensure(is_string($index->integration), 'Invalid integration index');
+        $integration = $index->integration;
+        integrationUpdate($integration, $base);
+    }
+    ensure($installed === null || $installed === $integration, 'Different integration update channel');
     $target = target();
     $seen = [];
     $choices = [];
@@ -101,7 +138,11 @@ function release(string $root, ?string $requested, bool $preview): array
     uksort($choices, 'version_compare');
     $name = array_key_last($choices);
     $artifact = $choices[$name];
-    return [$base, $name, artifactUrl($base, $artifact->url), $artifact->sha256];
+    $url = artifactUrl($base, $artifact->url);
+    if ($integration !== null) {
+        integrationUpdate($integration, $url);
+    }
+    return [$base, $name, $url, $artifact->sha256, $integration];
 }
 
 function artifactUrl(string $base, string $url): string
@@ -263,7 +304,7 @@ ensure($root !== false && !isset($args['check'], $args['rollback']), 'Invalid SD
 $installed = validateSdk($root);
 $rollback = isset($args['rollback']);
 if (!$rollback) {
-    [$base, $name, $url, $digest] = release(
+    [$base, $name, $url, $digest, $integration] = release(
         $root,
         isset($args[0]) ? version($args[0]) : null,
         str_contains($installed, '-'),
@@ -290,6 +331,12 @@ try {
     if ($rollback) {
         ensure(is_dir($backup), 'No previous SDK version is available');
         $restored = validateSdk($backup);
+        if (($commit = integrationMarker($root)) !== null) {
+            integrationUpdate($commit, localFileUrl($root));
+        }
+        if (($commit = integrationMarker($backup)) !== null) {
+            integrationUpdate($commit, localFileUrl($backup));
+        }
         moveSdkDirectory($backup, "$work/restore");
         try {
             replaceSdk($root, "$work/restore", $backup, $work);
@@ -310,6 +357,7 @@ try {
         ensure(hash_file('sha256', $archive) === strtolower($digest), 'SDK archive SHA-256 mismatch');
         $replacement = extractSdk($archive, "$work/extracted");
         validateSdk($replacement, $name);
+        ensure(integrationMarker($replacement) === $integration, 'SDK and index channels differ');
         if (is_dir("$replacement/studio")) {
             ensure(trim(file_get_contents("$replacement/studio/studio-version")) === $name, 'Studio version mismatch');
             foreach ([

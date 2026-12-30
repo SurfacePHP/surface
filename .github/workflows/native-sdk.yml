@@ -390,6 +390,11 @@ jobs:
           SURFACE_INSTALL_DIR="$RUNNER_TEMP/installed-sdk" sh installer/install.sh --from artifacts/release
           bash tests/cli.sh "$RUNNER_TEMP/installed-sdk/surface"
           bash tests/web-cli.sh "$RUNNER_TEMP/installed-sdk/surface"
+      - name: Verify standalone AppInfo after relocation
+        if: inputs.candidate
+        env:
+          GDK_BACKEND: x11
+        run: dbus-run-session -- xvfb-run -a pwsh -NoProfile -NonInteractive -File tests/desktop-export.ps1
       - name: Verify public plugins and build Android launchers
         if: inputs.candidate
         run: |
@@ -556,6 +561,9 @@ jobs:
           php scripts/package-sdk-release.php dist/surface-sdk-windows-x64-release windows-x64 artifacts/release $env:SURFACE_PACKAGE_MODE
           if ($LASTEXITCODE -ne 0) { throw 'Packaging failed' }
           php tests/sdk-release.php dist/surface-sdk-windows-x64-release artifacts/release $env:SURFACE_PACKAGE_MODE
+      - name: Verify standalone AppInfo and sixteen installed plugins after relocation
+        if: inputs.candidate
+        run: ./tests/desktop-export.ps1
       - name: Verify offline installer, portable applications and DPAPI restart
         if: inputs.candidate
         run: |

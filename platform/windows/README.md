@@ -20,7 +20,12 @@ $sdk = "$PWD\dist\surface-sdk-windows-x64-release"
 & "$env:TEMP\surface-windows-demo.surface\run.cmd"
 ```
 
-`build --installer` packs that folder into one setup program instead. See
+`build --installer` (also `--format exe`) creates a single setup program.
+`--format msi` uses WiX 3.14 and `--format msix` uses the Windows SDK.
+Set `SURFACE_APP_ID`, `SURFACE_APP_LABEL`, `SURFACE_APP_VERSION` and a
+positive `SURFACE_APP_BUILD` before building. Leave `app-id`, `app-name`
+and `app-info.json` beside `app.exe` when moving a portable application.
+See
 [Getting started](../../docs/wiki/Getting-Started.md#build-a-windows-installer).
 Its source is in `installer/`, a separate crate because it must run without PHP
 or the Visual C++ runtime. Test it, then the SDK command that uses it:

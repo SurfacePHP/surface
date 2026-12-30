@@ -38,8 +38,8 @@ Open <http://127.0.0.1:8731/>. Use **New project** and **Run locally**.
 Stop Studio with Ctrl+C. Use local builds; the remote build template
 requires a separately signed release channel.
 
-To test the [shortcut recorder](examples/nsh-shortcut.php) after stopping
-Studio, run `& $cli run .\examples\nsh-shortcut.php` from the extracted
+To test the [shortcut recorder](examples/nsh-shortcut/app.php) after stopping
+Studio, run `& $cli run .\examples\nsh-shortcut` from the extracted
 kit. Focus the input, press Ctrl+K and use Backspace to clear it.
 
 ## Test portable applications

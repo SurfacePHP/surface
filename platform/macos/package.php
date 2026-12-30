@@ -47,10 +47,16 @@ try {
     if ($minimal) {
         copy($core, "$build/Contents/MacOS/surface.bin");
     }
+    // Everything under Frameworks is nested code to codesign. Put app-specific
+    // settings in the sealed resource envelope, including force-update.json.
     $plugins = "$build/Contents/Frameworks/plugins";
-    stagePlugins($project, 'macos/' . php_uname('m'), $plugins, __DIR__ . '/plugins');
-    foreach (glob("$plugins/*.dylib") as $lib) {
-        run([...$sign, $lib]);
+    stagePlugins($project, 'macos/' . php_uname('m'), $plugins, __DIR__ . '/plugins',
+        "$build/Contents/Resources/plugins");
+    foreach (new FilesystemIterator($plugins) as $lib) {
+        ensure($lib->isFile() && !$lib->isLink()
+            && preg_match('/^libsurface_plugin_[a-z][a-z0-9_]*\.dylib$/D', $lib->getFilename()),
+            'Unexpected file in the macOS plugin code directory');
+        run([...$sign, $lib->getPathname()]);
     }
     $app = "$build/Contents/Resources/app";
     removeTree($app);
@@ -71,7 +77,9 @@ try {
         run(['plutil', '-insert', 'FirebaseAppDelegateProxyEnabled', '-bool', 'NO', $plist]);
         run(['plutil', '-insert', 'FirebaseMessagingAutoInitEnabled', '-bool', 'NO', $plist]);
     }
+    ensure(strlen($identifier) <= 255, 'macOS app identifier too long');
     file_put_contents("$build/Contents/Resources/app-id", $identifier);
+    stageDesktopInfo("$build/Contents/Resources", $identifier, $label, $version, $release);
     // Even a chart needs the full runtime. Select privacy descriptions
     // from the installed features, independently of the binary size.
     $permissions = is_file("$plugins/libsurface_plugin_permissions.dylib");

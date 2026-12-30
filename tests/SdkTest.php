@@ -388,7 +388,7 @@ final class SdkTest extends TestCase
 
     public function testShortcutExample(): void
     {
-        require dirname(__DIR__) . '/examples/nsh-shortcut.php';
+        require dirname(__DIR__) . '/examples/nsh-shortcut/app.php';
         self::assertSame('ShortcutInput', self::root(App::snapshot())['children'][1]['props']['component']);
         $frame = self::root(App::dispatch('recorder', 'change', ['value' => 'ctrl+k']));
         self::assertSame('Recorded: ctrl+k', $frame['children'][2]['props']['text']);

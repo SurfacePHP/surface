@@ -1,7 +1,9 @@
-# SurfacePHP 1.0.0 release candidate
+# SurfacePHP 1.0.0 release notes
 
-This local release is for evaluation. Start with `START-HERE.md` in the
-kit. Use a new SDK prefix and keep the kit at its original path.
+Check `versions.json` before installing. A kit marked `integration` is a
+disposable CI test identified by commit SHA. For a release candidate, start
+with `START-HERE.md` in the kit. Use a new SDK prefix and keep the kit at
+its original path.
 
 ## Changes since 0.6.1
 
@@ -22,6 +24,17 @@ kit. Use a new SDK prefix and keep the kit at its original path.
   malformed results and handles late provider callbacks. The PHP bridge
   registers its functions before optimization. Local updates verify the
   replacement directory and preserve the previous SDK for rollback.
+
+## Changes in development
+
+- macOS exports sign native plugin libraries in `Contents/Frameworks/plugins`
+  and seal plugin settings in `Contents/Resources/plugins`. Rebuild apps that
+  use Force Update or other desktop settings with the updated SDK.
+- Native desktop exports supply the app ID, display name, version, build
+  number and development flag to `AppInfo::current()`. Older exports and
+  source previews may return `null`.
+- The offline kit includes the plugin and Apple integration guides, plus
+  a runnable `examples/nsh-shortcut` project.
 
 ## Changes for RC.6
 
@@ -91,7 +104,7 @@ Remote builds still use their existing workflow formats.
 - NSH 0.11.1 adds `ShortcutInput`, system media controls, unified file
   dialogs and new table and editor methods compared with 0.10.1. Desktop
   navigation now changes pages immediately unless `animation` is set to
-  `slide`. Run `surface run examples/nsh-shortcut.php` from the extracted
+  `slide`. Run `surface run examples/nsh-shortcut` from the extracted
   kit with the new SDK. See [Native API](wiki/Native-API.md#moving-from-nsh-0101-to-0111).
 - Use `surface plugin update --dry-run` in a managed project to check the
   new catalog and review the exact versions. Back up the project before

@@ -8,6 +8,7 @@ $previousSubject = $env:SURFACE_MSIX_PUBLISHER
 $previousID = $env:SURFACE_APP_ID
 $previousLabel = $env:SURFACE_APP_LABEL
 $previousVersion = $env:SURFACE_APP_VERSION
+$previousBuild = $env:SURFACE_APP_BUILD
 $cert = $null
 New-Item -ItemType Directory $work | Out-Null
 try {
@@ -25,8 +26,16 @@ try {
         if (-not $previous) { throw 'Supply a test signing identity outside hosted CI.' }
         $env:SURFACE_WINDOWS_CERT_THUMBPRINT = $previous
     }
+    $env:SURFACE_APP_BUILD = '42'
+    $env:SURFACE_APP_VERSION = '1.2.3'
     & $cli build templates $output --platform windows --release
     if ($LASTEXITCODE -ne 0) { throw 'Windows release failed' }
+    $metadata = Get-Content -Raw -LiteralPath "$output/app-info.json" | ConvertFrom-Json
+    if ($metadata.id -cne (Get-Content -Raw -LiteralPath "$output/app-id").Trim() -or
+        $metadata.name -cne (Get-Content -Raw -LiteralPath "$output/app-name").Trim() -or
+        $metadata.version -cne '1.2.3' -or $metadata.build -ne 42 -or $metadata.development -ne $false) {
+        throw 'Wrong Windows release metadata'
+    }
     $signature = Get-AuthenticodeSignature -LiteralPath "$output/app.exe"
     if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $env:SURFACE_WINDOWS_CERT_THUMBPRINT) {
         throw 'Unexpected Authenticode signature'
@@ -86,6 +95,7 @@ try {
     $env:SURFACE_APP_ID = $previousID
     $env:SURFACE_APP_LABEL = $previousLabel
     $env:SURFACE_APP_VERSION = $previousVersion
+    $env:SURFACE_APP_BUILD = $previousBuild
     $env:SURFACE_WINDOWS_CERT_THUMBPRINT = $previous
     if ($cert) {
         Remove-Item -LiteralPath "Cert:\LocalMachine\Root\$($cert.Thumbprint)" -ErrorAction SilentlyContinue

@@ -58,8 +58,21 @@ function rcTimestamp(string $time): DateTimeImmutable
 
 function rcMetadata(int $run, string $sha, string $name, object $workflow, array $jobs, array $artifacts, object $pins): object
 {
+    return buildMetadata($run, $sha, $name, $workflow, $jobs, $artifacts, $pins, false);
+}
+
+function integrationMetadata(int $run, string $sha, string $name, object $workflow, array $jobs, array $artifacts, object $pins): object
+{
+    return buildMetadata($run, $sha, $name, $workflow, $jobs, $artifacts, $pins, true);
+}
+
+function buildMetadata(int $run, string $sha, string $name, object $workflow, array $jobs, array $artifacts, object $pins, bool $integration): object
+{
     $branch = $workflow->head_branch;
-    $version = validateCandidate($branch, $pins, array_keys((array) $pins->plugins));
+    $plugins = array_keys((array) $pins->plugins);
+    $version = $integration
+        ? validateIntegration($branch, $sha, $pins, $plugins)
+        : validateCandidate($branch, $pins, $plugins);
     rcRepository($workflow);
     ensure($run > 0 && preg_match('/^[a-f0-9]{40}$/D', $sha) && isset(RC_JOBS[$name])
         && $workflow->id === $run && $workflow->path === '.github/workflows/rc.yml'
@@ -81,7 +94,11 @@ function rcMetadata(int $run, string $sha, string $name, object $workflow, array
         && is_int($item->id) && $item->id > 0, 'Unavailable or unverifiable artifact');
     $created = rcTimestamp($item->created_at);
     ensure(rcTimestamp($job->started_at) <= $created && $created <= rcTimestamp($job->completed_at), 'Artifact outside producing job');
-    return (object) (compact('run', 'branch', 'sha', 'version') + [
+    $identity = compact('run', 'branch', 'sha', 'version');
+    if ($integration) {
+        $identity += ['channel' => 'integration', 'sdk' => $pins->sdk, 'distributable' => false];
+    }
+    return (object) ($identity + [
         'schema' => 2, 'repository' => RC_REPO, 'repository_id' => RC_REPO_ID, 'workflow' => RC_WORKFLOW,
         'tree' => $workflow->head_commit->tree_id,
         'job' => rcFields($job, ['id', 'name', 'run_attempt', 'labels', 'started_at', 'completed_at', 'conclusion', 'runner_group_name']),
@@ -97,20 +114,33 @@ function rcVerifyUpload(object $receipt, string $log): string
     $digest = 'SHA256 digest of uploaded artifact is ' . substr($item->digest, 7);
     $markers = $links = $i = 0;
     $last = $pos = $url = -100;
+    $pending = false;
     for ($start = 0; $start < strlen($log); $start = $end + 1) {
         $end = strpos($log, "\n", $start);
         $end = $end === false ? strlen($log) : $end;
         $line = explode(' ', rtrim(substr($log, $start, $end - $start), "\r"), 2);
         $text = $line[1] ?? $line[0];
-        if ($text === $digest) {
-            $last = $i;
-        } elseif ($text === $marker) {
-            ++$markers;
-            $pos = $i;
-            ensure($pos - $last <= 5, 'Inconsistent upload digest');
-        } elseif ($text === $link) {
-            ++$links;
-            $url = $i;
+        // A single job can upload several artifacts. Never match a digest,
+        // finalization or link across the boundary of another upload.
+        if (str_starts_with($text, 'SHA256 digest of uploaded artifact is ')) {
+            $last = $text === $digest ? $i : -100;
+            $pending = false;
+        } elseif (str_starts_with($text, 'Artifact ') && str_contains($text, ' successfully finalized. Artifact ID ')) {
+            $pending = $text === $marker;
+            if ($pending) {
+                ++$markers;
+                $pos = $i;
+                ensure($pos - $last <= 5, 'Inconsistent upload digest');
+            }
+            $last = -100;
+        } elseif (str_starts_with($text, 'Artifact download URL: ')) {
+            if ($text === $link) {
+                ensure($pending, 'Missing upload before artifact link');
+                ++$links;
+                $url = $i;
+            }
+            $pending = false;
+            $last = -100;
         }
         ++$i;
     }
@@ -164,11 +194,31 @@ function rcExtract(string $path, string $folder, object $receipt): string
 
 function rcVerifyArtifact(string $folder, string $name, string $sha, string $hash, ?string $tree = null, ?int $run = null): object
 {
+    return verifyBuildArtifact($folder, $name, $sha, $hash, $tree, $run, false);
+}
+
+function integrationVerifyArtifact(string $folder, string $name, string $sha, string $hash, string $tree, int $run): object
+{
+    return verifyBuildArtifact($folder, $name, $sha, $hash, $tree, $run, true);
+}
+
+function verifyBuildArtifact(string $folder, string $name, string $sha, string $hash, ?string $tree, ?int $run, bool $integration): object
+{
     $path = "$folder/receipt.json";
     ensure(!is_link($folder) && !is_link($path) && is_file($path), 'Linked or missing artifact receipt');
     $raw = file_get_contents($path);
     ensure(hash('sha256', $raw) === $hash, 'Different artifact receipt');
     $receipt = json_decode($raw, flags: JSON_THROW_ON_ERROR);
+    $pins = readJson(__DIR__ . '/component-versions.json');
+    $plugins = array_keys((array) $pins->plugins);
+    if ($integration) {
+        ensure($tree !== null && $run !== null && $receipt->version === validateIntegration($receipt->branch, $sha, $pins, $plugins)
+            && $receipt->channel === 'integration' && $receipt->sdk === $pins->sdk && $receipt->distributable === false,
+            'Wrong integration receipt');
+    } else {
+        ensure($receipt->version === validateCandidate($receipt->branch, $pins, $plugins)
+            && !property_exists($receipt, 'channel') && !property_exists($receipt, 'distributable'), 'Wrong release receipt');
+    }
     $job = $receipt->job;
     ensure($receipt->schema === 2 && $receipt->repository === RC_REPO && $receipt->repository_id === RC_REPO_ID
         && $receipt->workflow === RC_WORKFLOW && $receipt->sha === $sha && $receipt->artifact->name === $name

@@ -58,6 +58,10 @@ building; creating an `.app` uses bundled PHP and the macOS `plutil` and `codesi
 Install Composer dependencies in the project beforehand. The packager copies
 the project into `Contents/Resources/app`, omitting `.env` files, VCS state and
 common build outputs, rejects symlinks, and signs the staged plugin libraries and final app.
+Plugin dylibs go in `Contents/Frameworks/plugins`. Public settings, including
+`force-update.json`, go in `Contents/Resources/plugins` and are covered by
+the app signature. Rebuild the app to change them. The launcher selects both
+directories relative to its executable, so moving the signed app is safe.
 
 The native launcher determines its bundle location at runtime, sets
 `SURFACE_AUTOLOAD`, and launches the Rust runtime with the selected PHP entry

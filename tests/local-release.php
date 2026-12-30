@@ -35,7 +35,8 @@ function localPins(string $project, string $sdk, array $pins): void
 
 function localMetadata(string $dir, RcStream $budget): string
 {
-    $release = readJson("$dir/release-index.json")->releases[0];
+    $index = readJson("$dir/release-index.json");
+    $release = $index->releases[0];
     $file = $release->artifacts->{'linux-x64'};
     ensure($file->url === 'surface-sdk-linux-x64.zip', 'Expected a local artifact');
     $path = "$dir/$file->url";
@@ -50,12 +51,17 @@ function localMetadata(string $dir, RcStream $budget): string
     $zip = new ZipArchive();
     ensure($zip->open($path, ZipArchive::RDONLY | ZipArchive::CHECKCONS) === true, 'Corrupt archive');
     try {
-        foreach (rcZipMembers($zip) as [$index]) {
-            rcZipDigest($zip, $index, $budget);
+        foreach (rcZipMembers($zip) as [$member]) {
+            rcZipDigest($zip, $member, $budget);
         }
         foreach (['sdk-version', 'studio/studio-version'] as $key) {
             ensure(trim($zip->getFromName($key)) === $release->version, "Wrong $key");
         }
+        ensure(
+            $zip->getFromName('integration-commit')
+            === (isset($index->integration) ? "$index->integration\n" : false),
+            'Local index and SDK channels differ',
+        );
     } finally {
         $zip->close();
     }
@@ -195,7 +201,7 @@ function localReleaseTest(string $work, string $release, ?string $previous): voi
         chmod("$blocked/$name", 0700);
     }
     $sdk = "$home/Установка SDK";
-    $env = [
+    $env = localUpdateEnvironment($release) + [
         'HOME' => $home,
         'XDG_CACHE_HOME' => "$home/.cache",
         'TMPDIR' => $work,

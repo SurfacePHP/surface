@@ -4,6 +4,11 @@ The target is 1.0.0. A local `-rc.N` build remains a release candidate.
 Read the kit's `versions.json` for the exact SDK, Studio, Go, Dev Client,
 skeleton and plugin versions. Keep its archives and SHA-256 manifest together.
 
+Builds from `ci/v1-integration` are disposable tests identified by commit
+SHA. They keep the previous SDK and Studio version fields for compatibility
+testing. Never distribute them or use them as an update source. The release
+verifier requires the matching candidate branch and rejects integration runs.
+
 ## Version boundaries
 
 - First-party components have independent versions. The SDK and its embedded

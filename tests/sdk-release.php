@@ -190,6 +190,12 @@ $marker = "$sdk/previous-install";
 touch($marker);
 $package = new ZipArchive();
 ensure($package->open("$release/surface-sdk-$target.zip") === true, 'Invalid SDK archive');
+$integration = getenv('GITHUB_REF_NAME') === 'ci/v1-integration' ? getenv('GITHUB_SHA') : null;
+ensure(
+    (readJson($index)->integration ?? null) === $integration
+    && $package->getFromName('integration-commit') === ($integration === null ? false : "$integration\n"),
+    'SDK and index channels differ',
+);
 $withStudio = $package->locateName('studio/start.php') !== false;
 if ($withStudio) {
     $studioVersion = readJson(ROOT . '/scripts/component-versions.json')->studio;

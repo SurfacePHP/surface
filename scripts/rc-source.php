@@ -8,10 +8,25 @@ require_once __DIR__ . '/source-policy.php';
 function validateCandidate(string $branch, object $pins, array $plugins): string
 {
     ensure(preg_match('/^1\.0\.0-rc\.[1-9][0-9]?$/D', $pins->sdk) && $branch === "ci/rc/$pins->sdk", 'Expected exact RC branch');
+    return validatePluginSelection($pins, $plugins);
+}
+
+function validatePluginSelection(object $pins, array $plugins): string
+{
     $public = (array) $pins->plugins;
     ensure(count($plugins) === 84 && count($public) === 84 && !array_diff_assoc(inTreePlugins(), $public)
         && !array_diff(array_keys($public), $plugins), 'Unexpected plugin list');
     return $pins->sdk;
+}
+
+// Integration uses the current compatibility pins. Its builds have a commit
+// identity only and must never pass validateCandidate() for release delivery.
+function validateIntegration(string $branch, string $sha, object $pins, array $plugins): string
+{
+    ensure($branch === 'ci/v1-integration' && preg_match('/^[0-9a-f]{40}$/D', $sha)
+        && $pins->sdk === '1.0.0-rc.6' && $pins->studio === $pins->sdk, 'Wrong integration source or base');
+    validatePluginSelection($pins, $plugins);
+    return "integration-$sha";
 }
 
 if (realpath($argv[0]) !== __FILE__) {
@@ -23,7 +38,16 @@ $plugins = array_diff(scandir(ROOT . '/plugins'), ['.', '..']);
 $embedded = array_map(fn($file) => basename(dirname($file)), glob(ROOT . '/packages/*/composer.json'));
 ensure(count($embedded) === 50 && !array_diff($embedded, array_keys(inTreePlugins())), 'Unexpected in-tree package');
 $plugins = array_merge($plugins, $embedded);
-validateCandidate($argv[1], $pins, $plugins);
+$branch = $argv[1];
+if ($branch === 'ci/v1-integration') {
+    $head = trim(output(['git', 'rev-parse', 'HEAD'], ROOT));
+    ensure(trim(output(['git', 'branch', '--show-current'], ROOT)) === $branch
+        && (!getenv('GITHUB_ACTIONS') || (getenv('GITHUB_SHA') === $head && getenv('GITHUB_REF_NAME') === $branch)),
+        'Wrong integration checkout');
+    $identity = validateIntegration($branch, $head, $pins, $plugins);
+} else {
+    $identity = validateCandidate($branch, $pins, $plugins);
+}
 run(['git', 'diff', '--quiet', '--no-ext-diff', '--'], ROOT);
 $files = output(['git', 'ls-files', '-s', '-z'], ROOT);
 $untracked = output(['git', 'ls-files', '--others', '--exclude-standard', '-z'], ROOT);
@@ -43,4 +67,4 @@ foreach (explode("\0", rtrim($files, "\0")) as $row) {
 foreach (['AGENTS.md', 'apps/surface-go/composer.lock', 'tools/local-dev-client/LICENSE', 'tools/plugin-skeleton/LICENSE'] as $path) {
     ensure(is_file(ROOT . "/$path"), "Missing component: $path");
 }
-echo "Source verified: $pins->sdk, 84 plugins\n";
+echo "Source verified: $identity, 84 plugins\n";

@@ -51,12 +51,17 @@ function verifyMobile(object $report, string $os, int $pass): void
     $portable = require __DIR__ . '/../portable.php';
     ensure(count($portable) === 31 && ($report->portable ?? null) === array_keys($portable), 'Missing portable API results');
     ensure(($report->audio->state ?? null) === 'idle' && ($report->audio->granted ?? null) === false
-        && ($report->pauseError ?? null) === 'invalid-state', 'Unexpected microphone access or idle transition');
+        && ($report->pauseError ?? null) === 'invalid-state' && ($report->resumeError ?? null) === 'invalid-state'
+        && ($report->stopError ?? null) === 'invalid-state' && ($report->startError ?? null) === 'denied'
+        && ($report->cancelAudio ?? null) === false, 'Unexpected microphone access or idle transition');
+    ensure(($report->invalidInputs ?? null) === ['web', 'email', 'phone', 'sms', 'print', 'search', 'reverse', 'timeout'],
+        'Missing input rejection');
     ensure(is_bool($report->geocoder ?? null) && ($report->cancelGeo ?? null) === false
         && is_bool($report->printing ?? null) && ($report->review ?? null) === ($os === 'ios' ? 'storekit' : 'google-play'),
         'Wrong service capabilities');
     verifyGreenPixel($report->crop ?? null);
-    ensure(is_bool($report->sensors->accelerometer ?? null) && is_bool($report->sensors->gyroscope ?? null),
+    ensure(is_bool($report->sensors->accelerometer ?? null) && is_bool($report->sensors->gyroscope ?? null)
+        && ($report->cancelSensors ?? null) === false,
         'Missing sensor inventory');
     $kind = $pass === 1 ? 'accelerometer' : 'gyroscope';
     if ($report->sensors->$kind) {
@@ -68,18 +73,24 @@ function verifyMobile(object $report, string $os, int $pass): void
         ensure(($report->sample ?? null) === 'unavailable', 'Unexpected sensor sample');
     }
     ensure($report->pass === $pass && $report->storage === ($pass === 1 ? 'written' : 'restored and removed')
+        && ($report->cacheCleared ?? null) === ($pass === 2) && ($report->grid ?? null) === 29
         && $report->qr === 'e693a48844d9142afeb65e8173b405f1d4574f52648be0f51c009b018873ad8c',
         'Wrong lifecycle or QR output');
     ensure(($report->zip ?? null) === true && ($report->openssl ?? null) === true
         && ($report->archive ?? null) === hash('sha256', str_repeat("ZIP $pass\0東京\n", 512))
         && ($report->websocket ?? null) === "echo:mobile-$pass" && ($report->untrusted ?? null) === true,
         'Missing ZIP round trip, WSS echo or untrusted certificate rejection');
+    ensure(($report->zipLimit ?? null) === true && ($report->timeout ?? null) === 'upgrading'
+        && ($report->binary ?? null) === bin2hex("$pass\xff\0") && ($report->pong ?? null) === "ping-$pass"
+        && ($report->invalidPing ?? null) === true && ($report->abort ?? null) === 'closed', 'Missing extension checks');
     ensure(($report->csv ?? null) === '24f15c5d9dadc9975e19674851929133ce68f72993d8bc4e06ff9548d09921c4'
         && ($report->pdf ?? null) === 'a6e7e00b672ac1c64a2f03b0d5b542c3a00fbecfb6d4fcdc91c92d988ee6b587'
         && ($report->route ?? null) === '_p~iF~ps|U_ulLnnqC_mqNvxq`@'
+        && ($report->distanceMeters ?? null) === 222390 && ($report->west ?? null) === 270
         && ($report->paths ?? null) === 'verified data, cache and temporary', 'Wrong document, route or paths');
     $zone = $report->zone ?? null;
     ensure(($report->overlap ?? null) === [1730611800, 1730615400] && is_object($zone)
+        && ($report->localTime ?? null) === '2024-01-01 05:45 +05:45'
         && in_array($zone->id ?? null, DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC), true)
         && ($zone->offsetSeconds ?? null) === (new DateTimeZone($zone->id))->getOffset(new DateTimeImmutable('@1704067200')),
         'Invalid system zone or transition');
@@ -87,7 +98,9 @@ function verifyMobile(object $report, string $os, int $pass): void
     ensure(is_object($info) && ($info->id ?? null) === 'dev.surfacephp.probes'
         && ($info->name ?? null) === 'Mobile Probes' && ($info->development ?? null) === true
         && ($info->version ?? null) === ($os === 'android' ? '2.3.1' : '1.0')
-        && ($info->build ?? null) === ($os === 'android' ? 71 : 1), 'Wrong application metadata');
+        && ($info->build ?? null) === ($os === 'android' ? 71 : 1)
+        && ($report->display ?? null) === 'Mobile Probes'
+        && ($report->label ?? null) === ($os === 'android' ? '2.3.1 (71)' : '1.0 (1)'), 'Wrong application metadata');
     ensure(is_string($report->directory ?? null) && str_starts_with($report->directory, '/')
         && strlen($report->directory) > 1, 'Missing application directory');
     $battery = $report->battery;

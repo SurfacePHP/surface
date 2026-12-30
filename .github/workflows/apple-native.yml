@@ -129,6 +129,10 @@ jobs:
           esac
           php scripts/package-sdk-release.php "dist/surface-sdk-macos-$arch" "$target" artifacts/release "$SURFACE_PACKAGE_MODE"
           php tests/sdk-release.php "dist/surface-sdk-macos-$arch" artifacts/release "$SURFACE_PACKAGE_MODE"
+      - name: Verify standalone AppInfo and sixteen installed plugins after relocation
+        if: inputs.candidate
+        shell: pwsh
+        run: ./tests/desktop-export.ps1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

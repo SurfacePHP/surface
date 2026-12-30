@@ -28,7 +28,7 @@ then press Backspace to clear it.
 ```sh
 read -r version digest < install-linux-x64.txt
 cli="${SURFACE_V1_HOME:-$HOME/SurfacePHP-$version}/sdk/surface"
-"$cli" run examples/nsh-shortcut.php
+"$cli" run examples/nsh-shortcut
 ```
 
 ## Create and export an app in Studio

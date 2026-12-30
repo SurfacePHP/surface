@@ -20,12 +20,17 @@ if [[ $# == 1 ]]; then
             --inh-caps=-all --ambient-caps=-all --no-new-privs -- /usr/bin/env -i "${@:3}"
     ' ci "$UID" "$(id -g)" "HOME=$HOME" "PATH=$PATH" "LANG=C.UTF-8" "RUNNER_TEMP=$RUNNER_TEMP" \
         "ANDROID_HOME=$ANDROID_HOME" "JAVA_HOME=$JAVA_HOME" "GITHUB_SHA=$GITHUB_SHA" \
+        "GITHUB_REF_NAME=$GITHUB_REF_NAME" "GITHUB_ACTIONS=$GITHUB_ACTIONS" \
+        "GITHUB_REPOSITORY=$GITHUB_REPOSITORY" "RUNNER_ENVIRONMENT=$RUNNER_ENVIRONMENT" \
         /bin/bash "$0" "$suite" "$(readlink /proc/self/ns/net)"
 fi
 [[ $# == 2 && "$UID" -ne 0 && "$(readlink /proc/self/ns/net)" != "$2" &&
    "$(ip -o link show | cut -d: -f2)" == ' lo' && "$(ip route show)" == '' ]] ||
    { echo 'Expected an isolated, unprivileged loopback namespace' >&2; exit 1; }
 umask 077
+identity=("GITHUB_REF_NAME=$GITHUB_REF_NAME" "GITHUB_ACTIONS=$GITHUB_ACTIONS"
+    "GITHUB_REPOSITORY=$GITHUB_REPOSITORY" "RUNNER_ENVIRONMENT=$RUNNER_ENVIRONMENT")
+unset GITHUB_REF_NAME GITHUB_ACTIONS GITHUB_REPOSITORY RUNNER_ENVIRONMENT
 mkdir observations
 export COMPOSER_DISABLE_NETWORK=1 CARGO_NET_OFFLINE=true
 export OMP_THREAD_LIMIT=1 MAGICK_THREAD_LIMIT=1
@@ -97,6 +102,7 @@ if [[ "$suite" == desktop ]]; then
     php tests/dev-client.php "$SURFACE_INSTALL_DIR" || status=1
     php tests/local-plugins.php "$SURFACE_SDK" || status=1
     php tests/local-version-guard.php "$SURFACE_SDK" || status=1
+    env "${identity[@]}" php tests/local-release.php "$kit" || status=1
     php tests/catalog-baseline.php "$SURFACE_SDK" "$kit" || status=1
     php tests/acceptance.php "$kit" --platform linux --profile cli --profile pairing \
         --profiles-only --report "$PWD/observations/profiles" || status=1

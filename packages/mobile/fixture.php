@@ -10,15 +10,17 @@ function surface_native_call(string $plugin, string $operation, string $payload)
     if ($payload === '[]') {
         $reply = match ([$plugin, $operation]) {
             ['audio_recorder', 'status'] => ['state' => 'idle', 'granted' => false],
-            ['audio_recorder', 'pause'] => 'invalid-state',
+            ['audio_recorder', 'pause'], ['audio_recorder', 'resume'], ['audio_recorder', 'stop'] => 'invalid-state',
+            ['audio_recorder', 'start'] => 'denied',
+            ['audio_recorder', 'cancel'], ['sensors', 'cancel'] => false,
             ['in_app_review', 'backend'] => 'google-play',
             ['sensors', 'available'] => ['accelerometer' => true, 'gyroscope' => true],
             ['geocoding', 'available'], ['printing', 'available'] => true,
             ['geocoding', 'cancel'] => false,
             default => null,
         };
-        if ($reply === 'invalid-state') {
-            return '{"ok":false,"error":"invalid-state"}';
+        if ($reply === 'invalid-state' || $reply === 'denied') {
+            return json_encode(['ok' => false, 'error' => $reply], JSON_THROW_ON_ERROR);
         }
         if ($reply !== null) {
             return json_encode(['ok' => true, 'value' => $reply], JSON_THROW_ON_ERROR);

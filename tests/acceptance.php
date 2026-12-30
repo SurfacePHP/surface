@@ -631,7 +631,7 @@ class Acceptance
                     $this->args['release'],
                     '--previous',
                     $this->args['previous'],
-                ], timeout: 600));
+                ], env: localUpdateEnvironment($this->args['release']), timeout: 600));
                 return ['result' => end($lines)];
             });
         }

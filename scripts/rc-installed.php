@@ -17,19 +17,21 @@ function rcMember(ZipArchive $zip, string $name): string
     }
 }
 
-function rcInstalledInventory(string $kit, object $report): array
+function rcInstalledInventory(string $kit, object $report, bool $stock = false): array
 {
     $sdk = "$kit/surface-sdk-linux-x64.zip";
     $index = readJson("$kit/catalog/catalog.json");
     $packages = rcProfileCatalog($report, "$kit/catalog");
     $pins = readJson(__DIR__ . '/component-versions.json');
     $versions = (array) $pins->plugins + ['dev-client' => $pins->{'dev-client'}];
+    $selection = $stock ? stockGoPackages($versions) : (array) $pins->plugins;
     ensure($index->schema === 1 && $report->schema === 1 && str_starts_with($report->host, 'Linux ')
         && $report->version === $pins->sdk && $index->sdk === $pins->sdk && str_starts_with($report->php, 'PHP 8.5.12 ')
         && $report->sdkSha256 === hash_file('sha256', $sdk) && $report->fixturesSha256 === null
         && count($report->catalogs) === 1 && rcExactMap($report->catalogs[0], ['sha256' => hash_file('sha256', "$kit/catalog/catalog.json"), 'entries' => count($versions)])
         && count($packages) === 85 && rcExactMap((object) array_map(fn($entry) => $entry->version, $packages), $versions)
-        && $report->selection == (object) array_intersect_key($packages, (array) $pins->plugins),
+        && count($selection) === ($stock ? 33 : 84)
+        && $report->selection == (object) array_intersect_key($packages, $selection),
         'Unexpected public SDK, catalog, selection or host');
     foreach (['runner' => 'acceptance.php', 'processRunner' => 'acceptance-process.php', 'androidBuild' => 'android-libraries.php',
         'packageAbi' => 'package-abi.php', 'packageFixture' => 'runtime/package/app.php'] as $key => $name) {
@@ -41,7 +43,7 @@ function rcInstalledInventory(string $kit, object $report): array
     $cli = $commands[1][0];
     $root = dirname($cli);
     $release = $commands[0][3];
-    ensure($install->plugins === 84 && $install->selected === 84 && $install->level === 'runtime'
+    ensure($install->plugins === 84 && $install->selected === count($selection) && $install->level === 'runtime'
         && str_starts_with($root, '/') && basename($root) === 'Установка SDK' && basename($cli) === 'surface'
         && $commands === [['sh', "$release/install.sh", '--from', $release], [$cli, '--version'], [$cli, '--help'],
             ["$root/php.bin", '-n', '-v'], [$cli, 'plugin', 'list']], 'Different installed CLI or missing checks');
@@ -67,7 +69,14 @@ function rcVerifyResults(object $report, array $names): void
     }
 }
 
-function rcProjectCommands(object $tests, string $group, array $selected, array $libs): void
+function rcProjectCommands(object $tests, string $group, array $selected, array $libs, bool $apkBuild = false): void
+{
+    rcProjectCommandSet($tests, $group, $selected, $libs, $apkBuild, null);
+}
+
+// The shipped Linux kit places its scripts under checks/ and the documented
+// Device command requests Linux only. Full SDK profiles always check both mobile targets.
+function rcProjectCommandSet(object $tests, string $group, array $selected, array $libs, bool $apkBuild, ?string $kit): void
 {
     $cli = $tests->install->commands[1]->argv[0];
     $sdk = dirname($cli);
@@ -87,13 +96,28 @@ function rcProjectCommands(object $tests, string $group, array $selected, array 
         $expected['remove'] = [[$cli, 'plugin', 'remove', ...$selected], $features, [...$plugins, 'discover', $project]];
     }
     $admob = in_array('admob', $selected, true);
-    foreach (['android', 'ios'] as $target) {
+    if ($kit !== null) {
+        ensure(!$apkBuild && $selected === match ($group) {
+            'empty' => [], 'device' => ['device'],
+        } && $tests->install->commands[0]->argv === ['sh', "$kit/install.sh", '--from', $kit], 'Wrong Linux kit project');
+    }
+    foreach ($kit === null ? ['android', 'ios'] : [] as $target) {
         $check = [$cli, 'check', $project, '--platform', $target];
         $case = $tests->{"$target/$group"};
-        ensure(!property_exists($case, 'unavailable') && $case->level === 'analysis',
+        $build = $apkBuild && $target === 'android';
+        ensure(!property_exists($case, 'unavailable') && $case->level === ($build ? 'build' : 'analysis'),
             "Unexpected mobile restriction: $target/$group");
         $config = $target === 'android' ? [...$plugins, 'discover', $project] : [...$php, "$sdk/mobile.php", 'ios-link', $project];
         $expected[$target] = [...($admob ? [$check] : []), $check, $config];
+        if ($build) {
+            $apk = dirname($project) . "/$group.apk";
+            $tools = dirname($case->commands[count($expected[$target]) + 1]->argv[0] ?? '');
+            ensure(str_starts_with($tools, '/') && str_ends_with($tools, '/build-tools/36.0.0')
+                && rcPath(substr($tools, 1)) === substr($tools, 1), 'Different Android build tools');
+            array_push($expected[$target], [$cli, 'build', $project, $apk, '--platform', 'android'],
+                ["$tools/apksigner", 'verify', $apk], ["$tools/aapt", 'dump', 'badging', $apk],
+                ["$tools/aapt", 'dump', 'permissions', $apk], ["$tools/aapt", 'dump', 'xmltree', $apk, 'AndroidManifest.xml']);
+        }
     }
     foreach ($expected as $target => $wanted) {
         $calls = $tests->{"$target/$group"}->commands;
@@ -114,7 +138,8 @@ function rcProjectCommands(object $tests, string $group, array $selected, array 
                 $name = "libsurface_plugin_$plugin.so";
                 ensure(rcPhpBinary(array_shift($args)) && in_array($args, [
                     ['-d', 'ffi.enable=1'], ['-d', 'extension=ffi.so', '-d', 'ffi.enable=1'],
-                ], true) && str_ends_with($script, '/tests/package-abi.php') && $lib === "$bundle/lib/plugins/$name"
+                ], true) && ($kit === null ? str_ends_with($script, '/tests/package-abi.php') : $script === "$kit/checks/package-abi.php")
+                    && $lib === "$bundle/lib/plugins/$name"
                     && isset($libs["linux/$name"]) && !isset($seen[$name]), 'Unexpected ABI probe');
                 $seen[$name] = true;
             }
@@ -123,9 +148,39 @@ function rcProjectCommands(object $tests, string $group, array $selected, array 
     }
 }
 
-function rcPublicProjects(string $kit, object $report): array
+function rcStockApk(object $row, array $metadata, string $version, string $runtime): void
 {
-    [, $packages, $assets] = rcInstalledInventory($kit, $report);
+    $permissions = ['android.permission.INTERNET'];
+    foreach ($metadata as $spec) {
+        array_push($permissions, ...($spec->android->permissions ?? []));
+    }
+    foreach (['push' => 'POST_NOTIFICATIONS', 'speech' => 'RECORD_AUDIO'] as $name => $permission) {
+        if (isset($metadata[$name])) {
+            $permissions[] = "android.permission.$permission";
+        }
+    }
+    $permissions = array_unique($permissions);
+    sort($permissions);
+    ensure($row->level === 'build' && $row->versionName === $version && $row->versionCode === androidVersionCode($version)
+        && $row->compressedRuntimeSha256 === $runtime && rcHash($row->apkSha256)
+        && is_int($row->bytes) && $row->bytes > 0 && is_int($row->dexCount) && $row->dexCount > 0
+        && $row->services === (int) isset($metadata['background-tasks']) && $row->permissions === $permissions
+        && $row->mergedPermissions === [] && rcExactMap($row->extraJni, ['arm64-v8a' => [], 'x86_64' => []]),
+        'Unexpected APK, merged permissions, services or JNI libraries');
+}
+
+// The full source matrix checks every mobile configuration. The separate Go
+// matrix actually builds and verifies each APK, including empty and combined.
+function rcPublicProjects(string $kit, object $report, bool $apkBuild = false): array
+{
+    [$sdk, $packages, $assets] = rcInstalledInventory($kit, $report, $apkBuild);
+    $runtime = $apks = [];
+    if ($apkBuild) {
+        $zip = apkFile($sdk);
+        $runtime = rcAndroidRuntime($zip);
+        $zip->close();
+        $fingerprint = androidRuntimeDigest($runtime);
+    }
     $public = array_keys((array) $report->selection);
     sort($public);
     $groups = ['empty' => []];
@@ -134,7 +189,9 @@ function rcPublicProjects(string $kit, object $report): array
     }
     $groups['combined'] = $public;
     ensure(rcExactMap($report->projects, $groups) && $report->targets === ['linux', 'android', 'ios']
-        && $report->assetHashes == new stdClass() && $report->androidRuntime == new stdClass(), 'Different project matrix');
+        && $report->assetHashes == new stdClass() && is_object($report->androidRuntime)
+        && array_map(static fn(object $lib) => (array) $lib, (array) $report->androidRuntime) === $runtime,
+        'Different project matrix');
     $tests = $report->tests;
     $expected = ['install'];
     $ios = [];
@@ -144,7 +201,11 @@ function rcPublicProjects(string $kit, object $report): array
                 continue;
             }
             $key = "$target/$group";
-            $level = in_array($target, ['android', 'ios'], true) ? 'analysis' : 'runtime';
+            $level = match ($target) {
+                'android' => $apkBuild ? 'build' : 'analysis',
+                'ios' => 'analysis',
+                default => 'runtime',
+            };
             ensure($tests->$key->level === $level, "Wrong observation level: $key");
             $expected[] = $key;
         }
@@ -180,11 +241,17 @@ function rcPublicProjects(string $kit, object $report): array
         ensure(rcExactMap($android->registry, $registry)
             && $android->native === $native && $android->id === 'dev.surfacephp.test.p' . str_replace('-', '', $group)
             && rcExactMap($tests->{"ios/$group"}->sources, $sources), "Different platform inputs: $group");
-        rcProjectCommands($tests, $group, $selected, $libs);
+        rcProjectCommands($tests, $group, $selected, $libs, $apkBuild);
+        if ($apkBuild) {
+            rcStockApk($android, $meta, $report->version, $fingerprint);
+            ensure(!in_array($android->apkSha256, $apks, true), 'Reused a project APK');
+            $apks[$group] = $android->apkSha256;
+        }
     }
     rcVerifyResults($report, $expected);
     return ['projects' => count($groups), 'cases' => count($expected), 'standalone' => count($groups),
-        'iosSources' => count($ios), 'mobileConfigurations' => 2 * count($groups)];
+        'iosSources' => count($ios), 'mobileConfigurations' => 2 * count($groups)]
+        + ($apkBuild ? ['apks' => $apks, 'runtime' => $fingerprint] : []);
 }
 
 function rcIdle(object $result, string $sdk): object

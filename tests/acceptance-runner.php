@@ -9,6 +9,7 @@ require_once __DIR__ . '/macos-probes.php';
 require_once __DIR__ . '/ios-probes.php';
 require_once __DIR__ . '/windows-assets.php';
 require_once __DIR__ . '/kit-instructions.php';
+require_once __DIR__ . '/local-release.php';
 
 function refused(Closure $action, string $phrase = ''): void
 {
@@ -163,6 +164,48 @@ function runFixture(string $name, Closure $test): void
 }
 
 umask(0077);
+runFixture('isolated update identity and local ZIP marker', function ($root) {
+    $sha = str_repeat('a', 40);
+    $producer = [
+        'GITHUB_ACTIONS' => 'true',
+        'RUNNER_ENVIRONMENT' => 'github-hosted',
+        'GITHUB_REPOSITORY' => 'SurfacePHP/surface',
+        'GITHUB_REF_NAME' => 'ci/v1-integration',
+        'GITHUB_SHA' => $sha,
+    ];
+    $extra = ['GH_TOKEN' => 'test', 'GITHUB_ENV' => 'unused', 'SURFACE_RELEASE_INDEX' => 'file:///other'];
+    ensure(hostedUpdateIdentity($sha, $extra + $producer) === $producer, 'Unexpected updater environment');
+    foreach (array_keys($producer) as $key) {
+        $missing = $producer;
+        unset($missing[$key]);
+        refused(fn() => hostedUpdateIdentity($sha, $missing), 'matching hosted producer');
+        refused(fn() => hostedUpdateIdentity($sha, [$key => 'other'] + $producer), 'matching hosted producer');
+    }
+    $file = 'surface-sdk-linux-x64.zip';
+    $version = '1.0.0-rc.1';
+    fixtureArchive("$root/$file", [
+        'sdk-version' => "$version\n",
+        'studio/studio-version' => "$version\n",
+        'integration-commit' => "$sha\n",
+    ]);
+    $hash = hash_file('sha256', "$root/$file");
+    file_put_contents("$root/install-linux-x64.txt", "$version $hash\n");
+    $index = [
+        'schema' => 1,
+        'releases' => [[
+            'version' => $version,
+            'artifacts' => ['linux-x64' => ['url' => $file, 'sha256' => $hash]],
+        ]],
+    ];
+    $path = "$root/release-index.json";
+    writeJson($path, $index);
+    ensure(localUpdateEnvironment($root) === [], 'Ordinary update inherited hosted variables');
+    refused(fn() => localMetadata($root, new RcStream()), 'channels differ');
+    writeJson($path, $index + ['integration' => str_repeat('b', 40)]);
+    refused(fn() => localMetadata($root, new RcStream()), 'channels differ');
+    writeJson($path, $index + ['integration' => $sha]);
+    ensure(localMetadata($root, new RcStream()) === $version, 'Rejected matching SDK marker');
+});
 runFixture('iOS link lists and pinned XCFrameworks', function ($root) {
     $sha = str_repeat('a', 64);
     $url = 'https://example.org/Ads.zip';
@@ -800,5 +843,5 @@ runFixture('exit codes', function ($root) {
     );
 });
 $count = fixtureCount();
-ensure($count === 29, 'Incomplete acceptance self-test suite');
+ensure($count === 30, 'Incomplete acceptance self-test suite');
 echo "$count acceptance runner tests passed\n";

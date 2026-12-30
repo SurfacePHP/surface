@@ -4,6 +4,9 @@ set -euo pipefail
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 work="${SURFACE_ANDROID_TEST_WORK:-$root/.surface/android}"
 mkdir -p -- "$work"
+if [[ "${1:-}" == window || "${1:-}" == adaptive ]]; then
+    export SURFACE_ANDROID_EPHEMERAL=1
+fi
 if [[ "${1:-}" == providers || "${1:-}" == checks ]]; then
     export SURFACE_ANDROID_EPHEMERAL=1
     mkdir -p "$work"

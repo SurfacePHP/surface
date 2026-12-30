@@ -27,7 +27,15 @@ pub(crate) fn shutdown() {
 
 pub(crate) fn configure() -> Option<&'static Path> {
     PLUGIN_DIRECTORY
-        .get_or_init(|| std::env::var_os("SURFACE_PLUGIN_DIR").map(PathBuf::from))
+        .get_or_init(|| {
+            // The macOS bundle launcher separates signed dylibs from settings.
+            // Preview and CLI checks still use a single staging directory.
+            #[cfg(target_os = "macos")]
+            if let Some(dir) = std::env::var_os("SURFACE_MACOS_PLUGIN_LIBRARIES") {
+                return Some(PathBuf::from(dir));
+            }
+            std::env::var_os("SURFACE_PLUGIN_DIR").map(PathBuf::from)
+        })
         .as_deref()
 }
 

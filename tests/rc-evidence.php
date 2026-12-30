@@ -359,6 +359,62 @@ function rcTestProjects(): void
         rcRefuse($checkMobile);
         unset($case->unavailable);
     }
+    $android = $tests->{'android/combined'};
+    $android->level = 'build';
+    $apk = dirname($project) . '/combined.apk';
+    $tools = '/opt/android-sdk/build-tools/36.0.0';
+    foreach ([
+        [$cli, 'build', $project, $apk, '--platform', 'android'],
+        ["$tools/apksigner", 'verify', $apk],
+        ["$tools/aapt", 'dump', 'badging', $apk],
+        ["$tools/aapt", 'dump', 'permissions', $apk],
+        ["$tools/aapt", 'dump', 'xmltree', $apk, 'AndroidManifest.xml'],
+    ] as $args) {
+        $android->commands[] = rcTestCommand($args);
+    }
+    $checkApk = fn() => rcProjectCommands($tests, 'combined', $selected, $libs, true);
+    $checkApk();
+    rcRefuse($checkMobile);
+    rcMutation($checkApk, $android, 'commands', array_slice($android->commands, 0, -1));
+    rcMutation($checkApk, $android->commands[4], 'argv', ["$tools/apksigner", 'verify', '/tmp/other.apk']);
+    rcMutation($checkApk, $android->commands[5], 'argv', ["$tools/aapt", 'dump', 'permissions', $apk]);
+    $runtime = str_repeat('2', 64);
+    $version = '1.0.0-rc.6';
+    $metadata = ['background-tasks' => new stdClass(), 'push' => new stdClass(), 'speech' => new stdClass()];
+    $receipt = (object) [
+        'level' => 'build',
+        'versionName' => $version,
+        'versionCode' => androidVersionCode($version),
+        'compressedRuntimeSha256' => $runtime,
+        'apkSha256' => str_repeat('f', 64),
+        'bytes' => 100,
+        'dexCount' => 1,
+        'services' => 1,
+        'permissions' => [
+            'android.permission.INTERNET',
+            'android.permission.POST_NOTIFICATIONS',
+            'android.permission.RECORD_AUDIO',
+        ],
+        'mergedPermissions' => [],
+        'extraJni' => (object) ['arm64-v8a' => [], 'x86_64' => []],
+    ];
+    $checkStock = fn() => rcStockApk($receipt, $metadata, $version, $runtime);
+    $checkStock();
+    foreach ([
+        'versionCode' => 1,
+        'versionName' => '0.0.0',
+        'level' => 'analysis',
+        'compressedRuntimeSha256' => $receipt->apkSha256,
+        'apkSha256' => '',
+        'bytes' => 0,
+        'dexCount' => 0,
+        'services' => 0,
+        'permissions' => array_slice($receipt->permissions, 1),
+        'mergedPermissions' => ['android.permission.READ_CONTACTS'],
+        'extraJni' => (object) ['x86_64' => []],
+    ] as $field => $value) {
+        rcMutation($checkStock, $receipt, $field, $value);
+    }
     $child = rcTestCommand(['sh', 'test.sh']);
     $install = (object) ['commands' => [$child], 'status' => 'PASS'];
     $report = (object) ['tests' => (object) compact('install'), 'counts' => (object) ['PASS' => 1]];

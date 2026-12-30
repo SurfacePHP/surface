@@ -22,6 +22,15 @@ rcRefuse(fn() => rcMobileResources($mobile + ['android/assets/probe-ca.txt' => '
 $path = "$work/sdk.zip";
 $input = ['studio/start.php' => 'test data', 'surface' => 'test data'];
 rcFixtureZip($path, $input);
+$commit = str_repeat('a', 40);
+verifySdkChannel(apkFile($path), null);
+rcRefuse(fn() => verifySdkChannel(apkFile($path), $commit));
+$marked = "$work/integration.zip";
+rcFixtureZip($marked, $input + ['integration-commit' => "$commit\n"]);
+verifySdkChannel(apkFile($marked), $commit);
+rcRefuse(fn() => verifySdkChannel(apkFile($marked), null));
+rcRefuse(fn() => verifySdkChannel(apkFile($marked), str_repeat('b', 40)));
+rcRefuse(fn() => verifySdkChannel(apkFile($marked), 'HEAD'));
 [$hashes, $bytes] = rcArchiveFiles(apkFile($path));
 ensure(
     $bytes === 18 && $hashes === array_fill_keys(array_keys($input), hash('sha256', 'test data')),

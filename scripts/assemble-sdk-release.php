@@ -34,6 +34,7 @@ foreach ($targets as $job => $target) {
         $zip->open("$dir/$name", ZipArchive::CHECKCONS) === true && trim($zip->getFromName('sdk-version')) === $version,
         "Invalid $name",
     );
+    ensure($zip->locateName('integration-commit') === false, 'Integration builds cannot be distributed');
     for ($i = 0; $i < $zip->numFiles; ++$i) {
         $item = $zip->statIndex($i);
         $stream = $zip->getStreamIndex($i);

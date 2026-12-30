@@ -51,7 +51,16 @@ function waitForProtection(bool $enabled): void
     );
 }
 
-function windowTest(): void
+// On Android 15 a fresh insertion can miss the first Window Extensions
+// callback even in a plain Java Activity. Keep an empty override (no fold)
+// throughout the test and observe each change exactly once.
+function clearGeometry(): void
+{
+    deviceShell('settings', 'put', 'global', 'display_features', "''");
+    ensure(deviceShell('settings', 'get', 'global', 'display_features') === '', 'Hinge not cleared');
+}
+
+function windowTest(string $pid): void
 {
     locate('Ready', 'initial');
     tap(...button(0, 'Dim'));
@@ -68,21 +77,23 @@ function windowTest(): void
     tap(...$protect);
     waitForProtection(false);
     button(1, 'Protect');
-    $hinge = 'hinge-[530,0,550,2400]-flat';
-    deviceShell('settings', 'put', 'global', 'display_features', $hinge);
-    ensure(deviceShell('settings', 'get', 'global', 'display_features') === $hinge, 'Hinge setting missing');
-    try {
-        $display = locate('Display', 'panes');
-    } catch (RuntimeException $error) {
-        if ($error->getMessage() !== 'Timed out: Missing Display') {
-            throw $error;
+    $cycles = [];
+    foreach ([0, 0, 250, 1000, 2000, 5000] as $index => $idleMs) {
+        if ($idleMs) {
+            usleep($idleMs * 1000);
         }
-        $same = hash_file('sha256', ARTIFACTS . '/Protect.png') === hash_file('sha256', ARTIFACTS . '/panes.png');
-        writeJson(ARTIFACTS . ($same ? '/hinge-unchanged.json' : '/hinge-unreadable.json'), ['status' => 'FAIL']);
-        throw $error;
+        $start = hrtime(true);
+        $display = openHinge();
+        $splitMs = (hrtime(true) - $start) / 1e6;
+        $start = hrtime(true);
+        clearGeometry();
+        // The centre of the Protect button is in the gap when split.
+        button(1, 'Protect');
+        $singleMs = (hrtime(true) - $start) / 1e6;
+        ensure(deviceShell('pidof', PACKAGE) === $pid, 'Process changed during fold');
+        $cycles[] = compact('index', 'idleMs', 'display', 'splitMs', 'singleMs', 'pid');
+        writeJson(ARTIFACTS . '/cycles.json', $cycles);
     }
-    ensure($display[0] > 550, 'Detail crossed hinge');
-    deviceShell('settings', 'delete', 'global', 'display_features');
     tap(...button(2, 'Mini'));
     until(
         function () {
@@ -99,17 +110,49 @@ function windowTest(): void
     capture('pip');
 }
 
+function openHinge(): array
+{
+    $hinge = 'hinge-[530,0,550,2400]-flat';
+    deviceShell('settings', 'put', 'global', 'display_features', $hinge);
+    ensure(deviceShell('settings', 'get', 'global', 'display_features') === $hinge, 'Hinge setting missing');
+    try {
+        $display = locate('Display', 'panes');
+    } catch (RuntimeException $error) {
+        if ($error->getMessage() !== 'Timed out: Missing Display') {
+            throw $error;
+        }
+        $same = hash_file('sha256', ARTIFACTS . '/Protect.png') === hash_file('sha256', ARTIFACTS . '/panes.png');
+        writeJson(ARTIFACTS . ($same ? '/hinge-unchanged.json' : '/hinge-unreadable.json'), ['status' => 'FAIL']);
+        throw $error;
+    }
+    ensure($display[0] > 550, 'Detail crossed hinge');
+    return $display;
+}
+
+ensure(
+    in_array($example, ['adaptive', 'window'], true)
+    && $serial === 'emulator-5560'
+    && $port === '5038'
+    && getenv('SURFACE_ANDROID_EPHEMERAL') === '1'
+    && deviceShell('getprop', 'ro.kernel.qemu') === '1'
+    && deviceShell('settings', 'get', 'global', 'display_features') === 'null'
+    && !preg_match('/^display_features=/m', deviceShell('settings', 'list', 'global')),
+    'Use a fresh disposable emulator with no display override',
+);
 adb('install', '-r', $apk);
 $ime = 'show_ime_with_hard_keyboard';
 $original = deviceShell('settings', 'get', 'secure', $ime);
-$features = deviceShell('settings', 'get', 'global', 'display_features');
 try {
+    clearGeometry();
     deviceShell('am', 'start', '-W', '-n', ACTIVITY);
+    $pid = deviceShell('pidof', PACKAGE);
+    ensure(ctype_digit($pid), 'Missing app process');
+    writeJson(ARTIFACTS . '/start.json', ['start' => '', 'pid' => $pid]);
     if ($example === 'window') {
-        windowTest();
+        windowTest($pid);
         return;
     }
-    locate('compact');
+    locate('compact', 'initial-empty', absent: ['fold', 'hinge', 'halfopened']);
     locate('Portrait', 'portrait');
     foreach ([
         [2, 'awake',     'sleep'],
@@ -137,16 +180,23 @@ try {
     locate('hinge');
     deviceShell('settings', 'put', 'global', 'display_features', 'fold-[540,0,540,2400]-half-opened');
     locate('halfOpened', 'fold');
-    deviceShell('settings', 'delete', 'global', 'display_features');
+    clearGeometry();
     locate('compact', 'unfolded', absent: ['fold', 'hinge', 'halfopened']);
 } finally {
-    foreach ([
-        ['global', 'display_features', $features],
-        ['secure', $ime,               $original],
-    ] as [$scope, $key, $value]) {
-        deviceShell('settings', ...$value === 'null' ? ['delete', $scope, $key] : ['put', $scope, $key, $value]);
+    try {
+        deviceShell('settings', 'delete', 'global', 'display_features');
+        $restored = deviceShell('settings', 'get', 'global', 'display_features') === 'null'
+            && !preg_match('/^display_features=/m', deviceShell('settings', 'list', 'global'));
+        ensure($restored, 'Display override was not removed');
+        if (isset($pid)) {
+            $endPid = deviceShell('pidof', PACKAGE);
+            writeJson(ARTIFACTS . '/start.json', ['start' => '', 'pid' => $pid, 'endPid' => $endPid, 'restored' => true]);
+            ensure($endPid === $pid, 'Process changed during the test');
+        }
+    } finally {
+        deviceShell('settings', ...$original === 'null' ? ['delete', 'secure', $ime] : ['put', 'secure', $ime, $original]);
+        deviceShell('wm', 'user-rotation', 'free');
+        deviceShell('am', 'force-stop', PACKAGE);
+        file_put_contents(ARTIFACTS . '/logcat.txt', adb('logcat', '-d', '-s', 'SurfacePHP', 'AndroidRuntime'));
     }
-    deviceShell('wm', 'user-rotation', 'free');
-    deviceShell('am', 'force-stop', PACKAGE);
-    file_put_contents(ARTIFACTS . '/logcat.txt', adb('logcat', '-d', '-s', 'SurfacePHP', 'AndroidRuntime'));
 }

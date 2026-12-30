@@ -220,6 +220,12 @@ function verifyRuntime(ZipArchive $apk, array $expected): ?string
     foreach (RUNTIME_LIBS as $name) {
         ensure(runtimeLibrary($apk, $name) === $expected[$name], "Changed payload: $name");
     }
+    return androidRuntimeDigest($expected);
+}
+
+function androidRuntimeDigest(array $expected): string
+{
+    ensure(array_keys($expected) === RUNTIME_LIBS, 'Incomplete Android runtime');
     // Preserve the canonical, space-separated fingerprint of older build receipts.
     $json = json_encode($expected, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
     return hash('sha256', str_replace([',', ':'], [', ', ': '], $json));

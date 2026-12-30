@@ -102,6 +102,14 @@ if ($withStudio) {
 }
 $name = "surface-sdk-$target.zip";
 $files = iterator_to_array(filesIn(realpath($sdk)));
+ensure(!isset($files['integration-commit']), 'Cannot repackage an integration SDK');
+$integration = null;
+if (getenv('GITHUB_REF_NAME') === 'ci/v1-integration') {
+    $integration = getenv('GITHUB_SHA');
+    ensure(getenv('GITHUB_REPOSITORY') === 'SurfacePHP/surface'
+        && is_string($integration) && preg_match('/^[0-9a-f]{40}$/D', $integration)
+        && trim(output(['git', 'rev-parse', 'HEAD'], ROOT)) === $integration, 'Unknown integration commit');
+}
 ensure(!file_exists("$sdk/studio") && !isset($files['studio.sha256']), 'Package a clean SDK without installed Studio');
 if ($catalog = getenv('SURFACE_LOCAL_CATALOG')) {
     $index = "$catalog/catalog.json";
@@ -128,6 +136,10 @@ if ($catalog = getenv('SURFACE_LOCAL_CATALOG')) {
 }
 $zip = new ZipArchive();
 ensure($zip->open("$out/$name", ZipArchive::CREATE | ZipArchive::OVERWRITE) === true, "Cannot create $name");
+if ($integration !== null) {
+    ensure($zip->addFromString('integration-commit', "$integration\n"), 'Cannot mark integration build');
+    $zip->setExternalAttributesName('integration-commit', ZipArchive::OPSYS_UNIX, 0100644 << 16);
+}
 if ($catalog) {
     ensure($zip->addFromString('catalog.sha256', hash('sha256', $data) . "\n"), 'Cannot pin local catalog');
 }
@@ -213,6 +225,7 @@ $hash = hash_file('sha256', "$out/$name");
 file_put_contents("$out/install-$target.txt", "$version $hash\n");
 writeJson("$out/release-index.json", [
     'schema' => 1,
+    ...($integration === null ? [] : ['integration' => $integration]),
     'releases' => [[
         'version' => $version,
         'artifacts' => [$target => ['url' => $name, 'sha256' => $hash]],

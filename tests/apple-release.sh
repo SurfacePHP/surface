@@ -43,6 +43,46 @@ case "$mode" in
         if "$sdk/surface" build templates --platform macos --format ipa; then exit 1; fi
         unset SURFACE_MACOS_LABEL
         root="$(cd "$(dirname "$0")/.." && pwd -P)"
+        if [[ -n "${SURFACE_LOCAL_CATALOG:-}" ]]; then
+            # Cover the RC.6 signing failure with real dylibs, both kinds of
+            # public settings, and all three formats. Verify the sealed bytes.
+            mkdir -p "$work/updates/vendor/composer"
+            cp "$root/templates/app.php" "$work/updates/app.php"
+            cat > "$work/updates/vendor/composer/installed.json" <<'JSON'
+{"packages":[
+  {"name":"surfacephp/force-update","extra":{"surfacephp":{"plugin":"force_update"}}},
+  {"name":"surfacephp/device","extra":{"surfacephp":{"plugin":"device","desktopSettings":["origin"]}}}
+]}
+JSON
+            verify_settings() {
+                local code="$1/Contents/Frameworks/plugins" resources="$1/Contents/Resources/plugins"
+                codesign --verify --deep --strict "$1"
+                [[ -f "$code/libsurface_plugin_force_update.dylib" && -f "$code/libsurface_plugin_device.dylib" ]]
+                [[ "$(find "$code" -type f | wc -l)" -eq 2 ]]
+                [[ "$(plutil -extract build raw -o - "$resources/force-update.json")" == 42 ]]
+                [[ "$(plutil -extract url raw -o - "$resources/force-update.json")" == https://example.org/update ]]
+                [[ "$(plutil -extract origin raw -o - "$resources/device.settings.json")" == https://example.org ]]
+            }
+            for format in app dmg pkg; do
+                SURFACE_PLUGIN_CACHE="$root/.surface/plugins" SURFACE_MACOS_LABEL=Updates \
+                    SURFACE_UPDATE_URL=https://example.org/update SURFACE_DEVICE_ORIGIN=https://example.org \
+                    "$sdk/surface" build "$work/updates" "$work/Updates.$format" --format "$format"
+            done
+            verify_settings "$work/Updates.app"
+            hdiutil attach -readonly -nobrowse -mountpoint "$work/updates-mount" "$work/Updates.dmg"
+            trap 'hdiutil detach "$work/updates-mount" || exit 1; rm -rf -- "$work"' EXIT
+            verify_settings "$work/updates-mount/Updates.app"
+            hdiutil detach "$work/updates-mount"
+            trap 'rm -rf -- "$work"' EXIT
+            pkgutil --expand-full "$work/Updates.pkg" "$work/updates-expanded"
+            verify_settings "$work/updates-expanded/Payload/Updates.app"
+            echo '{"build":"43"}' > "$work/Updates.app/Contents/Resources/plugins/force-update.json"
+            if codesign --verify --deep --strict "$work/Updates.app"; then
+                echo 'Tampered settings accepted' >&2
+                exit 1
+            fi
+            echo 'PASS signed settings: APP, DMG, PKG, tampering rejected'
+        fi
         mkdir -p "$work/project/vendor/composer"
         touch "$work/project/app.php"
         cat > "$work/project/vendor/composer/installed.json" <<'JSON'

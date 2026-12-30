@@ -363,6 +363,111 @@ fn load_window_options(entry: &Path) -> Result<nsh_backend::MainWindowOptions, S
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+fn desktop_app_info(assets: &Path) -> Option<String> {
+    // Only read the host's own export. A project run from source (including
+    // one with an unrelated app-info.json) must not inherit package metadata.
+    let exe = std::env::current_exe().ok()?;
+    #[cfg(target_os = "macos")]
+    let root = exe.parent()?.parent()?.join("Resources");
+    #[cfg(not(target_os = "macos"))]
+    let root = exe.parent()?;
+    read_desktop_info(&root, assets, &std::env::var("SURFACE_APP_ID").ok()?)
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+fn read_desktop_info(root: &Path, assets: &Path, id: &str) -> Option<String> {
+    use std::io::Read;
+
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct DesktopInfo {
+        id: String,
+        name: String,
+        version: String,
+        build: i64,
+        #[serde(rename = "development")]
+        _development: bool,
+    }
+
+    let project = root.join("app");
+    if !project.symlink_metadata().ok()?.is_dir() || project.canonicalize().ok()? != assets {
+        return None;
+    }
+    let file = root.join("app-info.json");
+    let meta = file.symlink_metadata().ok()?;
+    const MAX_BYTES: u64 = 32 * 1024;
+    if !meta.is_file() || meta.len() > MAX_BYTES {
+        return None;
+    }
+    let mut json = String::new();
+    let size = std::fs::File::open(file)
+        .ok()?
+        .take(MAX_BYTES + 1)
+        .read_to_string(&mut json)
+        .ok()?;
+    if size as u64 != meta.len() {
+        return None;
+    }
+    let info: DesktopInfo = serde_json::from_str(&json).ok()?;
+    if info.id != id
+        || info.build < 1
+        || [&info.id, &info.name, &info.version]
+            .iter()
+            .any(|s| s.trim().is_empty() || s.chars().any(|c| c < ' '))
+    {
+        return None;
+    }
+    Some(json)
+}
+
+#[cfg(all(test, any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+#[test]
+fn desktop_info_is_scoped_to_a_complete_native_export() {
+    use std::fs;
+
+    let root = std::env::temp_dir().join(format!("surface-info-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    fs::create_dir(root.join("app")).unwrap();
+    let assets = root.join("app").canonicalize().unwrap();
+    let file = root.join("app-info.json");
+    let valid = r#"{"id":"dev.example","name":"Test Ω","version":"1.2.3","build":42,"development":false}"#;
+    let read = || read_desktop_info(&root, &assets, "dev.example");
+    fs::write(assets.join("app-info.json"), valid).unwrap();
+    assert_eq!(read(), None);
+    fs::write(&file, valid).unwrap();
+    assert_eq!(read().as_deref(), Some(valid));
+    assert_eq!(read_desktop_info(&root, &assets, "dev.other"), None);
+    assert_eq!(read_desktop_info(&root, &root, "dev.example"), None);
+    for bad in [
+        String::from("{"),
+        valid.replace("42", "0"),
+        valid.replace("42", "-1"),
+        valid.replace("42", "9223372036854775808"),
+        valid.replace("42", "\"42\""),
+        valid.replace("false", "null"),
+        valid.replace("false", "\"false\""),
+        valid.replace("Test Ω", "  "),
+        valid.replace("1.2.3", "\\u0000"),
+        valid.replace("42", "42,\"build\":42"),
+        valid.replace("42", "42,\"other\":null"),
+        valid.replace("Test Ω", &"X".repeat(32768)),
+    ] {
+        fs::write(&file, bad).unwrap();
+        assert_eq!(read(), None);
+    }
+    fs::remove_file(&file).unwrap();
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(assets.join("app-info.json"), &file).unwrap();
+        assert_eq!(read(), None);
+        fs::remove_file(&file).unwrap();
+    }
+    fs::create_dir(&file).unwrap();
+    assert_eq!(read(), None);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 fn run_app(path: &Path) -> Result<ExitCode, String> {
     let path = path.canonicalize().map_err(|e| e.to_string())?;
     let mut options = load_window_options(&path)?;
@@ -389,6 +494,7 @@ fn run_app(path: &Path) -> Result<ExitCode, String> {
             });
         }
     }
+    let info = desktop_app_info(&assets);
     let (initial, dispatcher, worker) = start_runtime(path)?;
     let window = WindowConfig::deserialize(&initial["window"]).map_err(|e| e.to_string())?;
     // NSH opens the app's first window separately from the platform host.
@@ -400,6 +506,10 @@ fn run_app(path: &Path) -> Result<ExitCode, String> {
     )
     .main_window(options);
     drop(initial);
+    let root = match info {
+        Some(json) => root.app_info_json(&json),
+        None => root,
+    };
     let code = platform::run_app(
         platform::AppSource::Rust(root),
         platform::AppOptions {

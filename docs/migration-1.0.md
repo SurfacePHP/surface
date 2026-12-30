@@ -4,6 +4,19 @@ Use a copy of your app and a new SDK directory first. The local channel
 contains prerelease packages. Keep the old SDK, its release folder and
 the previous app build until you have verified your data and rollback.
 
+## Rebuilding native desktop exports
+
+Keep the application ID stable across updates. Set `SURFACE_APP_LABEL`,
+`SURFACE_APP_VERSION` and `SURFACE_APP_BUILD` before building. Use a positive
+integer for the build number (default `1`). The macOS label and ID overrides
+are listed below. `AppInfo::current()` reads the exported values; use a
+fallback for `null` in source previews and earlier builds.
+
+On macOS, rebuild the entire application to update public settings. The
+launcher points `SURFACE_PLUGIN_DIR` at `Contents/Resources/plugins` so
+existing settings readers continue to work. Adding JSON next to a signed
+library or editing an installed resource can invalidate the app signature.
+
 ## Moving an offline project to RC.6
 
 Back up the project and keep the previous SDK, catalog and companion files

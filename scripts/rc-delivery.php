@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/rc-installed.php';
 require_once __DIR__ . '/rc-artifacts.php';
+require_once __DIR__ . '/rc-desktop.php';
 require_once ROOT . '/platform/macos/stage-ios.php';
 
 const RC_TARGETS = ['linux-x64' => 'linux-sdk', 'windows-x64' => 'windows-sdk', 'macos-arm64' => 'macos-native-smoke'];
@@ -137,9 +138,20 @@ function rcBuilder(string $archive, array $expected): void
     }
 }
 
-function rcSdkContents(string $sdk, string $target, object $pins, string $catalog): array
+function verifySdkChannel(ZipArchive $zip, ?string $integration): void
+{
+    $marker = $zip->getFromName('integration-commit');
+    if ($integration === null) {
+        ensure($marker === false, 'Integration SDK cannot be released');
+    } else {
+        ensure(preg_match('/^[a-f0-9]{40}$/D', $integration) && $marker === "$integration\n", 'Different integration SDK');
+    }
+}
+
+function rcSdkContents(string $sdk, string $target, object $pins, string $catalog, ?string $integration = null): array
 {
     $zip = apkFile($sdk);
+    verifySdkChannel($zip, $integration);
     [$entries, $bytes] = rcArchiveFiles($zip);
     checkSourceZip($sdk, pace: (new RcStream())->pace(...));
     foreach (['sdk-version' => $pins->sdk, 'studio/studio-version' => $pins->sdk, 'studio/component-version' => $pins->studio,
@@ -198,7 +210,10 @@ function rcSdkContents(string $sdk, string $target, object $pins, string $catalo
     }
     $assets = json_decode($zip->getFromName('plugin-assets.json'), true, flags: JSON_THROW_ON_ERROR);
     $zip->close();
-    return [$assets, ['files' => count($entries), 'bytes' => $bytes, 'sources' => count($sources),
+    $runners = $target === 'windows-x64' ? ['surface-core.exe', 'surface-app.exe'] : RC_EXECUTABLES[$target];
+    $executables = array_intersect_key($entries, array_flip($runners));
+    ensure(count($executables) === count($runners), 'Missing runtime digests');
+    return [$assets, ['files' => count($entries), 'bytes' => $bytes, 'sources' => count($sources), 'executables' => $executables,
         'contents' => hash('sha256', json_encode($entries, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR))]];
 }
 
@@ -220,6 +235,11 @@ function rcCompanions(string $target, array $assets, array $inventory): array
 
 function rcRelease(string $folder, string $target, string $trustedCatalog): array
 {
+    return verifyPlatformBuild($folder, $target, $trustedCatalog, null);
+}
+
+function verifyPlatformBuild(string $folder, string $target, string $trustedCatalog, ?string $integration): array
+{
     $kit = "$folder/release";
     $pins = readJson(__DIR__ . '/component-versions.json');
     $version = $pins->sdk;
@@ -233,6 +253,9 @@ function rcRelease(string $folder, string $target, string $trustedCatalog): arra
     $manifest = "install-$target.txt";
     $sdk = $inventory[$archive];
     $index = ['schema' => 1, 'releases' => [['version' => $version, 'artifacts' => [$target => ['url' => $archive, 'sha256' => $sdk]]]]];
+    if ($integration !== null) {
+        $index['integration'] = $integration;
+    }
     ensure(readJson("$kit/release-index.json") == json_decode(json_encode($index, JSON_THROW_ON_ERROR))
         && file_get_contents("$kit/$manifest") === "$version $sdk\n", 'Wrong SDK manifest or index');
     $installers = $target === 'windows-x64' ? ['install.sh', 'install.ps1'] : ['install.sh'];
@@ -245,7 +268,7 @@ function rcRelease(string $folder, string $target, string $trustedCatalog): arra
         $includes[] = 'start-studio.sh';
     }
     $pin = $catalog['catalog/catalog.json'];
-    [$assets, $info] = rcSdkContents("$kit/$archive", $target, $pins, $pin);
+    [$assets, $info] = rcSdkContents("$kit/$archive", $target, $pins, $pin, $integration);
     array_push($includes, ...rcCompanions($target, $assets, $inventory));
     sort($includes, SORT_STRING);
     ensure(array_keys($inventory) === $includes, 'Unexpected release files');
@@ -254,6 +277,8 @@ function rcRelease(string $folder, string $target, string $trustedCatalog): arra
     $smoke = readJson("$folder/$system-result.json");
     ensure(rcExactMap($smoke, ['ok' => true, 'platform' => $system, 'classCount' => 1, 'animation' => true]), 'Wrong native smoke result');
     $result = compact('target', 'version', 'sdk', 'assets', 'abi', 'smoke') + ['catalog' => $pin, 'archive' => $info, 'release' => $inventory];
+    $result['exports'] = rcDesktopExports($folder, $target, $sdk, $pin);
+    $result['executables'] = $info['executables'];
     if ($system === 'windows') {
         $result['portable'] = rcWindowsRuntime(readJson("$folder/runtime.json"), "$kit/$archive", $assets);
     }

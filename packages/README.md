@@ -101,8 +101,29 @@ belong in an active app. Do not run interactive examples during startup.
 `php packages/check.php` builds two catalogs and checks their contents. Linux
 also installs each package separately and all together offline. Run
 `php packages/managed.php` for SDK CLI installation, tamper rejection, retry
-and removal. In RC.6, `packages/mobile/app.php` exercises all 50 candidates over
-two launches, including ZIP creation and extraction, WSS certificate rejection
-and a local echo, plus capability-only checks for external services and
-permission-sensitive operations. The `v1-plugins.yml` workflow includes
-the API tests, native builds and independent PDF and QR readers.
+and removal. `packages/mobile/app.php` exercises the 50 packages over two
+launches. It checks ZIP creation and extraction, WSS certificate rejection,
+timeouts, reconnects, binary frames, ping/pong, cache persistence, QR output,
+metadata and sensor availability. The recorder must reject a start without
+permission and reject pause, resume and stop while idle. These checks leave
+the microphone permission unchanged. The fixture rejects malformed print,
+geocoding and contact requests before dispatch. No document is printed.
+The `v1-plugins.yml` workflow includes API tests, native builds and independent
+PDF and QR readers.
+
+On Linux, run the host fixture from the repository root with PHP 8.5
+(ZIP, DOM, OpenSSL, mbstring), Composer, the OpenSSL CLI and support for
+unprivileged network namespaces. Install the locked SDK dependencies once
+before entering the offline namespace:
+
+```bash
+composer install --no-interaction --prefer-dist
+bash tests/loopback-only.sh bash packages/mobile/with-peer.sh local
+```
+
+This builds both catalogs from source, installs all 50 packages into a
+temporary project and runs two PHP processes with simulated native callbacks.
+ZIP operations and the loopback TLS/WebSocket exchange use real streams. The
+fixture checks persistence across processes and rejects 110 altered reports.
+The Android emulator and iOS simulator jobs exercise the native bridges
+separately. The temporary project and TLS material are removed on exit.

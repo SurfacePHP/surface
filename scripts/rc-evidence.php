@@ -162,13 +162,18 @@ function rcApple(object $report, string $target, ?array $libraries = null): arra
         ensure($libraries === null, 'Unexpected iOS libraries');
         return $details + rcSimulator($report);
     }
+    return $details + rcMacObservations($report, $libraries, $libraries === null);
+}
+
+function rcMacObservations(object $report, ?array $libraries, bool $keychain): array
+{
     ensure($report->level === 'runtime/ABI' && str_starts_with($report->compiler, 'Apple clang version ')
         && rcHash($report->probeSha256), 'Unverified macOS probe');
     $totals = ['operations' => 0, 'handles' => 0, 'replies' => 0];
     $records = [];
     foreach ($report->cases as $slug => $case) {
         $stages = ['abi'];
-        if ($slug === 'secure-storage' && $libraries === null) {
+        if ($slug === 'secure-storage' && $keychain) {
             array_push($stages, 'create', 'isolated', 'read', 'cleanup');
             ensure((bool) preg_match('/^dev\.surfacephp\.probe\.[a-f0-9]{32}\.surface\.secure-storage$/D', $case->testService),
                 'Keychain service is not isolated');
@@ -199,8 +204,8 @@ function rcApple(object $report, string $target, ?array $libraries = null): arra
         $records[$slug] = ['library' => $case->librarySha256, 'counts' => $counts];
     }
     ksort($records);
-    return $details + ['compiler' => $report->compiler, 'level' => $report->level, 'packages' => array_keys($records),
-        'cases' => $records, 'abi' => $totals, 'keychain' => $libraries === null];
+    return ['compiler' => $report->compiler, 'level' => $report->level, 'packages' => array_keys($records),
+        'cases' => $records, 'abi' => $totals, 'keychain' => $keychain];
 }
 
 function rcDesktopAbi(string $folder, string $system, array $assets, string $version): array
@@ -241,17 +246,23 @@ function rcDesktopAbi(string $folder, string $system, array $assets, string $ver
 
 function rcWindowsRuntime(object $report, string $sdk, array $assets): array
 {
+    $zip = apkFile($sdk);
+    $runners = array_map(fn($name) => hash('sha256', $zip->getFromName($name)), ['surface-core.exe', 'surface-app.exe']);
+    $zip->close();
+    return rcWindowsLaunches($report, hash_file('sha256', $sdk), $assets, $runners);
+}
+
+function rcWindowsLaunches(object $report, string $digest, array $assets, array $runners): array
+{
     $expected = ['counter' => 'Count: 2', 'extensions' => 'SQLite result: 42', 'device' => 'Device: windows',
         'create' => 'Storage result: Created', 'isolated' => 'Storage result: Isolated',
         'restart-and-remove' => 'Storage result: Removed', 'absent' => 'Storage result: Isolated'];
-    ensure($report->level === 'runtime' && $report->status === 'PASS' && strtolower($report->sdk) === hash_file('sha256', $sdk)
+    ensure(count($runners) === 2 && array_all($runners, rcHash(...)) && rcHash($digest)
+        && $report->level === 'runtime' && $report->status === 'PASS' && strtolower($report->sdk) === $digest
         && strtolower($report->storage) === $assets['windows/x64/surface_plugin_secure_storage.dll']
         && in_array(strtolower($report->script), rcSourceHashes(ROOT . '/tests/windows-kit.ps1', true), true)
         && in_array(strtolower($report->fixture), rcSourceHashes(ROOT . '/tests/runtime/secure-storage/app.php', true), true)
         && array_column($report->cases, 'case') === array_keys($expected), 'Wrong Windows runtime inputs or cases');
-    $zip = apkFile($sdk);
-    $runners = array_map(fn($name) => hash('sha256', $zip->getFromName($name)), ['surface-core.exe', 'surface-app.exe']);
-    $zip->close();
     foreach ($report->cases as $case) {
         ensure($case->status === 'PASS' && $case->expected === $expected[$case->case]
             && in_array(strtolower($case->executable), $runners, true) && rcHash(strtolower($case->log)), "Unexpected result: $case->case");

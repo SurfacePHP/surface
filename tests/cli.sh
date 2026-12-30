@@ -66,6 +66,12 @@ if [[ -f "$(dirname "$sdk")/web-cli-only" ]]; then
 fi
 cmp "$window" "$work/bundle/app/window.json"
 grep -Eq '^dev\.surfacephp\.[a-z][a-z0-9]*$' "$work/bundle/app-id"
+php -r '
+$id = trim(file_get_contents("$argv[1]/app-id"));
+$info = json_decode(file_get_contents("$argv[1]/app-info.json"), true, flags: JSON_THROW_ON_ERROR);
+if ($info !== ["id"=>$id, "name"=>"project", "version"=>"0.1.0", "build"=>1, "development"=>true]) {
+    throw new RuntimeException("Wrong default app metadata");
+}' "$work/bundle"
 if [[ "${SURFACE_TEST_CORE:-0}" == 1 ]]; then
     LD_LIBRARY_PATH="$work/bundle/lib" php "$(dirname "$0")/native-features.php" "$work/bundle/surface.bin"
     [[ -z "$(find "$work/bundle/lib" -name 'libsurface_plugin_*.so' -print -quit)" ]]

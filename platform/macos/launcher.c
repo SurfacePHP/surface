@@ -44,6 +44,8 @@ int main(int argc, char **argv) {
     join(path, resources, "sdk/autoload.php");
     if (setenv("SURFACE_AUTOLOAD", path, 1) != 0) return 1;
     if (argc > first) {
+        // The CLI stages libraries and settings together for run/check.
+        if (unsetenv("SURFACE_MACOS_PLUGIN_LIBRARIES") != 0) return 1;
         if (!realpath(argv[first], project)) {
             perror("SurfacePHP project");
             return 1;
@@ -51,6 +53,9 @@ int main(int argc, char **argv) {
     } else {
         join(project, resources, "app");
         join(path, macos, "../Frameworks/plugins");
+        if (setenv("SURFACE_MACOS_PLUGIN_LIBRARIES", path, 1) != 0) return 1;
+        // Existing plugins resolve their settings using SURFACE_PLUGIN_DIR.
+        join(path, resources, "plugins");
         if (setenv("SURFACE_PLUGIN_DIR", path, 1) != 0) return 1;
     }
     join(path, project, "surface.web.json");

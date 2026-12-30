@@ -4,6 +4,35 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../scripts/build.php';
 
+// Only the updater test needs the producer's public identity. Never carry
+// credentials, environment files or an alternate update URL into the sandbox.
+function localUpdateEnvironment(string $release): array
+{
+    $index = readJson("$release/release-index.json");
+    if (!property_exists($index, 'integration')) {
+        return [];
+    }
+    return hostedUpdateIdentity($index->integration, getenv());
+}
+
+function hostedUpdateIdentity(mixed $commit, array $environment): array
+{
+    $identity = [
+        'GITHUB_ACTIONS' => 'true',
+        'RUNNER_ENVIRONMENT' => 'github-hosted',
+        'GITHUB_REPOSITORY' => 'SurfacePHP/surface',
+        'GITHUB_REF_NAME' => 'ci/v1-integration',
+        'GITHUB_SHA' => $commit,
+    ];
+    ensure(
+        is_string($commit)
+        && preg_match('/^[a-f0-9]{40}$/D', $commit)
+        && array_all($identity, static fn($value, $key) => ($environment[$key] ?? null) === $value),
+        'Integration SDK updates require the matching hosted producer',
+    );
+    return $identity;
+}
+
 function interruptAcceptance(): void
 {
     ensure(function_exists('pcntl_async_signals') && function_exists('posix_kill'), 'PHP pcntl and posix required');

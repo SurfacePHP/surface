@@ -250,8 +250,11 @@ For this plugin ID, `surface check`, `run` and `build` read only declared fields
 `SURFACE_SAMPLE_SERVICE_ORIGIN` (HTTPS origin with an optional port),
 `SURFACE_SAMPLE_SERVICE_RP_ID` (lowercase relying party domain), and
 `SURFACE_SAMPLE_SERVICE_CA_FILE` (absolute path to one PEM CA certificate).
-Only supplied settings appear in `sample_service.settings.json` next to the
-desktop plugin, in the directory named by `SURFACE_PLUGIN_DIR`. A certificate
+Only supplied settings appear in `sample_service.settings.json` in the
+directory named by `SURFACE_PLUGIN_DIR`. On macOS, packaged apps keep the
+JSON in `Contents/Resources/plugins` and the signed libraries in
+`Contents/Frameworks/plugins`. Other desktop builds and `run`/`check` keep
+settings next to the plugin library. A certificate
 is exported as public PEM; a key, certificate chain or additional text fails
 the build. No settings file is created if all fields are absent.
 

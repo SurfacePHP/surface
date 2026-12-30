@@ -101,6 +101,7 @@ function windowsBundle(string $project, string $path, string $id, bool $release,
         stageProject($project, "$stage/app");
         file_put_contents("$stage/app-id", "$id\r\n");
         file_put_contents("$stage/app-name", "$label\r\n");
+        stageDesktopInfo($stage, $id, $label, $version, $release);
         if ($icon = getenv('SURFACE_WINDOWS_ICON')) {
             ensure(is_file($icon) && !is_link($icon) && file_get_contents($icon, false, null, 0, 4) === "\0\0\1\0",
                 'SURFACE_WINDOWS_ICON must be an ICO file');

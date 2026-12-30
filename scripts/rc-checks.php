@@ -18,7 +18,9 @@ function rcJobPolicy(bool $php): array
         return $policy;
     }
     $checks = [
-        'source' => ['Verify candidate pins and public sources'],
+        'source' => ['Check workflow syntax and shell entry points', 'Parse the PowerShell scripts',
+            'Verify candidate pins and public sources', 'Test locked dependencies and mobile callbacks with only loopback networking',
+            'Check formatting of changed Rust modules'],
         'sdk / backend' => ['Test backend', 'Test installer archives, rollback and Unix link refusal',
             'Check NSH bindings against pinned sources'],
         'sdk / runtime' => ['Test embedded PHP, native callbacks and the HTTP server',
@@ -29,7 +31,8 @@ function rcJobPolicy(bool $php): array
         'sdk / linux' => ['Test the Linux binaries from the release build', 'Include and exercise the Android builder',
             'Verify Surface Go bindings', 'Assemble both Android Web runtimes', 'Test CLI and updater',
             'Test native runtime in Xvfb', 'Exercise native service and class contracts', 'Stage public offline packages',
-            'Package and test installation', 'Verify public plugins and build Android launchers',
+            'Package and test installation', 'Verify standalone AppInfo after relocation',
+            'Verify public plugins and build Android launchers',
             'Verify all public project commands and artifacts'],
         'sdk / windows' => ['Verify cached archives and recovery before compiling the SDK',
             'Test per-user setup, recovery, shortcuts and uninstall',
@@ -37,10 +40,12 @@ function rcJobPolicy(bool $php): array
             'Test Windows release DLLs', 'Build SDK', 'Preserve compiled SDK before packaging',
             'Test embedded PHP CLI', 'Package, install and remove a Windows application',
             'Verify Authenticode with an ephemeral certificate', 'Package SDK and verify ZIP update and rollback',
+            'Verify standalone AppInfo and sixteen installed plugins after relocation',
             'Verify offline installer, portable applications and DPAPI restart',
             'Test native classes and animation in a Windows window'],
         'apple / macos' => ['Test all signed macOS release libraries', 'Build SDK',
-            'Verify Apple signing requirements and ad hoc macOS packaging', 'Launch native application', 'Package SDK'],
+            'Verify Apple signing requirements and ad hoc macOS packaging', 'Launch native application', 'Package SDK',
+            'Verify standalone AppInfo and sixteen installed plugins after relocation'],
         'apple / ios' => ['Validate all iOS plugin sources before building the runtime', 'Build iOS application',
             'Verify iOS archive layout and reject simulator signatures for distribution',
             'Launch iOS simulator application', 'Package interactive counter using the simulator smoke runtime',
@@ -70,6 +75,16 @@ function rcJobPolicy(bool $php): array
 
 function rcPinnedSource(string $dir, string $sha): object
 {
+    return verifiedBuildSource($dir, $sha, false);
+}
+
+function integrationPinnedSource(string $dir, string $sha): object
+{
+    return verifiedBuildSource($dir, $sha, true);
+}
+
+function verifiedBuildSource(string $dir, string $sha, bool $integration): object
+{
     ensure((bool) preg_match('/^[0-9a-f]{40}$/D', $sha), 'Supply the full candidate commit');
     $git = fn(...$args) => trim(output(['git', '--no-replace-objects', ...$args], $dir));
     $branch = $git('symbolic-ref', '--short', 'HEAD');
@@ -83,9 +98,16 @@ function rcPinnedSource(string $dir, string $sha): object
     $manifests = preg_grep('~^[a-z][a-z0-9-]+/composer\.json$~D', $paths);
     $folders = array_map('dirname', $manifests);
     ensure(count($folders) === count($embedded) && !array_diff($folders, array_keys(inTreePlugins())), 'Stale in-tree sources');
-    $version = validateCandidate($branch, $pins, [...$mirrors, ...$folders]);
+    $plugins = [...$mirrors, ...$folders];
+    $version = $integration
+        ? validateIntegration($branch, $sha, $pins, $plugins)
+        : validateCandidate($branch, $pins, $plugins);
     ensure($pins == readJson(__DIR__ . '/component-versions.json'), 'Stale local version pins');
-    return (object) (compact('sha', 'tree', 'branch', 'version') + ['repository' => RC_REPO, 'repository_id' => RC_REPO_ID]);
+    $identity = compact('sha', 'tree', 'branch', 'version') + ['repository' => RC_REPO, 'repository_id' => RC_REPO_ID];
+    if ($integration) {
+        $identity += ['channel' => 'integration', 'sdk' => $pins->sdk, 'distributable' => false];
+    }
+    return (object) $identity;
 }
 
 function rcVerifyRun(object $source, int $id, object $run, array $jobs, bool $php = false): object
