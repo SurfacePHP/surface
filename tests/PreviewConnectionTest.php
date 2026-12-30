@@ -128,6 +128,32 @@ final class PreviewConnectionTest extends TestCase
         self::assertStringContainsString('after', $session->tick());
         self::assertSame('snapshot', json_decode((string) $history[2]['request']->getBody())->action);
         self::assertSame('snapshot', json_decode((string) $history[3]['request']->getBody())->action);
+        $poll = json_decode((string) $history[1]['request']->getBody());
+        self::assertMatchesRegularExpression('/^[a-f0-9]{32}$/D', $poll->pollId);
+        foreach ([2, 3] as $index) {
+            $retry = json_decode((string) $history[$index]['request']->getBody(), associative: true);
+            self::assertSame(['action' => 'snapshot', 'recoverPoll' => $poll->pollId], $retry);
+        }
+    }
+
+    public function testSuccessfulPollCannotBeRecoveredAfterDelivery(): void
+    {
+        $history = [];
+        $frame = new Response(200, [], '{"ok":true,"snapshot":{"version":1,"root":{"id":"initial"}}}');
+        $handler = HandlerStack::create(new MockHandler([
+            $frame,
+            new Response(200, [], '{"ok":true,"snapshot":null}'),
+            new Response(200, [], '{"ok":true,"snapshot":{"version":1,"root":{"id":"fresh"}}}'),
+        ]));
+        $handler->push(Middleware::history($history));
+        $connection = new PreviewConnection('http://localhost:8765', str_repeat('a', 43), new Client([
+            'handler' => $handler,
+        ]));
+        $connection->snapshot();
+        self::assertNull($connection->tick());
+        self::assertSame('fresh', json_decode($connection->snapshot())->root->id);
+        $request = json_decode((string) $history[2]['request']->getBody(), associative: true);
+        self::assertSame(['action' => 'snapshot'], $request);
     }
 
     #[RunInSeparateProcess]

@@ -18,7 +18,12 @@ function installGo(string $bundle, string $device): array
     sim('install', $device, $bundle);
     $installed = sim('get_app_container', $device, 'dev.surfacephp.go', 'app');
     $hashes = [];
-    $files = ['surface', 'surface-app/app/project/app.php', 'surface-app/src/PreviewTransport.php'];
+    $files = [
+        'surface',
+        'surface-app/app/project/app.php',
+        'surface-app/src/PreviewTransport.php',
+        'surface-app/src/PreviewConnection.php',
+    ];
     if (is_file("$bundle/surface-app/app/project/probe.php")) {
         $files[] = 'surface-app/app/project/probe.php';
     }
@@ -152,9 +157,10 @@ function testPairing(string $bundle, string $device, string $model): array
         use Surface\{App, Nsh, Signal, Text};
         $count = new Signal(0, key: 'generation');
         $count->value++;
-        // Exercise a worker restart longer than the input-event timeout.
+        // Exceed the event timeout on both devices and the six-second poll
+        // timeout on iPad. The app needs its original Platform.info reply.
         if ($count->value === 2) {
-            usleep(2_100_000);
+            usleep(RELOAD_DELAY);
         }
         $os = new Signal('waiting', key: false);
         Nsh::call('Platform.info', [], static function ($info, $error) use ($os): void {
@@ -169,6 +175,8 @@ function testPairing(string $bundle, string $device, string $model): array
             return new Text('status', "$label {$count->value} ".$os->get(), class: 'text-xl p-4');
         });
         APP;
+    $delayUs = $model === 'iPad' ? 7_250_000 : 2_100_000;
+    $source = str_replace('RELOAD_DELAY', (string) $delayUs, $source);
     file_put_contents("$project/app.php", $source);
     putenv('SURFACE_PREVIEW_TRACE=1');
     [$server, $url, $token, $pipes] = startPreview("$sdk/surface", $project);
@@ -233,7 +241,7 @@ function testPairing(string $bundle, string $device, string $model): array
             echo "$model $actual\n";
         }
         sim('terminate', $device, 'dev.surfacephp.go');
-        return compact('device', 'installed', 'unauthorized', 'pid', 'screens');
+        return compact('device', 'installed', 'unauthorized', 'pid', 'screens', 'delayUs');
     } finally {
         putenv('SIMCTL_CHILD_GO_TEST_URL');
         putenv('SIMCTL_CHILD_GO_TEST_TOKEN');
@@ -258,17 +266,21 @@ $report = [
 foreach (['app.php', 'Servers.php'] as $file) {
     $report['original'][$file] = hash_file('sha256', "$bundle/surface-app/app/project/$file");
 }
-$report['original']['PreviewTransport.php'] = hash_file('sha256', "$bundle/surface-app/src/PreviewTransport.php");
+foreach (['PreviewTransport.php', 'PreviewConnection.php'] as $name) {
+    $report['original'][$name] = hash_file('sha256', "$bundle/surface-app/src/$name");
+}
 if (in_array('--candidate', $argv, true)) {
     ensure(in_array('--plugins', $argv, true), 'Candidate requires all plugin probes');
     foreach ($report['original'] as $name => $digest) {
-        $folder = $name === 'PreviewTransport.php' ? 'src' : 'apps/surface-go';
+        $folder = str_starts_with($name, 'Preview') ? 'src' : 'apps/surface-go';
         ensure($digest === hash_file('sha256', ROOT . "/$folder/$name"), "Stale Go source: $name");
     }
     $report['archive'] = hash_file('sha256', 'artifacts/SurfaceGo.app.zip');
 } else {
     // A manually requested preview can use a runtime from a previous run.
-    copy(ROOT . '/src/PreviewTransport.php', "$bundle/surface-app/src/PreviewTransport.php");
+    foreach (['PreviewTransport.php', 'PreviewConnection.php'] as $name) {
+        copy(ROOT . "/src/$name", "$bundle/surface-app/src/$name");
+    }
 }
 $devices = json_decode(sim('list', 'devices', 'available', '-j'), flags: JSON_THROW_ON_ERROR)->devices;
 foreach (['iPhone', 'iPad'] as $model) {

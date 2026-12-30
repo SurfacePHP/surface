@@ -30,8 +30,8 @@ final readonly class PreviewTransport
     ) {
         $this->endpoint = PreviewAddress::endpoint($url, $token);
         $this->http = $http ?? self::client(2);
-        // A tick can restart PHP after an edit. Timing out loses the new
-        // worker's one-shot startup calls, even if the next snapshot succeeds.
+        // A tick can restart PHP after an edit. PreviewConnection can recover
+        // the interrupted poll if the worker takes longer than this budget.
         $this->poll = $http ?? self::client(6);
         $this->bootstrap = $http ?? self::client(12);
     }

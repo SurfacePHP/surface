@@ -23,6 +23,7 @@ final class PreviewConnection
     private bool $retrying = false;
     private ?string $failure = null;
     private int $failedPolls = 0;
+    private ?string $pollId = null;
 
     public function failure(): ?string
     {
@@ -132,7 +133,19 @@ final class PreviewConnection
     /** @param array<string, array|\stdClass|string|int|float|bool|null> $payload */
     private function request(array $payload): ?string
     {
+        // A reload can outlive the poll that started it. Only a failed poll
+        // authorizes the next full snapshot to recover its one-shot calls.
+        if ($payload['action'] === 'tick') {
+            $this->pollId = bin2hex(random_bytes(16));
+            $payload['pollId'] = $this->pollId;
+        } elseif ($payload['action'] === 'snapshot' && $this->pollId !== null) {
+            $payload['recoverPoll'] = $this->pollId;
+        }
         $snapshot = $this->transport->request($payload);
+        // Clear before dispatching any device operations, even if one throws.
+        if ($payload['action'] !== 'event') {
+            $this->pollId = null;
+        }
         if ($snapshot === null) {
             return null;
         }

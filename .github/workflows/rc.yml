@@ -118,6 +118,7 @@ jobs:
           ' isolated "$UID" "$(id -g)" "TMPDIR=$RUNNER_TEMP/isolated" "PATH=$PATH" LANG=C.UTF-8 \
             /bin/bash tests/loopback-only.sh bash -euc '
               php tests/installed-components.php
+              php tests/preview-timeout.php
               bash packages/mobile/with-peer.sh local
               export HOME="$TMPDIR" CARGO_HOME="$3" RUSTUP_HOME="$4" TZ=UTC
               php -d date.timezone=UTC tests/restore-build.php "$1" "$2" "$PWD/candidate" "$PWD/.surface/source-studio"

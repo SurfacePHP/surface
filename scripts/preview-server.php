@@ -84,6 +84,7 @@ final class Preview
     private array $pending = [];
     private ProjectWatch $watch;
     private ?object $blocked = null;
+    private ?object $poll = null;
     private mixed $screen = null;
 
     public function __construct(
@@ -94,6 +95,7 @@ final class Preview
 
     public function stop(): void
     {
+        $this->poll = null;
         $this->pipes = [];
         stopProcess($this->process);
     }
@@ -154,8 +156,14 @@ final class Preview
 
     private function next(object $body): object
     {
+        // Hold at most one response. A different client, an intervening
+        // request, or a worker change must never inherit its device calls.
+        $poll = $this->poll;
+        $this->poll = null;
+        $recover = $body->action === 'snapshot' && $poll !== null
+            && ($body->recoverPoll ?? null) === $poll->id && hrtime(true) < $poll->expires;
         $unavailable = !$this->process || !proc_get_status($this->process)['running'];
-        if ($body->action !== 'event' && ($unavailable || $this->watch->due(false))) {
+        if ($body->action !== 'event' && ($unavailable || $recover || $this->watch->due(false))) {
             $files = $this->watch->snapshot();
             if ($unavailable || $files != $this->files) {
                 return $this->start($files);
@@ -164,6 +172,15 @@ final class Preview
         ensure(!$unavailable, 'Preview worker is restarting; wait for the next refresh');
         if ($this->blocked) {
             return $this->blocked;
+        }
+        if ($recover) {
+            // Reading App::snapshot() again would lose the calls drained
+            // during startup. Keep the same deadline if this reply is lost too.
+            $this->poll = $poll;
+            if (getenv('SURFACE_PREVIEW_TRACE') === '1') {
+                previewLog('INFO', 'Recovered preview poll with pending calls');
+            }
+            return $poll->response;
         }
         if ($body->action === 'event' && $body->event === '__service_result') {
             $result = $body->value ?? null;
@@ -207,6 +224,10 @@ final class Preview
             if ($body->action === 'snapshot' && is_string($id) && isset($this->pending[$id])
                 && !str_starts_with($this->pending[$id], 'Screen.')) {
                 $response->snapshot->pendingPluginResult = $id;
+            }
+            $pollId = $body->action === 'tick' ? ($body->pollId ?? null) : null;
+            if (is_string($pollId) && preg_match('/^[a-f0-9]{32}$/D', $pollId) && !empty($response->snapshot->calls)) {
+                $this->poll = (object) ['id' => $pollId, 'response' => $response, 'expires' => hrtime(true) + 30_000_000_000];
             }
         }
         $this->blocked = null;

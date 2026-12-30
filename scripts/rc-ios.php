@@ -14,6 +14,7 @@ const RC_IOS_OPS = ['device' => 'info', 'camera' => 'isAvailable', 'biometrics' 
 const RC_IOS_PROJECT = 'surface-app/app/project/';
 const RC_IOS_LAUNCHER = RC_IOS_PROJECT . 'app.php';
 const RC_IOS_TRANSPORT = 'surface-app/src/PreviewTransport.php';
+const RC_IOS_CONNECTION = 'surface-app/src/PreviewConnection.php';
 const RC_IOS_PROBE = RC_IOS_PROJECT . 'probe.php';
 
 function rcIosClasses(): array
@@ -164,6 +165,7 @@ function rcIosBundle(string $path, object $pins, bool $go, array $resources): ar
             && isset($hashes[$folder . '_CodeSignature/CodeResources']), 'Different application or platform');
         $uuid = rcIosUuid($zip->getFromName($folder . 'surface', 1048576));
         ensure($hashes[$folder . RC_IOS_LAUNCHER] === hash_file('sha256', "$source/app.php")
+            && $hashes[$folder . RC_IOS_CONNECTION] === hash_file('sha256', ROOT . '/src/PreviewConnection.php')
             && $hashes[$folder . RC_IOS_TRANSPORT] === hash_file('sha256', ROOT . '/src/PreviewTransport.php'),
             'Different launcher or preview transport');
         $result = ['uuid' => $uuid, 'archive' => $budget->digest($path), 'sdk' => $info['DTPlatformVersion']];
@@ -225,6 +227,7 @@ function rcIosPlugins(object $probe, string $version): void
 function rcIosObservations(string $folder, object $report, array $original, object $pins): array
 {
     $sources = ['PreviewTransport.php' => hash_file('sha256', ROOT . '/src/PreviewTransport.php')];
+    $sources['PreviewConnection.php'] = hash_file('sha256', ROOT . '/src/PreviewConnection.php');
     foreach (['app.php', 'Servers.php'] as $key) {
         $sources[$key] = hash_file('sha256', ROOT . "/apps/surface-go/$key");
     }
@@ -251,6 +254,7 @@ function rcIosObservations(string $folder, object $report, array $original, obje
         $installed = $item->installed;
         ensure(is_int($item->pid) && $item->pid > 0 && $installed->uuid === $original['uuid']
             && $installed->{RC_IOS_TRANSPORT} === $sources['PreviewTransport.php']
+            && $installed->{RC_IOS_CONNECTION} === $sources['PreviewConnection.php']
             && preg_match('/^[0-9a-f]{64}$/D', $installed->surface) && preg_match('/^[0-9a-f]{64}$/D', $installed->{RC_IOS_LAUNCHER})
             && $installed->{RC_IOS_LAUNCHER} !== $sources['app.php'], 'Different installed Go binary, transport or test');
     }
@@ -272,6 +276,7 @@ function rcIosObservations(string $folder, object $report, array $original, obje
         simulatorFixture($pair->device, 'dev.surfacephp.go');
         $screens = $pair->screens;
         ensure(!property_exists($pair->installed, RC_IOS_PROBE) && $choices[$runtime] === $pair->device
+            && $pair->delayUs === ($model === 'iPad' ? 7_250_000 : 2_100_000)
             && $pair->unauthorized === 401 && count((array) $screens) === 2, 'Wrong simulator or missing pairing checks');
         $size = substr($screens->connected->text, strlen('Connected 1 '));
         ensure(in_array($size, $model === 'iPhone' ? ['compact'] : ['medium', 'expanded', 'large'], true), 'Unexpected breakpoint');

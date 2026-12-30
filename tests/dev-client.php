@@ -37,6 +37,8 @@ final class InterruptedDelivery implements Psr\Http\Client\ClientInterface
     public string $drop = '';
     public array $results = [];
     public array $probes = [];
+    public int $loseResponses = 0;
+    public array $lost = [];
     private readonly GuzzleHttp\Client $http;
 
     public function __construct()
@@ -68,7 +70,17 @@ final class InterruptedDelivery implements Psr\Http\Client\ClientInterface
                 return new GuzzleHttp\Psr7\Response(503);
             }
         }
-        return $this->http->sendRequest($request);
+        $response = $this->http->sendRequest($request);
+        if ($this->loseResponses > 0 && in_array($body->action, ['tick', 'snapshot'], true)) {
+            $frame = json_decode((string) $response->getBody(), flags: JSON_THROW_ON_ERROR);
+            $response->getBody()->rewind();
+            if (!empty($frame->snapshot->calls)) {
+                $this->lost[] = [$body, $frame->snapshot->calls];
+                --$this->loseResponses;
+                return new GuzzleHttp\Psr7\Response(503);
+            }
+        }
+        return $response;
     }
 }
 
@@ -257,6 +269,73 @@ try {
         ensure(count(DevClientProbe::$calls) === ++$calls, "Device operation repeated: $failure");
     }
     echo "Plugin result recovered before delivery, after acknowledgement loss and after worker restart\n";
+
+    // A slow worker can finish starting after the handheld has given up
+    // waiting for its tick. The discarded response owns both one-shot calls.
+    $reload = <<<'PHP'
+        <?php
+        use Surface\{App, Native, Nsh, Signal, Text};
+        $status = new Signal('waiting', key: false);
+        $device = new Signal('pending', key: false);
+        Nsh::call('Platform.info', [], static fn($info) => $status->set($info['os']));
+        Native::request('fixture', 'read')->then(static fn($value) => $device->set($value));
+        App::run(static fn() => new Text('fresh', $status->value . ' ' . $device->value));
+        PHP;
+    $http->loseResponses = 2;
+    $http->results = [];
+    file_put_contents("$project/app.php", $reload);
+    $recovered = until(
+        static function () use ($connection) {
+            $json = $connection->tick();
+            return $json === null ? false : json_decode($json, flags: JSON_THROW_ON_ERROR);
+        },
+        'lost reload and interrupted snapshot',
+        12,
+    );
+    ensure(
+        count($http->lost) === 2 && count($recovered->calls ?? []) === 1
+        && $recovered->calls[0]->method === 'Platform.info',
+        'Lost startup calls during reload',
+    );
+    [[$poll, $first], [$repeat, $second]] = $http->lost;
+    ensure(
+        $poll->action === 'tick' && $repeat->action === 'snapshot'
+        && $repeat->recoverPoll === $poll->pollId && $first == $second
+        && $first[0] == $recovered->calls[0] && $first[1]->method === 'Preview.plugin',
+        'Different startup calls on reconnect',
+    );
+    $connection->dispatch('', '__service_result', [
+        'id' => $first[0]->id,
+        'ok' => true,
+        'value' => ['os' => 'ios'],
+    ]);
+    until(fn() => str_contains($connection->tick() ?? '', 'ios device-result'), 'both startup responses', 8);
+    ensure(
+        $http->results === [$first[0]->id, $first[1]->id] && count(DevClientProbe::$calls) === $calls + 1,
+        'Repeated device operation after reconnect',
+    );
+    $probe = new PreviewTransport($url, $token);
+    $recover = static fn($key) => $probe->request(['action' => 'snapshot', 'recoverPoll' => $key]);
+    ensure(empty($recover($poll->pollId)->calls), 'Replayed an acknowledged call');
+    foreach (['missing', 'different', 'changed'] as $stage) {
+        $id = bin2hex(random_bytes(16));
+        file_put_contents("$project/app.php", "$reload\n// $stage");
+        $frame = until(
+            static fn() => $probe->request(['action' => 'tick', 'pollId' => $id]),
+            "Pending poll: $stage",
+            8,
+        );
+        ensure(count($frame->calls) === 2, 'Missing pending poll fixture');
+        if ($stage === 'changed') {
+            file_put_contents("$project/app.php", "<?php Surface\\App::run(new Surface\\Text('last', 'New worker'));");
+            ensure($recover($id)->root->id === 'last', 'A new worker received old calls');
+        } else {
+            $next = $stage === 'missing' ? $probe->request(['action' => 'snapshot']) : $recover(bin2hex(random_bytes(16)));
+            ensure(empty($next->calls), 'Delivered calls to an unrelated client');
+        }
+        ensure(empty($recover($id)->calls), 'Stale recovery ticket');
+    }
+    echo "Reload recovered two lost frames with one device operation; unrelated and replaced workers isolated\n";
 } finally {
     stopTest($process);
 }

@@ -46,6 +46,7 @@ function iosArchiveFixture(string $out, object $pins, bool $go): string
         $zip->addFromString($root . $key, $digest);
     }
     $zip->addFile(ROOT . '/src/PreviewTransport.php', $root . RC_IOS_TRANSPORT);
+    $zip->addFile(ROOT . '/src/PreviewConnection.php', $root . RC_IOS_CONNECTION);
     $zip->addFile("$source/app.php", $root . RC_IOS_LAUNCHER);
     if ($go) {
         foreach (['composer.json', 'composer.lock', 'Servers.php'] as $key) {
@@ -75,6 +76,7 @@ function iosReportFixture(string $out, object $pins, array $go): object
 {
     $build = androidVersionCode($pins->go);
     $original = ['PreviewTransport.php' => hash_file('sha256', ROOT . '/src/PreviewTransport.php')];
+    $original['PreviewConnection.php'] = hash_file('sha256', ROOT . '/src/PreviewConnection.php');
     foreach (['app.php', 'Servers.php'] as $key) {
         $original[$key] = hash_file('sha256', ROOT . "/apps/surface-go/$key");
     }
@@ -82,6 +84,7 @@ function iosReportFixture(string $out, object $pins, array $go): object
         'surface' => str_repeat('f', 64),
         'uuid' => $go['uuid'],
         RC_IOS_TRANSPORT => $original['PreviewTransport.php'],
+        RC_IOS_CONNECTION => $original['PreviewConnection.php'],
     ];
     $results = [
         'device' => ['platform' => 'ios', 'family' => 'unix', 'architecture' => 'aarch64'],
@@ -120,7 +123,8 @@ function iosReportFixture(string $out, object $pins, array $go): object
         foreach (['connected' => 'Connected 1 ', 'reload' => 'Reloaded 2 '] as $stage => $text) {
             $screens[$stage] = ['text' => $text . $size, 'sha256' => iosScreenshotFixture($out, "$model-$stage")];
         }
-        $pairing[$model] = compact('device', 'screens')
+        $delayUs = $model === 'iPad' ? 7_250_000 : 2_100_000;
+        $pairing[$model] = compact('device', 'screens', 'delayUs')
         + ['unauthorized' => 401, 'pid' => 46, 'installed' => $installed + [RC_IOS_LAUNCHER => str_repeat('2', 64)]];
     }
     writeJson("$out/simulators.json", ['devices' => ['com.apple.CoreSimulator.SimRuntime.iOS-18-5' => $devices]]);
@@ -222,6 +226,10 @@ foreach ([
     'pairing.iPad.screens.reload.sha256' => str_repeat('0', 64),
     'archive' => str_repeat('4', 64),
     'pairing.iPhone.installed.' . RC_IOS_TRANSPORT => str_repeat('0', 64),
+    'pairing.iPad.installed.' . RC_IOS_CONNECTION => str_repeat('0', 64),
+    'original.PreviewConnection.php' => str_repeat('0', 64),
+    'pairing.iPad.delayUs' => 2_100_000,
+    'pairing.iPhone.delayUs' => 0,
 ] as $path => $value) {
     $altered = readJson("$out/ios-go.json");
     $fields = preg_split('/\.(?!php$)/', $path);

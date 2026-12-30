@@ -99,6 +99,21 @@ Edit PHP without rebuilding. Rebuild after changing native plugins, their
 versions, app IDs, permissions, platform settings or allowed operations.
 Test final behavior with a normal standalone build.
 
+### Recovering an interrupted reload
+
+If a reload takes longer than the six-second poll timeout, the client asks
+for a full snapshot. The server can return the missing startup calls, such
+as `Platform.info`, for the same poll and worker for up to 30 seconds. A new
+edit or another client's request invalidates that response. User actions
+are never resent by this recovery path.
+
+The `pollId` and `recoverPoll` request fields are optional in protocol 1.
+Update the preview server and rebuild the device client together to enable
+recovery. Older clients and servers still pair; after a slow reload, they
+may need a fresh edit to restart the worker. With Composer dependencies
+installed, run `php tests/preview-timeout.php` on Linux or macOS to exercise
+the real HTTP timeout using a simulated tablet screen and platform reply.
+
 ## Plugin operations
 
 The client includes only installed plugins. Known plugins use an SDK operation

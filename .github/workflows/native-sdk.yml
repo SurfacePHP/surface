@@ -170,9 +170,10 @@ jobs:
           tools: composer:v2
           coverage: none
       - name: Install native build dependencies
+        timeout-minutes: 12
         run: |
-          sudo apt-get update
-          sudo apt-get install -y gnupg clang libclang-dev lld build-essential pkg-config \
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=25 update
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=25 install -y gnupg clang libclang-dev lld build-essential pkg-config \
             autoconf bison re2c libxml2-dev libsqlite3-dev libssl-dev libcurl4-openssl-dev \
             libsodium-dev libzip-dev libonig-dev libicu-dev zlib1g-dev libsecret-1-dev libdbus-1-dev libudev-dev \
             libgtk-4-dev libwebkitgtk-6.0-dev libasound2-dev libgstreamer1.0-dev \
@@ -279,10 +280,11 @@ jobs:
         with:
           name: linux-build
       - name: Restore SDK and install runtime dependencies
+        timeout-minutes: 12
         run: |
           tar -xf linux-build.tar
-          sudo apt-get update
-          sudo apt-get install -y libsecret-1-0 libgtk-4-1 libwebkitgtk-6.0-4 libasound2t64 \
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=25 update
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=25 install -y libsecret-1-0 libgtk-4-1 libwebkitgtk-6.0-4 libasound2t64 \
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good xvfb xauth at-spi2-core mesa-vulkan-drivers \
             libzip4t64 libonig5 libsodium23 libcurl4t64 libicu74 rpm libarchive-tools
       - name: Test the Linux binaries from the release build
