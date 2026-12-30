@@ -5,7 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/rc-support.php';
 require_once __DIR__ . '/android-native-suite.php';
 require_once ROOT . '/scripts/verify-build.php';
-require_once ROOT . '/scripts/kit/prepare.php';
+require_once ROOT . '/scripts/kit/verify.php';
 
 [$components, $source, $workflow] = rcFixture();
 $source->version = $components->sdk;
@@ -54,10 +54,10 @@ $fixtures = [
     'runs/42/attempts/1' => rcChange($workflow, ['run_attempt' => 1, 'conclusion' => 'failure']),
     'runs/42/attempts/1/jobs?per_page=100' => $jobs($original),
     'runs/42/jobs?filter=latest&per_page=100' => $jobs($copy),
-    'runs/42/artifacts?per_page=100' => $uploads(
-        $upload,
-        rcChange($upload, ['id' => 31, 'created_at' => '2026-01-01T12:05:00Z']),
-    ),
+    'runs/42/artifacts?per_page=100' => $uploads($upload, rcChange($upload, [
+        'id' => 31,
+        'created_at' => '2026-01-01T12:05:00Z',
+    ])),
 ];
 $observer = static fn(array $changes = [], ?object $pins = null) => new HostedBuild(
     $source,
@@ -128,7 +128,9 @@ function testKitRehearsal(
         ]);
         $workflow = rcChange($workflow, ['head_branch' => $source->branch]);
         $original = rcChange($original, ['head_branch' => $source->branch]);
-        $upload = rcChange($upload, ['workflow_run' => rcChange($upload->workflow_run, ['head_branch' => $source->branch])]);
+        $upload = rcChange($upload, ['workflow_run' => rcChange($upload->workflow_run, [
+            'head_branch' => $source->branch,
+        ])]);
     }
     $base = "SurfacePHP-$source->version-$target";
     $catalog = hash('sha256', '{}');
@@ -140,17 +142,22 @@ function testKitRehearsal(
     $entries = array_map(static fn($file) => ROOT . "/$file", rcKitDocuments($target)) + rcGuideEntries();
     $entries['catalog/catalog.json'] = new RcKitText('{}');
     $entries["surface-sdk-$target.zip"] = "$work/stub.zip";
-    $entries['versions.json'] = new RcKitText(testReportJson((array) $components + [
-        'source' => (array) $source + ['run' => $pins->sdk],
-        'channel' => $integration ? 'integration' : 'prerelease',
-        'target' => '1.0.0',
-        'abi' => 1,
-        'studioBase' => trim(file_get_contents(ROOT . '/scripts/studio-revision')),
-        'catalogSha256' => $catalog,
-        'platforms' => [$target => ['sha256' => $sdk, 'url' => "surface-sdk-$target.zip"]],
-    ]));
+    $entries['versions.json'] = new RcKitText(testReportJson(
+        (array) $components
+        + [
+            'source' => (array) $source + ['run' => $pins->sdk],
+            'channel' => $integration ? 'integration' : 'prerelease',
+            'target' => '1.0.0',
+            'abi' => 1,
+            'studioBase' => trim(file_get_contents(ROOT . '/scripts/studio-revision')),
+            'catalogSha256' => $catalog,
+            'platforms' => [$target => ['sha256' => $sdk, 'url' => "surface-sdk-$target.zip"]],
+        ],
+    ));
     if ($integration) {
-        $entries['INTEGRATION-ONLY.txt'] = new RcKitText("Test build $source->sha. Do not distribute or use for updates.\n");
+        $entries['INTEGRATION-ONLY.txt'] = new RcKitText(
+            "Test build $source->sha. Do not distribute or use for updates.\n",
+        );
     }
     $files = rcKitHashes($entries, new RcStream());
     $archive = $integration
@@ -181,7 +188,8 @@ function testKitRehearsal(
         $bundle["$name-receipt.json"] = $bytes;
         $origins[$name] = ['job' => $original, 'artifact' => $artifact, 'receipt' => hash('sha256', $bytes)];
     }
-    $result = compact('target', 'catalog', 'source', 'archive', 'files', 'sdk', 'origins') + [
+    $result = compact('target', 'catalog', 'source', 'archive', 'files', 'sdk', 'origins')
+    + [
         'run' => $pins->sdk,
         'guideLinks' => rcGuideLinks($entries),
         'guideBuilder' => hash_file('sha256', ROOT . '/scripts/rc-guides.php'),
@@ -201,23 +209,35 @@ function testKitRehearsal(
     $make = static function (array $change = []) use ($source, $pins, $original, $workflow, $item): HostedBuild {
         $jobs = [];
         foreach (['native', 'public-kit', 'rehearse', 'confirm'] as $key) {
-            $jobs[] = rcChange($original, ['id' => count($jobs) + 100, 'run_id' => 47, 'name' => $key, 'conclusion' => 'skipped']);
+            $jobs[] = rcChange($original, [
+                'id' => count($jobs) + 100,
+                'run_id' => 47,
+                'name' => $key,
+                'conclusion' => 'skipped',
+            ]);
         }
         foreach (['runs', 'plugins', 'sources', 'apple', ...array_keys(RC_TARGETS)] as $suite) {
-            $steps = ['Check the public checkout and verifier fixtures', 'Verify original executions, uploads and observations'];
+            $steps = [
+                'Check the public checkout and verifier fixtures',
+                'Verify original executions, uploads and observations',
+            ];
             if (isset(RC_TARGETS[$suite])) {
                 $steps[] = 'Rebuild from original ZIPs without network access or credentials';
             }
-            $jobs[] = rcChange($original, ($change[$suite] ?? []) + [
-                'id' => count($jobs) + 100,
-                'run_id' => 47,
-                'name' => "verify ($suite)",
-                'steps' => array_map(static fn($name) => (object) [
-                    'name' => $name,
-                    'status' => 'completed',
-                    'conclusion' => 'success',
-                ], $steps),
-            ]);
+            $jobs[] = rcChange(
+                $original,
+                ($change[$suite] ?? [])
+                + [
+                    'id' => count($jobs) + 100,
+                    'run_id' => 47,
+                    'name' => "verify ($suite)",
+                    'steps' => array_map(static fn($name) => (object) [
+                        'name' => $name,
+                        'status' => 'completed',
+                        'conclusion' => 'success',
+                    ], $steps),
+                ],
+            );
         }
         $fixtures = [
             'runs/47' => rcChange($workflow, [
@@ -234,20 +254,59 @@ function testKitRehearsal(
     };
     $build = $make();
     $identity = $build->inputDigest();
-    $log = "TZ Observer inputs SHA-256: $identity\nTZ PASS $target $report\nTZ PASS replay $target: $report, identical archive, checksums and report\n"
+    $log =
+        "TZ Observer inputs SHA-256: $identity\nTZ PASS $target $report\nTZ PASS replay $target: $report, identical archive, checksums and report\n"
         . "TZ SHA256 digest of uploaded artifact is $digest\nTZ Artifact $name successfully finalized. Artifact ID 30\n"
         . "TZ Artifact download URL: https://github.com/SurfacePHP/surface/actions/runs/47/artifacts/30\n";
     $origin = rehearsalOrigin($build, $target, static fn() => $log);
     $other = new HostedBuild($source, rcChange($pins, ['php' => 51]), static fn() => null);
-    rcRefuse(fn() => rehearsalOrigin($build, $target, static fn() => str_replace($identity, $other->inputDigest(), $log)));
+    rcRefuse(fn() => rehearsalOrigin($build, $target, static fn() => str_replace(
+        $identity,
+        $other->inputDigest(),
+        $log,
+    )));
     rcRefuse(fn() => rehearsalOrigin($make(['sources' => ['conclusion' => 'failure']]), $target, static fn() => $log));
     rcRefuse(fn() => rehearsalOrigin($make([$target => ['steps' => []]]), $target, static fn() => $log));
-    rcRefuse(fn() => rehearsalOrigin($make(['apple' => ['id' => 104]]), $target, static fn() => $log), 'Reused observer');
+    rcRefuse(fn() => rehearsalOrigin(
+        $make(['apple' => ['id' => 104]]),
+        $target,
+        static fn() => $log,
+    ), 'Reused observer');
     rcRefuse(fn() => rehearsalOrigin($build, $target, static fn() => str_replace('PASS replay', 'FAIL replay', $log)));
     rcRefuse(fn() => rehearsalOrigin($build, $target, static fn() => $log . "TZ PASS $target $report\n"));
     rcRefuse(fn() => rehearsalOrigin($build, $target, static fn() => "TZ Observer inputs SHA-256: $identity\n" . $log));
     $env = rehearseKit($build, $origin, $target, $work);
     ensure($env === "KIT_NAME=$base\nKIT_VERSION=$version\nKIT_CATALOG=$catalog\n", 'Different rehearsal identity');
+    $line = "TZ Verified clean kit $base: $archive[files] files, SHA-256 $archive[sha256]\n";
+    confirmKitInput($build, $target, $origin, $work, $line);
+    rcRefuse(fn() => confirmKitInput($build, $target, $origin, $work, $line . $line), 'repeated observation');
+    $stale = rcChange($origin, ['run' => 42]);
+    rcRefuse(fn() => confirmKitInput($build, $target, $stale, $work, $line), 'different kit');
+    $corrupt = [
+        'Unexpected observer files' => $bundle + ['extra.json' => '{}'],
+        'Different receipt' => ['rc-catalog-receipt.json' => '{}'] + $bundle,
+        'Different kit report' => ["$target.json" => '{}'] + $bundle,
+        'Changed kit' => ["$target.sha256" => 'wrong'] + $bundle,
+    ];
+    if ($integration) {
+        $corrupt['Different installed SDK'] = ['profiles.json' => str_replace(
+            '"PASS": 216',
+            '"PASS": 215',
+            $bundle['profiles.json'],
+        )] + $bundle;
+    }
+    $corrupt['observer files'] = array_diff_key($bundle, ["$target.sha256" => true]);
+    foreach ($corrupt as $reason => $entries) {
+        $dir = temporary($work, 'changed-');
+        $changed = "$dir/delivery.zip";
+        rcFixtureZip($changed, $entries);
+        $artifact = rcChange($origin->artifact, [
+            'size_in_bytes' => filesize($changed),
+            'digest' => 'sha256:' . hash_file('sha256', $changed),
+        ]);
+        $otherOrigin = rcChange($origin, ['artifact' => $artifact]);
+        rcRefuse(fn() => rehearseKit($build, $otherOrigin, $target, $dir), $reason);
+    }
     $data = readJson("$work/verified/$target.json");
     foreach (['catalog' => $sdk, 'target' => 'other', 'run' => 46, 'guideLinks' => 1] as $key => $bad) {
         $changed = rcChange($data, ['result' => rcChange($data->result, [$key => $bad])]);
@@ -265,14 +324,18 @@ function testKitRehearsal(
     clearstatcache(true, $path);
     rcRefuse(fn() => rehearseKit($build, $origin, $target, $work), 'Different Actions ZIP');
 }
+
 $cycles = [];
 foreach ([0, 0, 250, 1000, 2000, 5000] as $index => $idleMs) {
-    $cycles[] = (object) (compact('index', 'idleMs') + [
-        'display' => [643, 184],
-        'pid' => '123',
-        'splitMs' => 501.1,
-        'singleMs' => 511.2,
-    ]);
+    $cycles[] = (object) (
+        compact('index', 'idleMs')
+        + [
+            'display' => [643, 184],
+            'pid' => '123',
+            'splitMs' => 501.1,
+            'singleMs' => 511.2,
+        ]
+    );
 }
 checkDisplayCycles($cycles, '123');
 rcRefuse(fn() => checkDisplayCycles(array_slice($cycles, 1), '123'));
@@ -318,7 +381,13 @@ function testNativeSession(string $version): void
     $apps = "$dir/android-native";
     $cli = "$dir/Установка SDK/surface";
     $runtime = hash('sha256', 'runtime');
-    $projects = ['adaptive' => 'adaptive', 'counter' => 'app', 'native' => 'nativeapi', 'todo' => 'todo', 'window' => 'window'];
+    $projects = [
+        'adaptive' => 'adaptive',
+        'counter' => 'app',
+        'native' => 'nativeapi',
+        'todo' => 'todo',
+        'window' => 'window',
+    ];
     $names = ['counter', 'native', 'todo', 'accessibility', 'window', 'adaptive'];
     $host = 'Linux example';
     $builds = $cases = $evidence = [];

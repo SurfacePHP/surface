@@ -237,10 +237,13 @@ function privacyPackaging(string $work, ?string $runtime): void
             $update = "$bundle/Contents/Resources/plugins/force-update.json";
             $build = $settings['SURFACE_APP_BUILD'] ?? null;
             if ($build !== null && in_array('force-update', $plugins, true)) {
-                ensure((array) readJson($update) === [
-                    'build' => $build,
-                    'url' => $settings['SURFACE_UPDATE_URL'],
-                ], 'Different packaged update settings');
+                ensure(
+                    (array) readJson($update) === [
+                        'build' => $build,
+                        'url' => $settings['SURFACE_UPDATE_URL'],
+                    ],
+                    'Different packaged update settings',
+                );
             } else {
                 ensure(!file_exists($update), 'Unexpected update settings');
             }

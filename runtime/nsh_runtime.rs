@@ -420,7 +420,10 @@ fn read_desktop_info(root: &Path, assets: &Path, id: &str) -> Option<String> {
     Some(json)
 }
 
-#[cfg(all(test, any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+#[cfg(all(
+    test,
+    any(target_os = "linux", target_os = "macos", target_os = "windows")
+))]
 #[test]
 fn desktop_info_is_scoped_to_a_complete_native_export() {
     use std::fs;
@@ -430,7 +433,8 @@ fn desktop_info_is_scoped_to_a_complete_native_export() {
     fs::create_dir(root.join("app")).unwrap();
     let assets = root.join("app").canonicalize().unwrap();
     let file = root.join("app-info.json");
-    let valid = r#"{"id":"dev.example","name":"Test Ω","version":"1.2.3","build":42,"development":false}"#;
+    let valid =
+        r#"{"id":"dev.example","name":"Test Ω","version":"1.2.3","build":42,"development":false}"#;
     let read = || read_desktop_info(&root, &assets, "dev.example");
     fs::write(assets.join("app-info.json"), valid).unwrap();
     assert_eq!(read(), None);

@@ -48,7 +48,8 @@ $refuse = static function (string $version, string $action = '1.0.0') use ($comm
     $message = stream_get_contents($pipes[2]);
     fclose($pipes[2]);
     ensure(
-        proc_close($proc) !== 0 && str_contains($message, 'Integration builds are for isolated tests only')
+        proc_close($proc) !== 0
+        && str_contains($message, 'Integration builds are for isolated tests only')
         && trim(file_get_contents("$sdk/sdk-version")) === $version,
         'Accepted integration upgrade or changed the installed SDK',
     );
@@ -91,13 +92,17 @@ foreach (filesIn("$dir/1.0.0") as $name => $file) {
 $marked->addFromString('integration-commit', "$other\n");
 ensure($marked->close(), 'Cannot write test ZIP');
 $trial = $releases;
-$trial[1]['artifacts']['linux-x64'] = ['url' => 'integration.zip', 'sha256' => hash_file('sha256', "$dir/integration.zip")];
+$trial[1]['artifacts']['linux-x64'] = [
+    'url' => 'integration.zip',
+    'sha256' => hash_file('sha256', "$dir/integration.zip"),
+];
 writeJson($index, ['schema' => 1, 'releases' => $trial]);
 $process = proc_open([...$command, '1.0.0'], [STDIN, STDOUT, ['pipe', 'w']], $pipes);
 $message = stream_get_contents($pipes[2]);
 fclose($pipes[2]);
 ensure(
-    proc_close($process) !== 0 && str_contains($message, 'SDK and index channels differ')
+    proc_close($process) !== 0
+    && str_contains($message, 'SDK and index channels differ')
     && trim(file_get_contents("$sdk/sdk-version")) === '0.9.9',
     'Accepted integration ZIP in a release channel',
 );

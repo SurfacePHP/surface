@@ -10,12 +10,46 @@ require_once ROOT . '/scripts/rc-desktop.php';
 function desktopFixtureEvents(string $platform, int $pass): array
 {
     $keys = [
-        'device', 'invalid-build', 'invalid-task', 'invalid-delay', 'invalid-cancel', 'invalid-pin',
-        'restored', 'schedule', 'replace', 'cancel', 'cancel-again', 'empty', 'enqueue', 'due', 'consumed',
+        'device',
+        'invalid-build',
+        'invalid-task',
+        'invalid-delay',
+        'invalid-cancel',
+        'invalid-pin',
+        'restored',
+        'schedule',
+        'replace',
+        'cancel',
+        'cancel-again',
+        'empty',
+        'enqueue',
+        'due',
+        'consumed',
         ...($pass === 1 ? ['persist'] : []),
-        'update-42', 'update-43', 'update-1', 'write', 'read', 'idle', 'stop', 'still-idle', 'ids',
-        'take', 'take-again', 'pin-unavailable', 'no-shortcut', 'network-1', 'access-1', 'camera-1', 'bio-1',
-        'network-2', 'access-2', 'camera-2', 'bio-2', 'done-native', 'written', 'reset',
+        'update-42',
+        'update-43',
+        'update-1',
+        'write',
+        'read',
+        'idle',
+        'stop',
+        'still-idle',
+        'ids',
+        'take',
+        'take-again',
+        'pin-unavailable',
+        'no-shortcut',
+        'network-1',
+        'access-1',
+        'camera-1',
+        'bio-1',
+        'network-2',
+        'access-2',
+        'camera-2',
+        'bio-2',
+        'done-native',
+        'written',
+        'reset',
     ];
     foreach (['editor', 'rich', 'terminal', 'speech', 'photos', 'picker', 'push', 'thread'] as $key) {
         array_push($keys, $key, "done-$key");
@@ -110,7 +144,8 @@ foreach (['info', 'operations'] as $name) {
             }
             $launches[] = $launch;
         }
-        $data = compact('target', 'sdk', 'packages', 'metadata', 'launches') + [
+        $data = compact('target', 'sdk', 'packages', 'metadata', 'launches')
+        + [
             'catalog' => $digest,
             'binary' => hash('sha256', $target),
             'exporter' => $hash('tests/desktop-export.ps1'),

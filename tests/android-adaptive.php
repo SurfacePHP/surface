@@ -185,16 +185,25 @@ try {
 } finally {
     try {
         deviceShell('settings', 'delete', 'global', 'display_features');
-        $restored = deviceShell('settings', 'get', 'global', 'display_features') === 'null'
+        $restored =
+            deviceShell('settings', 'get', 'global', 'display_features') === 'null'
             && !preg_match('/^display_features=/m', deviceShell('settings', 'list', 'global'));
         ensure($restored, 'Display override was not removed');
         if (isset($pid)) {
             $endPid = deviceShell('pidof', PACKAGE);
-            writeJson(ARTIFACTS . '/start.json', ['start' => '', 'pid' => $pid, 'endPid' => $endPid, 'restored' => true]);
+            writeJson(ARTIFACTS . '/start.json', [
+                'start' => '',
+                'pid' => $pid,
+                'endPid' => $endPid,
+                'restored' => true,
+            ]);
             ensure($endPid === $pid, 'Process changed during the test');
         }
     } finally {
-        deviceShell('settings', ...$original === 'null' ? ['delete', 'secure', $ime] : ['put', 'secure', $ime, $original]);
+        deviceShell(
+            'settings',
+            ...$original === 'null' ? ['delete', 'secure', $ime] : ['put', 'secure', $ime, $original],
+        );
         deviceShell('wm', 'user-rotation', 'free');
         deviceShell('am', 'force-stop', PACKAGE);
         file_put_contents(ARTIFACTS . '/logcat.txt', adb('logcat', '-d', '-s', 'SurfacePHP', 'AndroidRuntime'));

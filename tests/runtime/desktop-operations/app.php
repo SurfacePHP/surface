@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 use Surface\App;
@@ -29,8 +30,13 @@ require __DIR__ . '/vendor/autoload.php';
 // Never read the system clipboard until this process has successfully written it.
 $dir = getenv('SURFACE_TEST_OUTPUT');
 $pass = getenv('SURFACE_TEST_PASS');
-if (getenv('RUNNER_ENVIRONMENT') !== 'github-hosted' || getenv('GITHUB_REPOSITORY') !== 'SurfacePHP/surface'
-    || !is_dir($dir) || !in_array($pass, ['1', '2'], true) || file_exists("$dir/events.jsonl")) {
+if (
+    getenv('RUNNER_ENVIRONMENT') !== 'github-hosted'
+    || getenv('GITHUB_REPOSITORY') !== 'SurfacePHP/surface'
+    || !is_dir($dir)
+    || !in_array($pass, ['1', '2'], true)
+    || file_exists("$dir/events.jsonl")
+) {
     throw new RuntimeException('Missing isolated profile');
 }
 function observed(string $step, bool $ok, mixed $value = true): void
@@ -39,17 +45,25 @@ function observed(string $step, bool $ok, mixed $value = true): void
     $ok = $ok && !isset($seen[$step]);
     $seen[$step] = true;
     $line = json_encode([$step, $ok, $value], JSON_THROW_ON_ERROR) . "\n";
-    if (file_put_contents(getenv('SURFACE_TEST_OUTPUT') . '/events.jsonl', $line, FILE_APPEND) !== strlen($line) || !$ok) {
+    if (
+        file_put_contents(getenv('SURFACE_TEST_OUTPUT') . '/events.jsonl', $line, FILE_APPEND) !== strlen($line)
+        || !$ok
+    ) {
         throw new LogicException("Failed check: $step");
     }
 }
+
 function operations(int $pass): Generator
 {
     $system = PHP_OS_FAMILY === 'Windows' ? 'windows' : 'macos';
     $device = Device::info();
-    observed('device', $device['platform'] === $system
+    observed(
+        'device',
+        $device['platform'] === $system
         && $device['architecture'] === ($system === 'windows' ? 'x86_64' : 'aarch64')
-        && $device['family'] === ($system === 'windows' ? 'windows' : 'unix'), $system);
+        && $device['family'] === ($system === 'windows' ? 'windows' : 'unix'),
+        $system,
+    );
     foreach ([
         'invalid-build' => static fn() => ForceUpdate::check(0),
         'invalid-task' => static fn() => BackgroundTasks::schedule(0, 0),
@@ -81,8 +95,11 @@ function operations(int $pass): Generator
     }
     foreach ([42, 43, 1] as $minimum) {
         $update = yield "update-$minimum" => ForceUpdate::check($minimum);
-        observed("update-$minimum", $update['installed'] === 42 && $update['minimum'] === $minimum
-            && $update['required'] === ($minimum > 42), $update['required']);
+        observed(
+            "update-$minimum",
+            $update['installed'] === 42 && $update['minimum'] === $minimum && $update['required'] === $minimum > 42,
+            $update['required'],
+        );
     }
     $marker = "Test-$pass-Ω-" . bin2hex(random_bytes(8));
     observed('write', (yield 'write' => Clipboard::writeText($marker)) === true);
@@ -97,12 +114,26 @@ function operations(int $pass): Generator
     observed('no-shortcut', (yield 'no-shortcut' => Shortcuts::ids()) === []);
     foreach ([1, 2] as $n) {
         $status = yield "network-$n" => Network::status();
-        observed("network-$n", is_bool($status['connected']) && is_array($status['transports'])
-            && ($system === 'windows' ? is_bool($status['internet']) && is_bool($status['validated'])
-                : is_bool($status['expensive']) && $status['internet'] === null && $status['validated'] === null));
+        observed(
+            "network-$n",
+            is_bool($status['connected'])
+            && is_array($status['transports'])
+            && (
+                $system === 'windows'
+                    ? is_bool($status['internet']) && is_bool($status['validated'])
+                    : is_bool($status['expensive'])
+                    && $status['internet'] === null
+                    && $status['validated'] === null
+            ),
+        );
         $access = yield "access-$n" => Permissions::status('camera');
-        observed("access-$n", $access['permission'] === 'camera' && is_bool($access['granted'])
-            && $access['shouldShowRationale'] === false, $access['granted']);
+        observed(
+            "access-$n",
+            $access['permission'] === 'camera'
+            && is_bool($access['granted'])
+            && $access['shouldShowRationale'] === false,
+            $access['granted'],
+        );
         $camera = yield "camera-$n" => Camera::isAvailable();
         observed("camera-$n", is_bool($camera), $camera);
         $bio = yield "bio-$n" => Biometrics::isAvailable();
@@ -125,6 +156,7 @@ function advance(Generator $steps, mixed $answer = null): void
         observed($step, false, $error::class);
     });
 }
+
 function finished(string $group): void
 {
     static $done = [];
@@ -134,6 +166,7 @@ function finished(string $group): void
         Nsh::call('Application.quit');
     }
 }
+
 function result(string $step, Closure $accept, ?Closure $next = null): Closure
 {
     return static function ($value = null, $error = null) use ($step, $accept, $next) {
@@ -145,35 +178,67 @@ function result(string $step, Closure $accept, ?Closure $next = null): Closure
         }
     };
 }
+
 function rewriteTerminal(): void
 {
     $text = 'After ' . getenv('SURFACE_TEST_PASS');
-    Terminal::write('term', $text, static fn() =>
-        Terminal::text('term', result('terminal', static fn($v) => rtrim($v) === $text)));
+    Terminal::write('term', $text, static fn() => Terminal::text('term', result(
+        'terminal',
+        static fn($v) => rtrim($v) === $text,
+    )));
 }
+
 function resetTerminal(): void
 {
-    Terminal::reset('term', static fn() =>
-        Terminal::text('term', result('reset', static fn($v) => trim($v) === '', rewriteTerminal(...))));
+    Terminal::reset('term', static fn() => Terminal::text('term', result(
+        'reset',
+        static fn($v) => trim($v) === '',
+        rewriteTerminal(...),
+    )));
 }
-App::run(new Column('controls', [
-    Editor::view('code', 'Original', 'php', class: 'w-96 h-24'),
-    RichEditor::view('doc', class: 'w-96 h-24'),
-    Terminal::view('term', class: 'w-96 h-24'),
-]), 'Desktop operations', 500, 460);
-Editor::setValue('code', "Changed $pass", static fn() =>
-    Editor::value('code', result('editor', static fn($v) => $v === "Changed $pass")));
-RichEditor::insertText('doc', "Inserted $pass", static fn() =>
-    RichEditor::document('doc', result('rich', static fn($v) =>
-        json_decode(json_encode($v, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR)['content'][0]['content'][0]['text']
-        === "Inserted $pass")));
-Terminal::write('term', 'Before', static fn() =>
-    Terminal::text('term', result('written', static fn($v) => rtrim($v) === 'Before', resetTerminal(...))));
+
+App::run(
+    new Column('controls', [
+        Editor::view('code', 'Original', 'php', class: 'w-96 h-24'),
+        RichEditor::view('doc', class: 'w-96 h-24'),
+        Terminal::view('term', class: 'w-96 h-24'),
+    ]),
+    'Desktop operations',
+    500,
+    460,
+);
+Editor::setValue('code', "Changed $pass", static fn() => Editor::value('code', result(
+    'editor',
+    static fn($v) => $v === "Changed $pass",
+)));
+RichEditor::insertText('doc', "Inserted $pass", static fn() => RichEditor::document('doc', result(
+    'rich',
+    static fn($v) => (
+        json_decode(
+            json_encode($v, JSON_THROW_ON_ERROR),
+            true,
+            flags: JSON_THROW_ON_ERROR,
+        )['content'][0]['content'][0]['text'] === "Inserted $pass"
+    ),
+)));
+Terminal::write('term', 'Before', static fn() => Terminal::text('term', result(
+    'written',
+    static fn($v) => rtrim($v) === 'Before',
+    resetTerminal(...),
+)));
 Speech::available(result('speech', is_bool(...)));
-Photos::access(result('photos', static fn($v) => in_array($v, ['unavailable', 'denied', 'authorized', 'limited', 'notDetermined'], true)));
+Photos::access(result('photos', static fn($v) => in_array(
+    $v,
+    ['unavailable', 'denied', 'authorized', 'limited', 'notDetermined'],
+    true,
+)));
 Photos::pickerAvailable(result('picker', is_bool(...)));
 Push::available(result('push', is_bool(...)));
-Push::setPresentation(true, false, true, false, 'probe', static fn() =>
-    Push::presentation(result('thread', static fn($v) =>
-        (array) $v == ['banner' => true, 'list' => false, 'sound' => true, 'badge' => false]), 'probe'));
+Push::setPresentation(true, false, true, false, 'probe', static fn() => Push::presentation(
+    result(
+        'thread',
+        static fn($v) => (array) $v == ['banner' => true, 'list' => false, 'sound' => true, 'badge' => false],
+    ),
+    'probe',
+));
 advance(operations((int) $pass));

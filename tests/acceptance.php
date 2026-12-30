@@ -625,13 +625,17 @@ class Acceptance
         }
         if (isset($this->args['previous'])) {
             $this->check('upgrade', 'runtime', 'Corruption, upgrade, rollback and restore with real SDKs', function () {
-                $lines = explode("\n", $this->command([
-                    PHP_BINARY,
-                    __DIR__ . '/local-release.php',
-                    $this->args['release'],
-                    '--previous',
-                    $this->args['previous'],
-                ], env: localUpdateEnvironment($this->args['release']), timeout: 600));
+                $lines = explode("\n", $this->command(
+                    [
+                        PHP_BINARY,
+                        __DIR__ . '/local-release.php',
+                        $this->args['release'],
+                        '--previous',
+                        $this->args['previous'],
+                    ],
+                    env: localUpdateEnvironment($this->args['release']),
+                    timeout: 600,
+                ));
                 return ['result' => end($lines)];
             });
         }

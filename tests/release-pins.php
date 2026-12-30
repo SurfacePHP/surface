@@ -89,7 +89,18 @@ $pack = static function (string $name, ?array $index, ?string $failure = null, s
         writeJson("$dir/catalog/catalog.json", $index);
     }
     $cmd = [PHP_BINARY, "$dir/scripts/package-sdk-release.php", "$dir/sdk", 'linux-x64', "$dir/$name", $mode];
-    $process = proc_open($cmd, [STDIN, STDOUT, ['pipe', 'w']], $pipes);
+    // This fixture packages its own component versions outside the checkout.
+    // Never stamp it with the parent workflow's integration identity.
+    $env = array_intersect_key(getenv(), array_flip([
+        'PATH',
+        'HOME',
+        'TMPDIR',
+        'SURFACE_PLUGIN_CACHE',
+        'SURFACE_STUDIO_SOURCE',
+        'SURFACE_STUDIO_REVISION',
+        'SURFACE_LOCAL_CATALOG',
+    ]));
+    $process = proc_open($cmd, [STDIN, STDOUT, ['pipe', 'w']], $pipes, $dir, $env);
     $message = stream_get_contents($pipes[2]);
     fclose($pipes[2]);
     $code = proc_close($process);
@@ -103,6 +114,11 @@ $pack = static function (string $name, ?array $index, ?string $failure = null, s
 $pack('release', null);
 $zip = new ZipArchive();
 ensure($zip->open("$dir/release/surface-sdk-linux-x64.zip") === true, 'Missing fixture ZIP');
+ensure(
+    $zip->locateName('integration-commit') === false
+    && !property_exists(readJson("$dir/release/release-index.json"), 'integration'),
+    'Fixture inherited integration identity',
+);
 foreach ([
     'sdk-version' => 'sdk',
     'studio/studio-version' => 'sdk',

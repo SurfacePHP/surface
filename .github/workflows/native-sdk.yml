@@ -342,17 +342,17 @@ jobs:
           mkdir -p artifacts
           export SURFACE_DATA_DIR="$RUNNER_TEMP/surface-smoke"
           mkdir -p "$SURFACE_DATA_DIR"
-          dbus-run-session -- xvfb-run -a bash -c '
+          dbus-run-session -- xvfb-run -a bash -eu -s <<'SMOKE'
             dist/surface-sdk-release/surface run tests/runtime/apple --no-reload >artifacts/linux.log 2>&1 &
             pid=$!
-            trap "kill $pid 2>/dev/null || true" EXIT
-            for attempt in {1..60}; do
+            trap 'kill "$pid" 2>/dev/null || true' EXIT
+            for ((attempt=0; attempt<60; ++attempt)); do
               [[ -s "$SURFACE_DATA_DIR/surface-native-smoke.json" ]] && break
               kill -0 "$pid" || exit 1
               sleep 1
             done
             cp "$SURFACE_DATA_DIR/surface-native-smoke.json" artifacts/linux-result.json
-          '
+          SMOKE
           php tests/smoke.php linux
       - name: Exercise native service and class contracts
         run: |
@@ -360,17 +360,17 @@ jobs:
           export SURFACE_CATALOG="$RUNNER_TEMP/catalog.json"
           mkdir -p "$SURFACE_DATA_DIR"
           dist/surface-sdk-release/surface --nsh-api > "$SURFACE_CATALOG"
-          dbus-run-session -- xvfb-run -a bash -c '
+          dbus-run-session -- xvfb-run -a bash -eu -s <<'CONTRACTS'
             dist/surface-sdk-release/surface run tests/runtime/native-contract --no-reload >artifacts/contracts.log 2>&1 &
             pid=$!
-            trap "kill $pid 2>/dev/null || true" EXIT
-            for attempt in {1..60}; do
+            trap 'kill "$pid" 2>/dev/null || true' EXIT
+            for ((attempt=0; attempt<60; ++attempt)); do
               grep -q complete "$SURFACE_DATA_DIR/contracts.jsonl" 2>/dev/null && break
               kill -0 "$pid" || exit 1
               sleep 1
             done
             cp "$SURFACE_DATA_DIR/contracts.jsonl" artifacts/contracts.jsonl
-          '
+          CONTRACTS
           php tests/smoke.php contracts
       - uses: ./.github/actions/build-studio
       - uses: ./.github/actions/rc-catalog

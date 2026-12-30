@@ -47,8 +47,10 @@ $testRun = rcChange($run, ['head_branch' => $integration]);
 $testItem = rcChange($item, ['workflow_run' => rcChange($item->workflow_run, ['head_branch' => $integration])]);
 $testProof = integrationMetadata(42, $source->sha, 'rc-catalog', $testRun, [$job], [$testItem], $base);
 ensure(
-    $testProof->version === "integration-$source->sha" && $testProof->sdk === $base->sdk
-    && $testProof->channel === 'integration' && $testProof->distributable === false,
+    $testProof->version === "integration-$source->sha"
+    && $testProof->sdk === $base->sdk
+    && $testProof->channel === 'integration'
+    && $testProof->distributable === false,
     'A test receipt must be distinct from the release',
 );
 rcRefuse(fn() => integrationMetadata(42, $source->sha, 'rc-catalog', $run, [$job], [$item], $base));
@@ -132,7 +134,11 @@ foreach ([
     str_replace('42', '43', $log),
     str_replace('ff', 'ee', $log),
     str_replace('rc-catalog', 'other', $log),
-    str_replace('T Finalizing', "T SHA256 digest of uploaded artifact is " . str_repeat('e', 64) . "\nT Finalizing", $log),
+    str_replace(
+        'T Finalizing',
+        'T SHA256 digest of uploaded artifact is ' . str_repeat('e', 64) . "\nT Finalizing",
+        $log,
+    ),
     str_replace('T Finalizing', "T Artifact other successfully finalized. Artifact ID 31\nT Finalizing", $log),
     str_replace('T Artifact download', "T Artifact download URL: https://example.org/other\nT Artifact download", $log),
     str_replace('T Finalizing', str_repeat("T gap\n", 6) . 'T Finalizing', $log),

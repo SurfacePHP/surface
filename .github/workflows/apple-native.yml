@@ -105,7 +105,7 @@ jobs:
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
           result="$SURFACE_DATA_DIR/surface-native-smoke.json"
-          for attempt in {1..60}; do
+          for ((attempt=0; attempt<60; ++attempt)); do
             [[ -s "$result" ]] && break
             kill -0 "$pid"
             sleep 1
@@ -201,7 +201,8 @@ jobs:
           mkdir -p artifacts
           sdk="$RUNNER_TEMP/ios-cli"
           bash tests/stage-ios-cli.sh "$sdk"
-          export APPLE_PHP_PREFIX="$(cat ".surface/apple/php-8.5.12/$APPLE_TARGET/17.0/install-path")"
+          APPLE_PHP_PREFIX="$(cat ".surface/apple/php-8.5.12/$APPLE_TARGET/17.0/install-path")"
+          export APPLE_PHP_PREFIX
           export APPLE_APP_OUTPUT="$PWD/dist/apple/$APPLE_TARGET"
           export SURFACE_APPLE_APP_ID=dev.surfacephp.smoke SURFACE_IOS_TARGET="$APPLE_TARGET"
           export CARGO_TARGET_DIR="$PWD/target/apple"
@@ -240,7 +241,7 @@ jobs:
           php tests/ios-simulator.php launch "$device" dev.surfacephp.smoke
           data="$(xcrun simctl get_app_container "$device" dev.surfacephp.smoke data)"
           result="$data/Library/Application Support/SurfacePHP/surface-native-smoke.json"
-          for attempt in {1..90}; do
+          for ((attempt=0; attempt<90; ++attempt)); do
             [[ -s "$result" ]] && break
             sleep 1
           done

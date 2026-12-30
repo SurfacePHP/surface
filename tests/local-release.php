@@ -58,8 +58,7 @@ function localMetadata(string $dir, RcStream $budget): string
             ensure(trim($zip->getFromName($key)) === $release->version, "Wrong $key");
         }
         ensure(
-            $zip->getFromName('integration-commit')
-            === (isset($index->integration) ? "$index->integration\n" : false),
+            $zip->getFromName('integration-commit') === (isset($index->integration) ? "$index->integration\n" : false),
             'Local index and SDK channels differ',
         );
     } finally {
@@ -201,7 +200,8 @@ function localReleaseTest(string $work, string $release, ?string $previous): voi
         chmod("$blocked/$name", 0700);
     }
     $sdk = "$home/Установка SDK";
-    $env = localUpdateEnvironment($release) + [
+    $env = localUpdateEnvironment($release)
+    + [
         'HOME' => $home,
         'XDG_CACHE_HOME' => "$home/.cache",
         'TMPDIR' => $work,
