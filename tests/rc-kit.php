@@ -129,7 +129,8 @@ foreach (array_keys(RC_TARGETS) as $target) {
         ensure(
             str_contains($start, "($key)")
             && $docs[$key] === $key
-            && str_contains(file_get_contents(ROOT . "/$key"), 'wiki/Native-API.md#moving-from-nsh-0101-to-0111'),
+            && str_contains(file_get_contents(ROOT . "/$key"), 'wiki/Native-API.md#moving-from-nsh-0101-to-0111')
+            && str_contains(file_get_contents(ROOT . "/$key"), 'wiki/Native-API.md#moving-from-nsh-0111-to-0120'),
             "Missing migration: $key",
         );
     }
@@ -139,6 +140,7 @@ foreach (array_keys(RC_TARGETS) as $target) {
     $end = $target === 'linux-x64' ? "\n" : '`';
     ensure(
         str_contains($native, '### Moving from NSH 0.10.1 to 0.11.1')
+        && str_contains($native, '### Moving from NSH 0.11.1 to 0.12.0')
         && str_contains($native, "run $example`")
         && str_contains(str_replace('\\', '/', $start), $command . $end)
         && str_contains(file_get_contents(ROOT . '/' . $docs["$example/app.php"]), 'ShortcutInput'),

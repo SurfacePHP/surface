@@ -162,7 +162,7 @@ and `pressed`. The last two also accept `"mixed"`.
 
 ## NSH components
 
-Use explicit width, height and flex utilities for native controls. NSH 0.11.1
+Use explicit width, height and flex utilities for native controls. NSH 0.12.0
 ignores `appearance-none` and `appearance-auto`. Browser `field-sizing`
 and CSS resize handles are not supported by the native renderer.
 
@@ -191,7 +191,7 @@ regular `Node`s; handlers receive the event JSON value. The runtime's
 events. See `docs/architecture.md` for the remaining restrictions on
 native handles and component-specific imperative methods.
 
-SurfacePHP targets NSH 0.11.1. Native navigation uses `NavStack`, `NavPage`
+SurfacePHP targets NSH 0.12.0. Native navigation uses `NavStack`, `NavPage`
 and `Dialog`; virtualized collections use `List`. NSH Tailwind
 container queries, design-token arbitrary values and font smoothing
 are available through native classes.
@@ -199,13 +199,38 @@ are available through native classes.
 Use `sharedElement` or `sharedBounds` on native `View` nodes to identify
 matching views across commits. `Dialog` supports the `autoFocus` attribute.
 
-The development runtime registers 123 components and 253 native service methods,
+The development runtime registers 123 components and 256 native service methods,
 plus 130 component-specific methods exposed through component references.
-The catalog also enumerates 50 native classes (214 members) and 39 modules
-(240 functions). All 39 Base render callback properties
+The catalog also enumerates 51 native classes (216 members) and 39 modules
+(241 functions). All 39 Base render callback properties
 accept PHP closures. Use `surface --nsh-api` to inspect the API catalog.
 Run `php tests/nsh-audit.php` for a read-only source inventory or `php tests/nsh.php`
 to compare registries and run headless tests. Device behavior needs platform tests.
+
+### Moving from NSH 0.11.1 to 0.12.0
+
+- In `window.json`, set `"smoothWheel": true` to smooth wheel scrolling
+  throughout a desktop window. `Scroll` and `List` can override it, or
+  enable `wheelMomentum`. System motion preferences still apply.
+- For temporary observers, call `Nsh::ref('items')->call('listenScroll', [$handle])`
+  with a handle from `Nsh::callback($fn)`. `listenWheel` and `listenMouseMove`
+  work the same way. Each callback receives one event object. A second call
+  replaces that observer. Pass `[null]` to stop it, then release the PHP
+  handle with `Nsh::releaseCallback($handle)`. Unmounting stops native tracking.
+- On a drop target, `fileDragOver` reports pointer movement. Check `modifiers`
+  on positioned file drops to distinguish a copy from a move. `GpuView` reports
+  renderer failures to the `error` handler with a `message` field.
+- Replace `selectionMenu` with `contextMenu` on selectable views. The menu
+  replaces the system menu; include the `copy` and `selectAll` roles as needed.
+  `Input` accepts `spellCheck` and `keyboardType: "ascii-capable"`. Save edits
+  to a controlled input before refreshing its `value`.
+- `Editor` change events include `edits` alongside `value`. `RichEditor`
+  images are blocks by default. Configure inline images before loading
+  documents that rely on images inside paragraphs. Check Markdown round trips.
+- Use `Nsh::module('Photos', 'pickVideo', then: $callback)` on iOS only.
+  The `Notifications` module accepts `actions` and `icon`; its press event
+  includes the action ID. The `Notifications.nextPress` service still returns
+  the notification ID string.
 
 ### Moving from NSH 0.10.1 to 0.11.1
 
@@ -299,7 +324,7 @@ two, four or eight coordinates (natural size, scaled, cropped and scaled).
 Use `Locale.availableLocales` to list languages, `Locale.set` to select one
 and `Locale.t` with `['hi', ['locale' => 'ru', 'name' => 'Мир']]` for a translation.
 
-With NSH 0.11.1, set `animation: "shared"` in the `NavPage` attributes
+With NSH 0.12.0, set `animation: "shared"` in the `NavPage` attributes
 and use matching `sharedElement` or `sharedBounds` keys on the two views.
 Subscribe to `transitionStart`, `transitionEnd` and `gestureCancel` for
 the closing flag. `headerLeft`, `headerRight` and `headerTitle` are slots.

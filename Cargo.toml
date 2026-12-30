@@ -50,22 +50,94 @@ libloading = "0.8"
 nsh-backend = { package = "surface-nsh-backend", path = "nsh-backend", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-nsh-platform-linux = { git = "https://github.com/longbridge/nsh", rev = "9b9260cd8ce04e797729e424c6188f79715bce85", default-features = false, features = ["shader", "websocket", "updater", "svg", "net", "sound", "webp"] }
+nsh-platform-linux = { git = "https://github.com/longbridge/nsh", rev = "7b4d3a743925613d6b709ed111032741c7f49383", default-features = false, features = ["shader", "websocket", "updater", "svg", "net", "sound", "webp"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-nsh-platform-macos = { git = "https://github.com/longbridge/nsh", rev = "9b9260cd8ce04e797729e424c6188f79715bce85", default-features = false, features = ["shader", "websocket", "updater", "svg"] }
+nsh-platform-macos = { git = "https://github.com/longbridge/nsh", rev = "7b4d3a743925613d6b709ed111032741c7f49383", default-features = false, features = ["shader", "websocket", "updater", "svg"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-nsh-platform-windows = { git = "https://github.com/longbridge/nsh", rev = "9b9260cd8ce04e797729e424c6188f79715bce85", default-features = false, features = ["shader", "websocket", "updater", "svg", "net", "webview", "media", "webp"] }
+nsh-platform-windows = { git = "https://github.com/longbridge/nsh", rev = "7b4d3a743925613d6b709ed111032741c7f49383", default-features = false, features = ["shader", "websocket", "updater", "svg", "net", "webview", "media", "webp"] }
 
 [target.'cfg(target_os = "ios")'.dependencies]
-nsh-platform-ios = { git = "https://github.com/longbridge/nsh", rev = "9b9260cd8ce04e797729e424c6188f79715bce85", default-features = false, features = ["shader", "websocket", "updater", "svg"] }
+nsh-platform-ios = { git = "https://github.com/longbridge/nsh", rev = "7b4d3a743925613d6b709ed111032741c7f49383", default-features = false, features = ["shader", "websocket", "updater", "svg"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
-nsh = { package = "nsh-platform-android", git = "https://github.com/longbridge/nsh", rev = "9b9260cd8ce04e797729e424c6188f79715bce85", default-features = false, features = ["shader", "websocket", "updater", "svg"] }
+nsh = { package = "nsh-platform-android", git = "https://github.com/longbridge/nsh", rev = "7b4d3a743925613d6b709ed111032741c7f49383", default-features = false, features = ["shader", "websocket", "updater", "svg"] }
 
 [build-dependencies]
 cc = "1"
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
-nsh-gpu = { git = "https://github.com/longbridge/nsh", rev = "9b9260cd8ce04e797729e424c6188f79715bce85" }
+nsh-gpu = { git = "https://github.com/longbridge/nsh", rev = "7b4d3a743925613d6b709ed111032741c7f49383" }
+
+# Cargo ignores profiles in git dependencies. Mirror NSH 0.12's Rust app
+# workspace: optimize the per-frame dependencies during development.
+[profile.dev.package]
+quickjs-jit-sys = { opt-level = 3 }
+taffy = { opt-level = 3 }
+objc2 = { opt-level = 3 }
+objc2-encode = { opt-level = 3 }
+
+# Match the native runner built by `nsh package`. Keep host build tools
+# unstripped: stripping proc macros can break loading them on macOS.
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true
+
+[profile.release.build-override]
+strip = "none"
+
+# NSH's SIZE_OPTIMIZED_CRATES intersected with our Cargo.lock. Layout,
+# text rendering and the reactive core retain full speed optimization.
+[profile.release.package]
+syntect = { opt-level = "s" }
+two-face = { opt-level = "s" }
+resvg = { opt-level = "s" }
+usvg = { opt-level = "s" }
+filtra = { opt-level = "s" }
+filtra_core = { opt-level = "s" }
+filtra_kernels = { opt-level = "s" }
+filtra_types = { opt-level = "s" }
+harfrust = { opt-level = "s" }
+fontdb = { opt-level = "s" }
+skrifa = { opt-level = "s" }
+read-fonts = { opt-level = "s" }
+tiny-skia = { opt-level = "s" }
+tiny-skia-path = { opt-level = "s" }
+image = { opt-level = "s" }
+zune-jpeg = { opt-level = "s" }
+zune-core = { opt-level = "s" }
+png = { opt-level = "s" }
+fdeflate = { opt-level = "s" }
+gif = { opt-level = "s" }
+simplecss = { opt-level = "s" }
+flate2 = { opt-level = "s" }
+miniz_oxide = { opt-level = "s" }
+imagesize = { opt-level = "s" }
+wuff = { opt-level = "s" }
+brotli-decompressor = { opt-level = "s" }
+ed25519-dalek = { opt-level = "s" }
+curve25519-dalek = { opt-level = "s" }
+sha2 = { opt-level = "s" }
+rustls = { opt-level = "s" }
+ring = { opt-level = "s" }
+ureq = { opt-level = "s" }
+html5ever = { opt-level = "s" }
+markup5ever = { opt-level = "s" }
+markup5ever_rcdom = { opt-level = "s" }
+markdown = { opt-level = "s" }
+naga = { opt-level = "s" }
+nsh-package = { opt-level = "s" }
+nsh-updater = { opt-level = "s" }
+url = { opt-level = "s" }
+idna = { opt-level = "s" }
+cap-std = { opt-level = "s" }
+cap-primitives = { opt-level = "s" }
+quickjs-jit-stdlib = { opt-level = "s" }
+serde_json = { opt-level = "s" }
+chrono = { opt-level = "s" }
+regex-automata = { opt-level = "s" }
+regex-syntax = { opt-level = "s" }
+aho-corasick = { opt-level = "s" }

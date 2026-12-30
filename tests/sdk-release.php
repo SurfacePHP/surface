@@ -8,9 +8,12 @@ require __DIR__ . '/../scripts/studio-catalog.php';
 function verifyCatalog(object $api): void
 {
     ensure(
-        count($api->services) === 253 && count(array_unique($api->services)) === 253,
+        count($api->services) === 256 && count(array_unique($api->services)) === 256,
         message: 'Service count mismatch',
     );
+    foreach (['listenMouseMove', 'listenScroll', 'listenWheel'] as $name) {
+        ensure(in_array("Element.$name", $api->services, true), "Missing Element.$name");
+    }
     foreach ([
         'keepAwake',
         'navigationBar',
@@ -26,8 +29,8 @@ function verifyCatalog(object $api): void
     }
     foreach ([
         ['components', 'methods',   123, 130],
-        ['classes',    'members',   50,  214],
-        ['modules',    'functions', 39,  240],
+        ['classes',    'members',   51,  216],
+        ['modules',    'functions', 39,  241],
     ] as [$group, $field, $count, $total]) {
         $entries = $api->$group;
         ensure(count($entries) === $count && count(array_unique(array_column($entries, 'name'))) === $count, $group);
@@ -42,17 +45,25 @@ function verifyCatalog(object $api): void
         }
         ensure($total === 0, "$group member count mismatch (expected minus actual: $total)");
     }
+    $classes = array_column($api->classes, null, 'name');
+    $decoration = $classes['RichDecorationViewProps'] ?? throw new RuntimeException('Missing RichDecorationViewProps');
+    $members = array_column($decoration->members, 'kind', 'name');
+    ensure(
+        ($members['editor'] ?? null) === 'getter' && ($members['getPos'] ?? null) === 'method',
+        'RichDecorationViewProps API mismatch',
+    );
     $names = array_column($api->components, 'name');
     $components = array_combine($names, $api->components);
     foreach ([
         'View' => [
-            ['dragValue', 'canDrop', 'claimTouches', 'keepTouches', 'sharedScope', 'sharedResize'],
+            ['dragValue', 'canDrop', 'claimTouches', 'keepTouches', 'sharedScope', 'sharedResize', 'contextMenu'],
             [
                 'auxClick',
                 'dragEnter',
                 'dragOver',
                 'dragLeave',
                 'drop',
+                'fileDragOver',
                 'responderGrant',
                 'responderReject',
                 'responderStart',
@@ -64,7 +75,7 @@ function verifyCatalog(object $api): void
             ['dragPreview'],
         ],
         'Input' => [
-            ['defaultValue', 'maxLength', 'selectedRange', 'inputAccessoryViewID'],
+            ['defaultValue', 'maxLength', 'selectedRange', 'inputAccessoryViewID', 'spellCheck'],
             ['keyPress', 'selectionChange', 'caretMove', 'compositionChange', 'contentSizeChange'],
             [],
         ],
@@ -74,9 +85,14 @@ function verifyCatalog(object $api): void
             ['headerLeft',      'headerRight',              'headerTitle'],
         ],
         'Overlay' => [['closing'], [], []],
+        'GpuView' => [['renderer'], ['native', 'error'], []],
         'WebView' => [['urlSchemes'], ['resourceRequest', 'downloadPending', 'download'], []],
-        'Scroll' => [['fadingEdgeLength'], [], []],
-        'List' => [['fadingEdgeLength', 'followEndAnimated'], [], ['header', 'footer', 'empty']],
+        'Scroll' => [['fadingEdgeLength', 'smoothWheel', 'wheelMomentum'], [], []],
+        'List' => [
+            ['fadingEdgeLength', 'followEndAnimated', 'smoothWheel', 'wheelMomentum'],
+            [],
+            ['header', 'footer', 'empty'],
+        ],
         'ShortcutInput' => [['defaultValue', 'disabled', 'placeholder'], ['change', 'focus', 'blur'], []],
     ] as $name => [$attributes, $events, $slots]) {
         $component = $components[$name] ?? throw new RuntimeException("Missing $name");
@@ -93,6 +109,7 @@ function verifyCatalog(object $api): void
     $modules = array_column($api->modules, null, 'name');
     foreach ([
         'FileDialog' => ['openFile', 'openFiles', 'openFolder', 'openFolders', 'saveFile'],
+        'Photos' => ['pickVideo'],
         'MediaSession' => ['metadata', 'setMetadata', 'playbackState', 'setPlaybackState', 'setActionHandler'],
     ] as $name => $functions) {
         ensure(!array_diff($functions, array_column($modules[$name]->functions, 'name')), "$name functions");

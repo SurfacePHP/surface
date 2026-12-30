@@ -7,6 +7,11 @@ its original path.
 
 ## Changes since 0.6.1
 
+- The integration SDK uses [NSH 0.12.0](wiki/Native-API.md#moving-from-nsh-0111-to-0120).
+  It includes upstream changes to text layout, virtual lists, GPU scheduling,
+  interrupted animations and accessibility. Native release builds use full
+  link-time optimization and optimize selected dependencies for size.
+  Recheck performance and package size on each target after rebuilding.
 - Install an offline SDK with Studio, create or import a project, add a
   plugin by Composer name, check the app, reload edits and export a
   standalone desktop ZIP. The Linux kit includes `examples/device-linux-x64.zip`.

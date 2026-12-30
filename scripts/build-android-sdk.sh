@@ -12,8 +12,8 @@ destination="$sdk_root/android"
 sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Android/Sdk}}"
 ndk="${ANDROID_NDK_HOME:-$sdk/ndk/25.2.9519653}"
 tools="$sdk/build-tools/36.0.0"
-nsh="${NSH_SOURCE:-$root/.surface/nsh-9b9260c}"
-nsh_rev=9b9260cd8ce04e797729e424c6188f79715bce85
+nsh="${NSH_SOURCE:-$root/.surface/nsh-7b4d3a7}"
+nsh_rev=7b4d3a743925613d6b709ed111032741c7f49383
 
 [[ ! -e "$destination" && ! -L "$destination" ]] || {
     echo "Android template already exists: $destination (choose a fresh SDK directory)" >&2

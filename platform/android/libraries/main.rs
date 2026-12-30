@@ -30,6 +30,7 @@ struct Apk<'a> {
     min_sdk: u32,
     target_sdk: u32,
     manifest_placeholders: Option<&'a BTreeMap<String, String>>,
+    features: &'a [package::AndroidFeature],
     application: &'a [String],
     queries: &'a [String],
     dev: bool,
@@ -56,6 +57,12 @@ mod ui {
 // permissions in AndroidManifest.xml before the AAR merge. Their attributes
 // stay in that manifest; the merger only needs the names for precedence.
 mod package {
+    pub struct AndroidFeature {
+        pub name: String,
+        pub required: bool,
+        pub owner: Option<String>,
+    }
+
     #[derive(Default)]
     pub struct AndroidPermission {
         pub name: String,
@@ -162,6 +169,8 @@ fn main() -> Result<()> {
         target_sdk: 36,
         dev: false,
         manifest_placeholders: Some(&BTreeMap::new()),
+        // prepare-app.php already writes Surface's uses-feature declarations.
+        features: &[],
         queries: &[],
         application: &[],
     };

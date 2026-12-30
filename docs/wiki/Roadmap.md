@@ -14,7 +14,7 @@ The SDK already includes Native Mode, Web Mode, Surface Go and the official plug
 | Area | Current status |
 | --- | --- |
 | Runtime | Embedded Zend Engine, NSH native renderer, reactive PHP UI, signals and native callbacks |
-| Native API | NSH 0.11.1: 123 components, 253 native services and 50 native classes exposed; functional coverage is incomplete |
+| Native API | NSH 0.12.0: 123 components, 256 native services and 51 native classes exposed; functional coverage is incomplete |
 | CLI | Native/Web project scaffolding, build, check, live reload, state restoration and versioned update/rollback |
 | Desktop | Linux verified; Windows x64 and macOS ARM64 native smoke tests passed |
 | Mobile | Android ARM64 and x86_64 APKs built; emulator UI and lifecycle tested; iOS ARM64 simulator smoke passed |

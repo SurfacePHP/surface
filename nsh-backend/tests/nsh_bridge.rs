@@ -32,6 +32,31 @@ fn catalog_components_mount_in_headless_engine() {
 }
 
 #[test]
+fn missing_gpu_renderer_reports_an_error_to_the_php_handler() {
+    use serde_json::json;
+    use std::sync::Arc;
+    use surface_nsh_backend::{root_with_dispatcher, Dispatcher};
+
+    let node = Node::from_json(&json!({
+        "id":"gpu","type":"nsh","props":{"component":"GpuView",
+        "attributes":{"renderer":"surface/missing"},"events":["error"]}
+    }))
+    .unwrap();
+    let dispatcher = Dispatcher(Arc::new(move |event| {
+        assert_eq!((event.id.as_str(), event.name), ("gpu", "error"));
+        let data = event.value.unwrap();
+        assert!(data["message"].as_str().unwrap().contains("surface/missing"));
+        Ok(Node::from_json(&json!({
+            "id":"result","type":"text","props":{"text":"Renderer error received"}
+        }))
+        .unwrap())
+    }));
+    let config = EngineConfig::new(root_with_dispatcher(node, Some(dispatcher)));
+    let mut app = nsh_testing::Headless::start(config).unwrap();
+    app.wait_for("Renderer error received").unwrap();
+}
+
+#[test]
 fn shortcut_input_records_and_clears_through_the_php_event_bridge() {
     use nsh_core::platform::{Idiom, Os};
     use serde_json::json;

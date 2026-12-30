@@ -1,6 +1,6 @@
 --- a/src/app.rs
 +++ b/src/app.rs
-@@ -1000,6 +1000,7 @@
+@@ -1047,6 +1047,7 @@
          .and_then(|reply| reply.get::<(bool,)>())
          .is_none_or(|(owned,)| owned);
      if owned {
@@ -10,7 +10,7 @@
      #[link(name = "dl")]
 --- a/src/system.rs
 +++ b/src/system.rs
-@@ -267,2 +267,28 @@
+@@ -312,2 +312,28 @@
 +/// Use a running portal for the first frame without waiting for activation.
 +/// Seed only the fallback: the live watcher must still accept its first reply.
 +pub(crate) fn seed_appearance(bus: &gio::DBusConnection) {

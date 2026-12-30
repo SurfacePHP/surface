@@ -24,7 +24,8 @@ fi
 output="${SURFACE_ANDROID_OUTPUT:-$root/dist/surface-android.apk}"
 output="$(realpath -m -- "$output")"
 if [[ -n "${SURFACE_PLUGIN_CACHE:-}" ]]; then
-    export SURFACE_PLUGIN_CACHE="$(realpath -m -- "$SURFACE_PLUGIN_CACHE")"
+    SURFACE_PLUGIN_CACHE="$(realpath -m -- "$SURFACE_PLUGIN_CACHE")"
+    export SURFACE_PLUGIN_CACHE
 fi
 if [[ -n "$project" && "$output" == "$project/"* ]]; then
     echo "APK output must be outside the project directory" >&2
@@ -50,8 +51,8 @@ case "$profile" in
 esac
 
 # Pinned to the same NSH revision SurfacePHP builds against.
-nsh="${NSH_SOURCE:-$root/.surface/nsh-9b9260c}"
-nsh_rev=9b9260cd8ce04e797729e424c6188f79715bce85
+nsh="${NSH_SOURCE:-$root/.surface/nsh-7b4d3a7}"
+nsh_rev=7b4d3a743925613d6b709ed111032741c7f49383
 if [[ ! -d "$nsh" ]]; then
     git clone --depth 1 --no-checkout https://github.com/longbridge/nsh.git "$nsh"
     git -C "$nsh" fetch --depth 1 origin "$nsh_rev"
@@ -134,8 +135,8 @@ for abi in "${abis[@]}"; do
     prefix="$php_root/$abi/install"
     compiler="$llvm/${target}33-clang"
     key="${target//-/_}"
-    # Build the SurfacePHP runtime as an NSH Android cdylib.
-    env PHP_CONFIG="$prefix/bin/php-config" PHP_LIB_DIR="$prefix/lib" \
+    # Keep symbols in Cargo's cdylib for crash analysis. Only strip the APK copy below.
+    env CARGO_PROFILE_RELEASE_STRIP=none PHP_CONFIG="$prefix/bin/php-config" PHP_LIB_DIR="$prefix/lib" \
         "CC_$key=$compiler" "AR_$key=$llvm/llvm-ar" "CARGO_TARGET_${key^^}_LINKER=$compiler" \
         CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/target}" \
         cargo rustc --locked --manifest-path "$root/Cargo.toml" --lib --profile "$profile" --target "$target" --crate-type cdylib "${runtime_args[@]}"

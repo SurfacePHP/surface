@@ -21,7 +21,7 @@ Open <http://127.0.0.1:8731/>. The launcher installs the SDK once under
 If the location is occupied, set `SURFACE_V1_HOME` to a fresh absolute path.
 Stop the server with Ctrl+C before switching kits.
 
-To try the NSH 0.11.1 shortcut recorder after installing the SDK, run
+To try the NSH shortcut recorder after installing the SDK, run
 these commands from the extracted kit. Focus the input, press Ctrl+K,
 then press Backspace to clear it.
 

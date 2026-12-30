@@ -4,10 +4,11 @@ use surface_nsh_backend::window_attributes;
 #[test]
 fn reads_the_main_window_options() {
     let options = window_attributes(
-        r#"{"title":"Notes","titleBar":{"style":"hidden","controls":"app"},"minSize":{"width":400,"height":560}}"#,
+        r#"{"title":"Notes","smoothWheel":true,"titleBar":{"style":"hidden","controls":"app"},"minSize":{"width":400,"height":560}}"#,
     )
     .unwrap();
     assert_eq!(options.title.as_deref(), Some("Notes"));
+    assert_eq!(options.smooth_wheel, Some(true));
     let bar = options.title_bar.unwrap();
     assert_eq!(bar.style, TitleBarStyle::Hidden);
     assert_eq!(bar.controls, TitleBarControls::App);

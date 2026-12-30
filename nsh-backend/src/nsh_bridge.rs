@@ -14,7 +14,7 @@
 //! The [`JsonHost`] JSON adapter here is adapted from upstream NSH
 //! `nsh-core/src/element/json_host.rs` (Apache-2.0, Copyright the NSH
 //! authors / Longbridge). Full upstream license text: `NSH-LICENSE`
-//! (repository root). Pinned NSH commit `9b9260cd8ce04e797729e424c6188f79715bce85`.
+//! (repository root). Pinned NSH commit `7b4d3a743925613d6b709ed111032741c7f49383`.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -1047,7 +1047,8 @@ fn primitive_events(component: &str) -> Vec<&'static str> {
         "WebView" => vec!["load", "error", "message", "processTerminated", "unavailable", "download", "downloadPending", "resourceRequest"],
         "Video" => vec!["loadStart", "load", "progress", "end", "buffer", "error"],
         "Image" => vec!["loadStart", "load", "loadEnd", "error", "progress"],
-        "Native" | "GpuView" => vec!["native"],
+        "Native" => vec!["native"],
+        "GpuView" => vec!["native", "error"],
         "Dialog" => vec!["cancel", "open", "close"],
         "Overlay" => vec!["hintShow", "hintHide"],
         "NavPage" => vec!["backPress", "dismiss", "transitionStart", "transitionEnd", "gestureCancel"],
@@ -1732,6 +1733,14 @@ fn render_core_primitive(component: &str, mut ctx: BuildCtx, node: &Node) -> Opt
                         el = el.prop(name, value.clone());
                     }
                 }
+            }
+            if event_allowed("error") {
+                let sink = sink.clone();
+                let id = id.clone();
+                el = el.on_error(move |ev: &e::GpuViewErrorEvent| sink(SurfaceEvent {
+                    id: id.clone(), name: "error",
+                    value: Some(serde_json::json!({"message": ev.message})),
+                }));
             }
             if event_allowed("native") {
                 let sink = sink.clone();

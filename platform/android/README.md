@@ -129,7 +129,10 @@ excluding `.git`, `.env`, `.env.*`, and top-level `dist`, `build`, `target` and
 
 The script uses the pinned NSH revision (`nsh-platform-android`,
 `com.longbridge.nsh`, `libnsh.so`); it clones NSH into
-`.surface/nsh-9b9260c` or accepts an existing checkout via `NSH_SOURCE`.
+`.surface/nsh-7b4d3a7` or accepts an existing checkout via `NSH_SOURCE`.
+The release build keeps the symbol table in Cargo's
+`target/<triple>/release/libsurface.so` for crash analysis. The APK contains
+the stripped copy as `lib/<abi>/libnsh.so`.
 It compiles the Rust library with the correct NDK target linker and PHP
 headers for each ABI. Neither the desktop `Cargo.lock`
 nor the global Cargo registry is modified.

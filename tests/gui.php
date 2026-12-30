@@ -422,10 +422,17 @@ if (getenv('SURFACE_CONTRACTS_ONLY') === '1' || getenv('SURFACE_PLUGINS_ONLY') =
             $ui->visible("nsh-$button", $label);
         }
         $ui->press('Measure');
-        until(fn() => preg_match(
-            '/Button width:\s*[1-9]\d* pt/',
-            textOf($ui->rows('nsh-measure')),
-        ), 'Button measurement');
+        until(
+            function () use ($ui) {
+                // The threshold can turn "Button" into "Butten". Retry the same frame without it.
+                $width = '/Button width:\s*[1-9]\d* pt/';
+                return (
+                    preg_match($width, textOf($ui->rows('nsh-measure')))
+                    || preg_match($width, textOf(words("$ui->artifacts/nsh-measure.png")))
+                );
+            },
+            'Button measurement',
+        );
         $ui->press('Rendered');
         $ui->visible('nsh-renderer', 'Rendered 1');
         $launch('examples/nsh-editor.php', 'Surface Editor');

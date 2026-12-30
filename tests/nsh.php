@@ -8,6 +8,7 @@ use Surface\NshClass;
 use Surface\Text;
 
 require __DIR__ . '/support.php';
+require_once ROOT . '/scripts/prepare-nsh.php';
 require_once ROOT . '/autoload.php';
 
 // Inspect the exact dependency selected by Cargo, even with a patched checkout.
@@ -25,6 +26,25 @@ $metadata = json_decode(output([
     trim($host[1]),
 ]), flags: JSON_THROW_ON_ERROR);
 $core = array_column($metadata->packages, null, 'name')['nsh-core'];
+// The SDK and its Android host are built separately from this test crate.
+// Catch stale pins before a Java / JNI mismatch reaches the device.
+$sourceId = 'git+' . REPOSITORY . '?rev=' . REVISION . '#' . REVISION;
+ensure($core->version === '0.12.0' && $core->source === $sourceId, 'Unexpected NSH source');
+foreach (['Cargo.lock', 'nsh-backend/Cargo.lock'] as $lock) {
+    preg_match_all(
+        '~^source = "(git\+https://github\.com/longbridge/nsh[^"]*)"~m',
+        file_get_contents(ROOT . "/$lock"),
+        $pins,
+    );
+    ensure(array_unique($pins[1]) === [$core->source], "Mixed NSH revisions in $lock");
+}
+foreach ([
+    'scripts/build-android-sdk.sh',
+    'platform/android/build-apk.sh',
+    'platform/android/build-library-tool.sh',
+] as $script) {
+    ensure(str_contains(file_get_contents(ROOT . "/$script"), REVISION), "NSH revision mismatch: $script");
+}
 $source = file_get_contents(dirname($core->manifest_path) . '/src/element/element_ref.rs');
 preg_match_all('/^impl ElementRef \{(.*?)^\}/ms', $source, $blocks);
 preg_match_all('/^    pub fn (\w+)\b/m', implode("\n", $blocks[1]), $methods);

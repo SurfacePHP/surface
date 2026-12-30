@@ -44,8 +44,10 @@ verifier requires the matching candidate branch and rejects integration runs.
   Surface Go has 23 native and 10 NSH packages. Build a separate client
   for AdMob or additional native capabilities. Preview runs PHP on the
   worker. Test device paths, services and storage again in standalone mode.
-- NSH 0.11.1 is pinned to `9b9260cd8ce04e797729e424c6188f79715bce85`.
-  Rebuild the native runtime and Android Java sources together. See the
+- NSH 0.12.0 is pinned to `7b4d3a743925613d6b709ed111032741c7f49383`.
+  Rebuild the native runtime and Android Java sources together.
+  Review the [0.12 changes](wiki/Native-API.md#moving-from-nsh-0111-to-0120)
+  for input, scrolling and editor behavior. See the
   [native API migration notes](wiki/Native-API.md#moving-from-nsh-0101-to-0111)
   for file dialogs and the desktop navigation default.
   Check `surface --nsh-api` and `surface --nsh-components` against that

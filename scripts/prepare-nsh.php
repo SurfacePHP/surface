@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/build.php';
 
-const REVISION = '9b9260cd8ce04e797729e424c6188f79715bce85';
+const REVISION = '7b4d3a743925613d6b709ed111032741c7f49383';
 
 const REPOSITORY = 'https://github.com/longbridge/nsh';
 
@@ -93,7 +93,7 @@ function overlay(string $name, array $excluded = []): string
         copyTree($source, $stage);
         file_put_contents("$stage/Cargo.toml", standaloneManifest($source));
         foreach ($patches as $patch) {
-            output(['patch', '--batch', '-p1', '-i', $patch], $stage);
+            output(['patch', '--batch', '--fuzz=0', '-p1', '-i', $patch], $stage);
         }
         if ($name === 'nsh-platform-ios') {
             $file = "$stage/src/app.rs";
@@ -125,7 +125,14 @@ function overlay(string $name, array $excluded = []): string
             file_put_contents($file, implode("\n", $lines) . "\n");
         }
         touch("$stage/.ready");
-        ensure(@rename($stage, $dest) || is_file("$dest/.ready"), "Cannot install $name overlay");
+        try {
+            ensure(rename($stage, $dest), "Cannot install $name overlay");
+        } catch (RuntimeException $error) {
+            // A concurrent build may have installed the identical overlay.
+            if (!is_file("$dest/.ready")) {
+                throw $error;
+            }
+        }
     } finally {
         removeTree($temp);
     }

@@ -107,6 +107,18 @@ Studio and all running apps before updating the SDK.
    `"$sdk" build /path/to/project-copy /path/to/new-export`. Run
    `/path/to/new-export/surface` with the server stopped.
 
+## Native apps moving from NSH 0.11.1
+
+The integration runtime uses NSH 0.12.0. Rebuild Go, Dev Clients and
+standalone apps with the same SDK. Keep the previous kit for rollback.
+Follow the [0.12 migration notes](wiki/Native-API.md#moving-from-nsh-0111-to-0120)
+and check layouts that use percentages, scroll borders or custom title bars.
+Test controlled input, editor documents and interrupted animations.
+`WebView` rejects `javascript:` sources; use `Element.injectJavaScript`
+for trusted scripts. On Android, set `audioSession` to `playback` on videos
+that should continue in the background. Recheck HTTPS and WSS with the
+app's network security configuration.
+
 ## Native apps moving from NSH 0.10.1
 
 RC.2 uses NSH 0.11.1. Rebuild Android apps and Dev Clients from the matching

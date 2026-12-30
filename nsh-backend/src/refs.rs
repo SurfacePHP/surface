@@ -1,10 +1,13 @@
 //! Native element handles, scoped to the NSH engine and their mounted owners.
 use nsh_core::element::{self as e, Api, Component, ComponentElement, Element, ElementRef};
+use nsh_core::{EventKind, EventPayload};
 use serde_json::Value;
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
+type Listeners = Rc<RefCell<Vec<(EventKind, e::Owner)>>>;
+
 #[derive(Default)]
-struct Refs(Rc<RefCell<HashMap<String, (Rc<()>, MountedRef)>>>);
+struct Refs(Rc<RefCell<HashMap<String, (Listeners, MountedRef)>>>);
 
 type ComponentCall = Rc<dyn Fn(&str, &[Value]) -> Result<Value, String>>;
 
@@ -16,12 +19,15 @@ enum MountedRef {
 
 fn register(id: &str, handle: MountedRef) {
     let entries = e::global::<Refs>().with_untracked(|refs| refs.0.clone());
-    let owner = Rc::new(());
+    let owner = Listeners::default();
     let id = id.to_owned();
     entries
         .borrow_mut()
         .insert(id.clone(), (owner.clone(), handle));
     e::cleanup(move || {
+        for (_, listener) in owner.take() {
+            listener.dispose();
+        }
         let mut entries = entries.borrow_mut();
         if entries
             .get(&id)
@@ -30,6 +36,46 @@ fn register(id: &str, handle: MountedRef) {
             entries.remove(&id);
         }
     });
+}
+
+// A ref observer lives beyond the request that installs it. Dispose its
+// NSH owner on replacement, explicit removal (null), or element cleanup.
+pub(crate) fn listen(id: &str, kind: EventKind, value: &Value) -> Result<(), String> {
+    use e::{Arg, Callback, JsHost, JsIn};
+    let Some((listeners, MountedRef::Element(handle))) =
+        e::global::<Refs>().with_untracked(|refs| refs.0.borrow().get(id).cloned())
+    else {
+        return Err(format!("Expected a mounted element '{id}'"));
+    };
+    let callback = if value.is_null() {
+        None
+    } else {
+        let host = crate::nsh_bridge::JsonHost::with_call(std::slice::from_ref(value), None);
+        Some(
+            Callback::<Value>::from_js(JsIn::new(&host, host.arg(0)))
+                .map_err(|error| error.to_string())?,
+        )
+    };
+    let index = listeners.borrow().iter().position(|(key, _)| *key == kind);
+    if let Some(index) = index {
+        let (_, old) = listeners.borrow_mut().swap_remove(index);
+        old.dispose();
+    }
+    if let Some(callback) = callback {
+        let (owner, ()) = e::create_root(|| match kind {
+            EventKind::MouseMove => handle.listen_mouse_move(move |event| {
+                callback.post(crate::host::payload(&EventPayload::Mouse(*event)))
+            }),
+            EventKind::Wheel => handle.listen_wheel(move |event| {
+                callback.post(crate::host::payload(&EventPayload::Wheel(*event)))
+            }),
+            EventKind::Scroll => handle
+                .listen_scroll(move |event| callback.post(crate::nsh_bridge::scroll_json(event))),
+            _ => unreachable!("unsupported element listener"),
+        });
+        listeners.borrow_mut().push((kind, owner));
+    }
+    Ok(())
 }
 
 fn mounted(id: &str) -> Option<MountedRef> {

@@ -398,7 +398,7 @@ fn field(v: &PayloadValue) -> Value {
 fn modifiers(m: nsh_core::keymap::Modifiers) -> Value {
     json!({"ctrl":m.ctrl,"alt":m.alt,"shift":m.shift,"cmd":m.cmd,"altGraph":m.alt_graph})
 }
-fn payload(data: &EventPayload) -> Value {
+pub(crate) fn payload(data: &EventPayload) -> Value {
     use base64::{engine::general_purpose::STANDARD, Engine};
     use EventPayload::*;
     match data {
@@ -470,14 +470,36 @@ fn payload(data: &EventPayload) -> Value {
         FileDropAt {
             uris,
             page_position,
-        } => json!({"uris":uris,"pagePosition":point(*page_position)}),
+            modifiers: keys,
+        } => json!({"uris":uris,"pagePosition":point(*page_position),"modifiers":modifiers(*keys)}),
         FileContents(f) => {
             json!({"uris":f.uris,"links":f.links,"mimeTypes":f.mime_types,"pagePosition":f.page_position.map(point),
+            "modifiers":modifiers(f.modifiers),
             "files":f.files.iter().map(|file| json!({"name":file.name,"mime":file.mime,"len":file.len,"base64":STANDARD.encode(file.data.bytes())})).collect::<Vec<_>>()})
         }
         Paste(p) => json!({"text":p.text,"html":p.html,"uris":p.uris,
             "files":p.files.iter().map(|f| json!({"name":f.name,"mime":f.mime,"len":f.len,"base64":STANDARD.encode(&f.data)})).collect::<Vec<_>>(),
             "tooLarge":p.too_large.iter().map(|f| json!({"name":f.name,"mime":f.mime,"len":f.len})).collect::<Vec<_>>()}),
         _ => serde_json::Value::Null,
+    }
+}
+
+#[test]
+fn file_drops_preserve_modifier_keys() {
+    let mut keys = nsh_core::keymap::Modifiers::default();
+    keys.ctrl = true;
+    let mut contents = nsh_core::FileContents::default();
+    contents.modifiers = keys;
+    for event in [
+        EventPayload::FileDropAt {
+            uris: vec!["file:///demo".into()],
+            page_position: Default::default(),
+            modifiers: keys,
+        },
+        EventPayload::FileContents(Box::new(contents)),
+    ] {
+        let data = payload(&event);
+        assert_eq!(data["modifiers"]["ctrl"], true);
+        assert_eq!(data["modifiers"]["shift"], false);
     }
 }

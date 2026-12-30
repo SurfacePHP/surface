@@ -219,8 +219,8 @@ fn host_decoder_and_event_delivery() {
     let node = Node::from_json(&json!({"id":"root","type":"column","children":[
         {"id":"target","type":"nsh","props":{"component":"View","attributes":{"data-current":true,"hitSlop":4,"hoverStyle":{"opacity":0.5}},
          "events":["longPress"]},"children":[{"id":"label","type":"text","props":{"text":"Hold here"}}]},
-        {"id":"field","type":"nsh","props":{"component":"Input","attributes":{"maxLength":3,"defaultValue":"ab"}}},
-        {"id":"scroll","type":"nsh","props":{"component":"Scroll","attributes":{"pagingEnabled":true,"maximumZoomScale":2.0}}},
+        {"id":"field","type":"nsh","props":{"component":"Input","attributes":{"maxLength":3,"defaultValue":"ab","spellCheck":false,"keyboardType":"ascii-capable"}}},
+        {"id":"scroll","type":"nsh","props":{"component":"Scroll","attributes":{"pagingEnabled":true,"maximumZoomScale":2.0,"smoothWheel":false,"wheelMomentum":true}}},
         {"id":"marker","type":"text","props":{"text":"Ready"}}
     ]})).unwrap();
     let events = Arc::new(Mutex::new(vec![]));
@@ -257,6 +257,62 @@ fn host_decoder_and_event_delivery() {
         .any(|(id, name, data)| id == "target"
             && *name == "longPress"
             && data.as_ref().is_some_and(|v| v["x"].is_number())));
+}
+
+#[test]
+fn wheel_observer_can_be_replaced_and_removed_without_remounting() {
+    use nsh_core::geometry::{point, px};
+    let frame = |status: &str, calls: Value| {
+        Node::from_json(&json!({
+            "id":"root","type":"column","props":{"_surfaceCalls":calls},
+            "children":[
+                {"id":"target","type":"nsh","props":{"component":"View","class":"w-48 h-12"},
+                    "children":[{"id":"area","type":"text","props":{"text":"Wheel here"}}]},
+                {"id":"next","type":"button","props":{"text":"Next"}},
+                {"id":"status","type":"text","props":{"text":status}}
+            ]
+        })).unwrap()
+    };
+    let listen = |id: &str, callback: Value| json!([{
+        "id":id,"method":"Element.listenWheel","arguments":["target",callback]
+    }]);
+    let initial = frame("Starting", listen("First", json!({"$nshCallback":"a"})));
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let results = seen.clone();
+    let dispatcher = Dispatcher(Arc::new(move |event| match event.name {
+        "__nsh_callback" => {
+            let args = event.value.unwrap();
+            assert_ne!(args[0]["deltaY"].as_f64().unwrap(), 0.0);
+            results.lock().unwrap().push(event.id);
+            Ok(Node::default())
+        }
+        "__service_result" => {
+            let result = event.value.unwrap();
+            assert_eq!(result["ok"], true, "{result}");
+            Ok(frame(result["id"].as_str().unwrap(), json!([])))
+        }
+        "click" => {
+            let calls = if results.lock().unwrap().len() == 1 {
+                listen("Second", json!({"$nshCallback":"b"}))
+            } else {
+                listen("Stopped", Value::Null)
+            };
+            Ok(frame("Updating", calls))
+        }
+        _ => panic!("Unexpected event {}", event.name),
+    }));
+    let mut config = nsh_engine::EngineConfig::new(surface::root_with_dispatcher(initial, Some(dispatcher)));
+    config.environment.os = nsh_core::platform::Os::Linux;
+    config.environment.idiom = nsh_core::platform::Idiom::Desktop;
+    let mut app = nsh_testing::Headless::start(config).unwrap();
+    for (status, expected) in [("First", &["a"][..]), ("Second", &["a", "b"]), ("Stopped", &["a", "b"])] {
+        app.wait_for(status).unwrap();
+        app.wheel("Wheel here", point(px(0.0), px(12.0))).unwrap();
+        assert_eq!(*seen.lock().unwrap(), expected, "{status}");
+        if status != "Stopped" {
+            app.press("Next").unwrap();
+        }
+    }
 }
 
 #[test]

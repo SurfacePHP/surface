@@ -49,6 +49,7 @@ pub const SERVICES: &[&str] = &[
     "Window.close", "Window.minimize", "Window.restore", "Window.setMode", "Window.setBounds",
     "Window.setPlacement", "Window.center", "Window.requestAttention",
     "Element.focus", "Element.focusInPlace", "Element.blur", "Element.clearSelection", "Element.selectAll",
+    "Element.listenMouseMove", "Element.listenScroll", "Element.listenWheel",
     "Element.setSelection", "Element.insertText", "Element.setAccessibilityFocus",
     "Element.scrollTo", "Element.scrollBy", "Element.scrollToEnd", "Element.scrollToOffset",
     "Element.measure", "Element.measureScrollPosition", "Element.textContent", "Element.layoutRtl",
@@ -170,7 +171,8 @@ fn animated(args: &[Value], index: usize) -> Result<bool, String> {
 
 async fn element_call(method: &str, args: &[Value]) -> Result<Value, String> {
     use nsh_core::geometry::{point, px};
-    let handle = crate::refs::resolve(&string(args, 0)?)?;
+    let id = string(args, 0)?;
+    let handle = crate::refs::resolve(&id)?;
     let target = || {
         let value = argument(args, 1)?;
         crate::refs::resolve(value.get("$nshRef").unwrap_or(value).as_str().ok_or("Expected a reference ID")?)
@@ -179,6 +181,9 @@ async fn element_call(method: &str, args: &[Value]) -> Result<Value, String> {
         "Element.focus" => handle.focus(),
         "Element.focusInPlace" => handle.focus_in_place(),
         "Element.layoutRtl" => return Ok(json!(handle.layout_rtl().get_untracked())),
+        "Element.listenMouseMove" => crate::refs::listen(&id, nsh_core::EventKind::MouseMove, argument(args, 1)?)?,
+        "Element.listenScroll" => crate::refs::listen(&id, nsh_core::EventKind::Scroll, argument(args, 1)?)?,
+        "Element.listenWheel" => crate::refs::listen(&id, nsh_core::EventKind::Wheel, argument(args, 1)?)?,
         "Element.focusBack" => handle.focus_back(target()?),
         "Element.focusPast" => {
             let from = if argument(args, 1)?.is_null() { None } else { Some(target()?) };
@@ -596,7 +601,7 @@ pub(crate) async fn invoke(method: &str, args: &[Value]) -> Result<Value, String
         "WebView.inputAvailable" => json!(e::web_input_available().await),
         "WebView.evaluateAvailable" => json!(e::web_evaluate_available().await),
         #[cfg(feature = "notifications")]
-        "Notifications.nextPress" => json!(e::next_notification_press().await),
+        "Notifications.nextPress" => json!(e::next_notification_press().await.id),
         "App.nextOpenFiles" => json!(e::next_open_files().await),
         "Linking.nextURL" => json!(e::next_url_scheme_open().await),
         "Linking.getAppURL" => json!(e::app_url().await),
