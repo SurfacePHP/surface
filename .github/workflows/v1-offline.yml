@@ -1,0 +1,56 @@
+name: Replay the offline Android calendar hand-off
+on:
+  push:
+    branches: [ci/v1-offline]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    if: github.repository == 'SurfacePHP/surface' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.5'
+          extensions: zip, dom, mbstring
+          coverage: none
+      - name: Check the parsers and both negative suites
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          git diff --exit-code HEAD^ HEAD -- . ':!.github/workflows/v1-offline.yml' ':!scripts/v1-offline.php'
+          php -l scripts/v1-offline.php
+          php tests/calendar-window.php
+          php tests/verify-intents.php
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng imagemagick
+      - name: Download only the seven pinned public reports
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir "$RUNNER_TEMP/captures"
+          for id in 18264916128 18263866318 18263773101 18263408582 18263387495 18263158441 18262842323; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/captures/$id.zip"
+          done
+      - name: Replay both parsers on the original pixels with networking disabled
+        run: |
+          sudo -n /usr/bin/unshare --net /bin/bash -euc '
+            /usr/sbin/ip link set lo up
+            exec /usr/bin/setpriv --reuid="$1" --regid="$2" --init-groups --bounding-set=-all \
+              --inh-caps=-all --ambient-caps=-all --no-new-privs -- /usr/bin/env -i \
+              "SURFACE_TEST_LOOPBACK_NS=$(readlink /proc/self/ns/net)" "${@:3}"
+          ' isolated "$UID" "$(id -g)" "PATH=$PATH" "HOME=$RUNNER_TEMP/captures" \
+            LANG=C.UTF-8 OMP_THREAD_LIMIT=1 MAGICK_THREAD_LIMIT=1 \
+            /bin/bash tests/loopback-only.sh php scripts/v1-offline.php "$RUNNER_TEMP/captures"
+          test -z "$(git status --porcelain -uall)"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: offline-calendar-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/captures/replay.json
+          if-no-files-found: error
+          retention-days: 14
