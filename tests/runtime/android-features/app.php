@@ -100,7 +100,7 @@ $start = static function (string $language) use ($session) {
 };
 $rows = [['x' => 1, 'y' => 2], ['x' => 2, 'y' => 8], ['x' => 3, 'y' => 4]];
 $nav = array_map(static fn($name) => new Button("nav-$name", $name, static fn() => $page->set(
-    $name,
+    $name === 'Plots' && $page->value === 'Plots' ? 'Custom' : $name,
 )), ['Edit', 'Plots', 'Events']);
 App::run(
     static fn() => new Column(
@@ -138,6 +138,16 @@ App::run(
                     Math::markdown('caption', '**Summary**', 'w-96 h-12'),
                     SyntaxHighlight::code('syntax', '<?php echo "Surface";', 'php', 'w-96 h-16'),
                     EmojiPicker::view('emoji', record('emoji'), record('cancel'), class: 'w-96 h-72'),
+                ],
+                'Custom' => [
+                    Charts::plot(
+                        'custom',
+                        [['x' => 1, 'y' => 8], ['x' => 2, 'y' => 4], ['x' => 3, 'y' => 2]],
+                        [new Nsh('mark', 'Bar', ['value' => 'y'])],
+                        ['x' => 'x', 'y' => 'y', 'xScale' => ['type' => 'band']],
+                        'w-96 h-32 fill-blue-500',
+                    ),
+                    new Button('back', 'Back', static fn() => $page->set('Plots')),
                 ],
                 'Events' => [
                     new Button('capabilities', 'Capabilities', capabilities(...)),

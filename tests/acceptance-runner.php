@@ -173,7 +173,12 @@ runFixture('isolated update identity and local ZIP marker', function ($root) {
         'GITHUB_REF_NAME' => 'ci/v1-integration',
         'GITHUB_SHA' => $sha,
     ];
-    $extra = ['GH_TOKEN' => 'test', 'GITHUB_ENV' => 'unused', 'SURFACE_RELEASE_INDEX' => 'file:///other'];
+    $extra = [
+        'GH_TOKEN' => bin2hex(random_bytes(16)),
+        'GITHUB_TOKEN' => bin2hex(random_bytes(16)),
+        'GITHUB_ENV' => 'unused',
+        'SURFACE_RELEASE_INDEX' => 'file:///other',
+    ];
     ensure(hostedUpdateIdentity($sha, $extra + $producer) === $producer, 'Unexpected updater environment');
     foreach (array_keys($producer) as $key) {
         $missing = $producer;

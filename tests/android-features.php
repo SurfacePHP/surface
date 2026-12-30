@@ -60,6 +60,7 @@ function observed(string $name, int $n = 1, ?string $expectedError = null): mixe
 function inspectEditors(): void
 {
     $write = press('Write');
+    $pid = deviceShell('pidof', PACKAGE);
     ensure(
         observed('editor') === 'Changed'
         && observed('rich')['content'][0]['content'][0]['text'] === 'Inserted'
@@ -122,24 +123,39 @@ function inspectEditors(): void
     }
     capture('typed');
     tapNode($inspect);
-    ensure(
-        observed('read-code') === 'Changedalpha'
-        && observed('read-rich')['content'][0]['content'][0]['text'] === 'Insertedbravo',
-        'Typed values',
-    );
-    ensure(trim(observed('reset')) === '' && trim(observed('rewritten')) === 'After reset', 'Terminal reset');
+    $editor = observed('read-code');
+    $rich = observed('read-rich')['content'][0]['content'][0]['text'];
+    ensure($editor === 'Changedalpha' && $rich === 'Insertedbravo', 'Typed values');
+    $reset = trim(observed('reset'));
+    $rewritten = trim(observed('rewritten'));
+    ensure($reset === '' && $rewritten === 'After reset', 'Terminal reset');
     $all = observations();
+    $revision = end($all['rich-change'])[0]['change']['revision'];
     ensure(
-        end($all['code-change'])[0]['value'] === 'Changedalpha'
-        && end($all['rich-change'])[0]['change']['revision'] > 1,
+        end($all['code-change'])[0]['value'] === 'Changedalpha' && is_int($revision) && $revision > 1,
         'Editor change callbacks',
     );
-    ensure(implode('', array_column(array_column($all['term-input'] ?? [], 0), 'data')) === 'charlie', 'Terminal data');
+    $terminal = implode('', array_column(array_column($all['term-input'] ?? [], 0), 'data'));
+    ensure($terminal === 'charlie', 'Terminal data');
+    $endPid = deviceShell('pidof', PACKAGE);
+    ensure(preg_match('/^[1-9]\d*$/D', $pid) && $pid === $endPid, 'Process changed during keyboard input');
+    $diffTop = (int) round($write + (320 * SCALE));
+    writeJson(ARTIFACTS . '/input.json', compact(
+        'pid',
+        'endPid',
+        'editor',
+        'rich',
+        'terminal',
+        'reset',
+        'rewritten',
+        'revision',
+        'diffTop',
+    ));
     $pixels = output([
         'magick',
         $image,
         '-crop',
-        '100%x' . round(110 * SCALE) . '+0+' . round($write + (320 * SCALE)),
+        '100%x' . round(110 * SCALE) . '+0+' . $diffTop,
         '+repage',
         '-depth',
         '8',
@@ -151,12 +167,8 @@ function inspectEditors(): void
     capture('inspected');
 }
 
-function inspectPlots(): void
+function chartHeights(string $image, int $origin): array
 {
-    $origin = press('Plots') + round(8 * SCALE);
-    until(static fn() => !array_any(nodes(), static fn($n) => $n['text'] === 'Inspect'), 'Plot page mounted');
-    $image = capture('plots');
-    writeJson(ARTIFACTS . '/plots.json', nodes());
     $bars = [];
     foreach ([76, 204, 332] as $x) {
         $line = bands(
@@ -169,6 +181,17 @@ function inspectPlots(): void
             array_find($line, static fn($band) => $band[0] >= ($origin - 3) && $band[0] < ($origin + (128 * SCALE)))[1]
             ?? 0;
     }
+    return $bars;
+}
+
+function inspectPlots(): void
+{
+    $origin = press('Plots') + (int) round(8 * SCALE);
+    $pid = deviceShell('pidof', PACKAGE);
+    until(static fn() => !array_any(nodes(), static fn($n) => $n['text'] === 'Inspect'), 'Plot page mounted');
+    $image = capture('plots');
+    writeJson(ARTIFACTS . '/plots.json', nodes());
+    $bars = chartHeights($image, $origin);
     $crop = static fn($x, $y, $w, $h) => [
         'magick',
         $image,
@@ -190,7 +213,8 @@ function inspectPlots(): void
     writeJson(ARTIFACTS . '/shapes.json', compact('origin', 'bars', 'line', 'contrast', 'highlight', 'text'));
     tap(20 * SCALE, $origin + (496 * SCALE));
     capture('selected');
-    ensure(observed('emoji')['emoji'] === '😀', 'First emoji');
+    $emoji = observed('emoji')['emoji'];
+    ensure($emoji === '😀', 'First emoji');
     foreach ([32, 128, 64] as $i => $height) {
         ensure(abs($bars[$i] - ($height * SCALE)) <= 2, 'Bar height mismatch');
     }
@@ -198,6 +222,16 @@ function inspectPlots(): void
         $line > 100 && $contrast > 185 && min($highlight) >= 5 && str_contains($text, 'Summary'),
         'Line, formula, syntax and Markdown output',
     );
+    press('Plots');
+    appButton('Back');
+    $custom = chartHeights(capture('custom'), $origin);
+    $endPid = deviceShell('pidof', PACKAGE);
+    $scale = SCALE;
+    writeJson(ARTIFACTS . '/custom.json', compact('pid', 'endPid', 'scale', 'origin', 'bars', 'custom', 'emoji'));
+    ensure(preg_match('/^[1-9]\d*$/D', $pid) && $pid === $endPid, 'Process changed during plot update');
+    foreach ([128, 64, 32] as $i => $height) {
+        ensure(abs($custom[$i] - ($height * SCALE)) <= 2, 'Custom plot height mismatch');
+    }
 }
 
 function inspectServices(): void

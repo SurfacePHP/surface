@@ -180,6 +180,8 @@ function verifyPlans(): array
             'Test the public release in a disposable loopback namespace'];
         if ($suite === 'android-native') {
             $steps[] = 'Preserve emulator transitions separately from the profile manifest';
+        } elseif ($suite === 'android-plugins') {
+            $steps[] = 'Preserve the two Android plots and their build and launch records';
         }
         $plans['profiles']["public-kit ($suite)"] = ['ubuntu-24.04', $steps];
     }

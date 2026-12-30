@@ -259,6 +259,11 @@ function testKitRehearsal(
         . "TZ SHA256 digest of uploaded artifact is $digest\nTZ Artifact $name successfully finalized. Artifact ID 30\n"
         . "TZ Artifact download URL: https://github.com/SurfacePHP/surface/actions/runs/47/artifacts/30\n";
     $origin = rehearsalOrigin($build, $target, static fn() => $log);
+    $windowsLog = str_replace("\n", "\r\n", $log);
+    ensure(
+        rehearsalOrigin($build, $target, static fn() => $windowsLog) == $origin,
+        'Line endings changed the observer identity',
+    );
     $other = new HostedBuild($source, rcChange($pins, ['php' => 51]), static fn() => null);
     rcRefuse(fn() => rehearsalOrigin($build, $target, static fn() => str_replace(
         $identity,
@@ -289,11 +294,8 @@ function testKitRehearsal(
         'Changed kit' => ["$target.sha256" => 'wrong'] + $bundle,
     ];
     if ($integration) {
-        $corrupt['Different installed SDK'] = ['profiles.json' => str_replace(
-            '"PASS": 216',
-            '"PASS": 215',
-            $bundle['profiles.json'],
-        )] + $bundle;
+        $corrupt['Different installed SDK'] =
+            ['profiles.json' => str_replace('"PASS": 216', '"PASS": 215', $bundle['profiles.json'])] + $bundle;
     }
     $corrupt['observer files'] = array_diff_key($bundle, ["$target.sha256" => true]);
     foreach ($corrupt as $reason => $entries) {
@@ -371,6 +373,211 @@ foreach ([
     rcRefuse(fn() => checkDisplayText($file, $text));
 }
 testNativeSession($components->sdk);
+testPlotSession($components);
+
+function testPlotSession(object $pins): void
+{
+    $host = 'Linux example';
+    $base = '/home/runner/work/surface/surface';
+    $apps = '/tmp/surface-acceptance-' . str_repeat('a', 24) . '/android-plugins';
+    $cli = dirname($apps) . '/Установка SDK/surface';
+    $provider = "$apps-provider.apk";
+    $key = 'android-plugins-features';
+    $php = '/usr/bin/php8.5';
+    $runtime = hash('sha256', 'runtime');
+    $names = [...COMPONENT_PACKAGES, 'push', 'photos', 'speech'];
+    sort($names, SORT_STRING);
+    foreach ($names as $name) {
+        $packages["surfacephp/$name"] = $pins->plugins->$name;
+    }
+    $apk = [
+        'versionName' => $pins->sdk,
+        'versionCode' => androidVersionCode($pins->sdk),
+        'apkSha256' => hash('sha256', 'features.apk'),
+        'status' => 'PASS',
+    ];
+    $log = hash('sha256', 'log');
+    $row = $apk
+    + [
+        'exit' => 0,
+        'seconds' => 37,
+        'versionPinned' => true,
+        'command' => [$php, "$base/tests/android-features.php", "$apps/features.apk", $provider],
+        'logSha256' => $log,
+        'testSha256' => hash_file('sha256', __DIR__ . '/android-features.php'),
+    ];
+    $apk += [
+        'id' => 'dev.surfacephp.features',
+        'entrySha256' => hash_file('sha256', __DIR__ . '/runtime/android-features/app.php'),
+        'compressedRuntimeSha256' => $runtime,
+        'dexCount' => 1,
+        'packages' => $packages,
+        'native' => [],
+        'registry' => new stdClass(),
+    ];
+    $digest = hash('sha256', 'provider');
+    $session = [
+        'host' => $host,
+        'device' => 'google/sdk_gphone64_x86_64/emu64xa:15/example',
+        'providerSha256' => $digest,
+        'cases' => ['features' => $row],
+    ];
+    $profile = [
+        'host' => $host,
+        'version' => $pins->sdk,
+        'tests' => [
+            'install' => ['commands' => [null, ['argv' => [$cli, '--version']]]],
+            "profile/$key" => [
+                'level' => 'emulator',
+                'packages' => $names,
+                'commands' => [['argv' => [
+                    'bash',
+                    "$base/tests/loopback-only.sh",
+                    'bash',
+                    "$base/tests/run-android-emulator.sh",
+                    'suite',
+                    $php,
+                    "$base/tests/android-native-suite.php",
+                    $apps,
+                    "$base/observations/profiles/profiles/$key",
+                    '--provider',
+                    $provider,
+                    '--case',
+                    'features',
+                ]]],
+                'inputs' => [$provider => $digest],
+                'evidence' => ["$key/features/test.log" => $log, "$key/features/crashes.txt" => hash('sha256', '')],
+            ],
+        ],
+    ];
+    $bytes = testReportJson(compact('apk', 'session', 'profile'));
+    $verify = static fn($r) => verifyPlotSession($r->profile, $r->session, $r->apk, $runtime);
+    $verify(json_decode($bytes, flags: JSON_THROW_ON_ERROR));
+    foreach ([
+        static fn($r) => $r->apk->entrySha256 = $log,
+        static fn($r) => $r->apk->packages->{'surfacephp/charts'} = 'dev',
+        static fn($r) => $r->apk->registry = (object) ['extra' => 'other'],
+        static fn($r) => $r->apk->native = ['device'],
+        static fn($r) => $r->session->providerSha256 = $log,
+        static fn($r) => $r->session->cases->features->command[2] = 'other.apk',
+        static fn($r) => $r->session->cases->features->versionPinned = false,
+        static fn($r) => $r->profile->tests->{"profile/$key"}->commands[0]->argv[10] = 'other.apk',
+        static fn($r) => $r->profile->tests->{"profile/$key"}->evidence->{"$key/features/crashes.txt"} = $log,
+    ] as $change) {
+        $invalid = json_decode($bytes, flags: JSON_THROW_ON_ERROR);
+        $change($invalid);
+        rcRefuse(fn() => $verify($invalid));
+    }
+    $origin = 96;
+    $measure = static function (array $heights) use ($origin): array {
+        $rgb = str_repeat("\xff", 540 * 1200 * 3);
+        foreach ([100, 268, 436] as $i => $x) {
+            for ($y = $origin + 168 - $heights[$i]; $y < ($origin + 168); ++$y) {
+                $offset = (($y * 540) + $x) * 3;
+                $rgb[$offset] = "\x3b";
+                $rgb[$offset + 1] = "\x82";
+                $rgb[$offset + 2] = "\xf6";
+            }
+        }
+        return androidPlotBars($rgb, $origin);
+    };
+    $bars = [42, 168, 84];
+    $custom = [168, 84, 42];
+    $chart = (object) (
+        compact('bars', 'custom', 'origin') + ['pid' => '19', 'endPid' => '19', 'emoji' => '😀', 'scale' => 1.3125]
+    );
+    $shapes = (object) (
+        compact('bars', 'origin') + ['line' => 128, 'contrast' => 212, 'text' => 'Summary', 'highlight' => [50, 80]]
+    );
+    $first = $measure($bars);
+    $second = $measure($custom);
+    verifyPlotValues($chart, $shapes, [60, 31], $first, $second);
+    rcRefuse(fn() => verifyPlotValues($chart, $shapes, [60, 31], $second, $first));
+    rcRefuse(fn() => verifyPlotValues($chart, $shapes, [60, 25], $first, $second));
+    rcRefuse(fn() => androidPlotBars('', $origin));
+    foreach ([-1, 0, 1, 2, 11, 400, 1200] as $y) {
+        rcRefuse(fn() => androidPlotBars(str_repeat("\0", 540 * 1200 * 3), $y));
+    }
+    foreach ([[26, '27'], [42, false], [40.5, 45], [80000, 39], [1 => 32, 2 => 36]] as $bad) {
+        rcRefuse(fn() => verifyPlotValues($chart, $shapes, $bad, $first, $second));
+    }
+    foreach ([
+        ['contrast' => '200'],
+        ['contrast' => 256],
+        ['line' => 'many'],
+        ['line' => 101.5],
+        ['line' => 85000],
+        ['highlight' => [5, '6']],
+        ['highlight' => [5, 4]],
+        ['highlight' => [5, 42000]],
+        ['text' => 'wrong'],
+    ] as $invalid) {
+        rcRefuse(fn() => verifyPlotValues($chart, rcChange($shapes, $invalid), [60, 31], $first, $second));
+    }
+    foreach (['endPid' => '20', 'emoji' => '', 'scale' => 1, 'origin' => 95] as $field => $value) {
+        rcRefuse(fn() => verifyPlotValues(rcChange($chart, [$field => $value]), $shapes, [60, 31], $first, $second));
+    }
+    $wrong = $measure([168, 84, 45]);
+    rcRefuse(fn() => verifyPlotValues(
+        rcChange($chart, ['custom' => $wrong]),
+        $shapes,
+        [60, 31],
+        $first,
+        $wrong,
+    ), 'heights');
+    $input = (object) [
+        'pid' => '303',
+        'endPid' => '303',
+        'editor' => 'Changedalpha',
+        'rich' => 'Insertedbravo',
+        'terminal' => 'charlie',
+        'reset' => '',
+        'rewritten' => 'After reset',
+        'revision' => 8,
+        'diffTop' => 540,
+    ];
+    $paint = static function (string &$img, int $x, int $y, string $color, int $count): void {
+        $img = substr_replace($img, str_repeat(hex2bin($color), $count), (($y * 540) + $x) * 3, $count * 3);
+    };
+    $plot = $editor = str_repeat("\xff", 540 * 1200 * 3);
+    $paint($plot, 15, $origin + 178, '0000ff', 128);
+    $paint($plot, 220, $origin + 357, '2b2b2b', 1);
+    $paint($plot, 15, $origin + 525, '0000ff', 50);
+    $paint($plot, 65, $origin + 525, '00ff00', 80);
+    $paint($editor, 0, 540, 'dc2626', 60);
+    $paint($editor, 60, 540, '16a34a', 31);
+    verifyComponentPixels($plot, $editor, $shapes, $input, [60, 31]);
+    rcRefuse(fn() => verifyComponentPixels($editor, $plot, $shapes, $input, [60, 31]));
+    rcRefuse(fn() => verifyComponentPixels($plot, $editor, $shapes, $input, [31, 60]));
+    rcRefuse(fn() => androidRegion($plot, 0, 1057, 540, 144));
+    foreach ([
+        'pid' => '304',
+        'diffTop' => 541,
+        'revision' => 1,
+        'reset' => 'old',
+        'editor' => 'Changed',
+        'terminal' => 'charli',
+        'rich' => 'Inserted',
+        'rewritten' => 'Written',
+    ] as $key => $invalid) {
+        rcRefuse(fn() => verifyComponentPixels(
+            $plot,
+            $editor,
+            $shapes,
+            rcChange($input, [$key => $invalid]),
+            [60, 31],
+        ));
+    }
+    foreach (['line' => 129, 'contrast' => 211, 'highlight' => [50, 81]] as $key => $invalid) {
+        rcRefuse(fn() => verifyComponentPixels(
+            $plot,
+            $editor,
+            rcChange($shapes, [$key => $invalid]),
+            $input,
+            [60, 31],
+        ));
+    }
+}
 
 function testNativeSession(string $version): void
 {
@@ -531,4 +738,4 @@ file_put_contents("$work/$digest.zip", 'changed');
 rcRefuse(fn() => rebuildReceipt('windows-sdk', $origin, $work, $work, $work), 'Wrong original ZIP');
 file_put_contents($path, 'changed');
 rcRefuse(fn() => rebuildReceipt('windows-sdk', $origin, $work, $work, $work), 'Changed receipt');
-echo "PASS: original jobs, uploads, channels, offline replay and fold observations\n";
+echo "PASS: original jobs, uploads, channels, offline replay, fold and plot observations\n";

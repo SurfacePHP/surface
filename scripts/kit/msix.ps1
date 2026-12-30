@@ -118,7 +118,7 @@ try {
                     $row.entry -ne "$app\app\app.php") { throw 'Mismatched MSIX launch' }
             }
         } finally { $process.Dispose() }
-        $events += [ordered]@{version=$version; sha256=$hash; installed=$installed[0].PackageFullName; count=2}
+        $events += [ordered]@{version=$version; sha256=$hash; installed=$installed[0].PackageFullName; pid=$activated; count=2}
         Write-Host "PASS installed MSIX $version.0, Count: 2, SHA-256 $hash"
     }
     $rejected = $false

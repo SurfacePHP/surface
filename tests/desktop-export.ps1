@@ -27,7 +27,7 @@ $env:SURFACE_APP_BUILD = '42'
 $env:SURFACE_APP_VERSION = '1.2.3'
 $env:SURFACE_APP_LABEL = 'Exported Probe'
 $env:SURFACE_MACOS_LABEL = $env:SURFACE_APP_LABEL
-$projects = @('info')
+$projects = @('info', 'components')
 if (!$IsLinux) { $projects += 'operations' }
 foreach ($name in $projects) {
     $env:SURFACE_APP_ID = "dev.surfacephp.test.$name"
@@ -36,7 +36,8 @@ foreach ($name in $projects) {
     $export = Join-Path $root "export-$name"
     if ($IsMacOS) { $export += '.app' }
     $packages = @(php scripts/desktop-operations.php --packages $name)
-    if ($packages.Count -ne $(if ($name -eq 'info') { 1 } else { 16 })) { throw 'Unexpected package selection' }
+    $counts = @{info=1; operations=16; components=7}
+    if ($packages.Count -ne $counts[$name]) { throw 'Unexpected package selection' }
     & $cli new $project
     Push-Location $project
     try { & $cli plugin add @packages } finally { Pop-Location }

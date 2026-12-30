@@ -7,6 +7,7 @@ require_once ROOT . '/tests/process.php';
 
 const KIT_FORMATS = ['appimage', 'deb', 'flatpak', 'pacman', 'rpm'];
 const KIT_SCREENSHOTS = ['initial', 'focused', 'recorded', 'cleared', 'correct', 'incorrect'];
+const KIT_OBSERVATION_LIMIT = 16 << 20;
 
 // Use a fixed allowlist rather than uploading the workspace. In particular,
 // installers, certificates, temporary profiles and browser logs stay on the VM.
@@ -30,13 +31,13 @@ function collectRehearsal(string $temp, string $platform): string
     $out = "$temp/observations";
     ensure(!is_link($out) && !file_exists($out) && mkdir($out, 0700), 'Expected a fresh report folder');
     $budget = new RcStream();
-    $remaining = 16 << 20;
+    $remaining = KIT_OBSERVATION_LIMIT;
     $files = [];
     foreach (rehearsalFiles($platform) as $name) {
         $base = str_starts_with($name, 'formats/') ? $temp : "$temp/rehearsal";
         $path = "$base/$name";
         $expected = str_replace('\\', '/', realpath($base)) . "/$name";
-        ensure(is_file($path) && !is_link($path) && str_replace('\\', '/', realpath($path)) === $expected
+        ensure(!is_link($base) && is_file($path) && !is_link($path) && str_replace('\\', '/', realpath($path)) === $expected
             && filesize($path) > 0 && ($remaining -= filesize($path)) >= 0, "Missing or invalid observation: $name");
         directory(dirname("$out/$name"));
         ensure(copy($path, "$out/$name"), "Cannot retain $name");

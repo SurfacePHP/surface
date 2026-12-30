@@ -192,6 +192,23 @@ jobs:
             observations/profiles/profiles/android-native-main/adaptive/unfolded.png
           if-no-files-found: error
           retention-days: 14
+      - name: Preserve the two Android plots and their build and launch records
+        if: always() && matrix.suite == 'android-plugins'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: android-plots-${{ github.run_attempt }}
+          path: |
+            observations/profiles/profiles/android-plugins-build.json
+            observations/profiles/profiles/android-plugins-features/results.json
+            observations/profiles/profiles/android-plugins-features/features/editors.png
+            observations/profiles/profiles/android-plugins-features/features/input.json
+            observations/profiles/profiles/android-plugins-features/features/plots.png
+            observations/profiles/profiles/android-plugins-features/features/custom.png
+            observations/profiles/profiles/android-plugins-features/features/custom.json
+            observations/profiles/profiles/android-plugins-features/features/shapes.json
+            observations/profiles/profiles/android-plugins-features/features/diff.json
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
@@ -250,7 +267,7 @@ jobs:
             sudo apt-get install -y --no-install-recommends libplist-utils
           elif [[ "$SUITE" == linux-x64 ]]; then
             sudo apt-get update -qq
-            sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng
+            sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng imagemagick
           fi
       - name: Verify original executions, uploads and observations
         id: observer
@@ -429,6 +446,7 @@ jobs:
           php tests/verify-build.php
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends imagemagick
+          php tests/kit-observations.php
       - name: Verify the three original installations, manifests and observed effects
         env:
           GH_TOKEN: ${{ github.token }}

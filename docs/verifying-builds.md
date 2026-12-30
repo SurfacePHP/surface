@@ -57,6 +57,22 @@ the screen captures by OCR and checks six fold/unfold cycles, the process
 IDs and the restored display setting. A failed attempt remains in the
 workflow history. Download reports before the uploads expire.
 
+The Android plugin job launches a separate app with ten packages. The
+observer checks its installed version, runtime, PHP entry point, provider,
+driver and process ID, then measures the bar heights again in the original
+screenshots. `Charts::bar()` must show 42/168/84 pixels and the custom
+`Charts::plot()` must show 168/84/42, with two pixels of tolerance.
+The observer also recounts the line, formula contrast, syntax highlighting
+and diff colors from the original images. It checks the values read back
+after typing in both editors and the terminal, including the terminal reset.
+
+The three desktop exports and the iPhone Simulator also exercise seven NSH
+packages. Each report separates the eleven PHP views, six injected events
+and seven invalid inputs from the eleven native responses, including editor
+readback and terminal reset. The local `php tests/installed-components.php`
+fixture simulates the transport. Only the installed application jobs exercise
+the native engine.
+
 ## Rehearse the verified desktop kits
 
 Record the successful seven-job observer run as `VERIFY_RUN`. Keep the exact
@@ -102,6 +118,10 @@ installations`. This check reads the original logs, the exact report files
 and the shortcut screenshots. It compares the observed application metadata,
 runtime hashes, URI deliveries, installer receipts and cleanup results with
 the verified kit for each platform.
+
+On Linux with ImageMagick, `php tests/kit-observations.php` exercises the
+checks with synthetic uploads, damaged reports and changed screenshot pixels.
+Keep these fixtures separate from the results of the three installations.
 
 ## Rebuild a verified kit offline
 

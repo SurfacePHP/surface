@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/verify-android-components.php';
+
 const PUBLIC_SUITES = [
     'apks' => '',
     'native' => 'native-contracts native-sizing native-reload native-main native-finance native-idle',
@@ -250,6 +252,8 @@ function profileProof(HostedBuild $build, string $root, string $data, object $li
             ensure(count($stockBuild['apks']) === 35, 'Missing individually verified APKs');
         } elseif ($suite === 'android-native') {
             $display = displayProof($build, $root, $proof, $report, $stockBuild['runtime']);
+        } elseif ($suite === 'android-plugins') {
+            $plots = androidPlotProof($build, $root, $proof, $report, $stockBuild['runtime']);
         }
         if ($suite !== 'apks') {
             $files['profileRunner'] = 'acceptance-profiles.php';
@@ -306,5 +310,5 @@ function profileProof(HostedBuild $build, string $root, string $data, object $li
     }
     ensure($totals === ['PASS' => 216, 'N/A' => 4], 'Unexpected totals');
     echo "Installed SDK: $sdk; 216 PASS, 4 N/A\n";
-    return compact('sdk', 'cli', 'totals', 'results', 'stockBuild', 'display');
+    return compact('sdk', 'cli', 'totals', 'results', 'stockBuild', 'display', 'plots');
 }

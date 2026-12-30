@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../tests/local-release.php';
 require_once __DIR__ . '/../tests/process.php';
+require_once __DIR__ . '/rc-components.php';
 
 const OPS_PACKAGES = [
     'background-tasks', 'biometrics', 'camera', 'clipboard', 'device', 'editor', 'force-update', 'network',
@@ -13,6 +14,7 @@ function operationsSelection(string $name): array
 {
     return match ($name) {
         'info' => ['app-info'],
+        'components' => COMPONENT_PACKAGES,
         'operations' => OPS_PACKAGES,
     };
 }
@@ -188,6 +190,11 @@ function desktopExport(string $root, string $target, string $name, array $input)
             ensure($launch['events'] === [], 'Unexpected operations in info application');
             $launch += desktopInfoResult($out, $home, $pass, $fixture);
             echo "Observed $target AppInfo $pass: ", json_encode($launch['current'], JSON_THROW_ON_ERROR), "\n";
+        } elseif ($name === 'components') {
+            ensure($launch['events'] === [], 'Unexpected operations in component application');
+            $launch['components'] = readJson("$out/components.json");
+            $proof = rcComponents($launch['components'], explode('-', $target)[0], $pass);
+            echo "PASS $target components $pass: ", json_encode($proof, JSON_THROW_ON_ERROR), "\n";
         } else {
             $marker = operationsEvents($target, $pass, $launch['events']);
             ensure(!isset($first) || $marker !== $first, 'Reused clipboard value');
@@ -222,7 +229,7 @@ $catalog = $budget->digest("$root/kit-moved/catalog/catalog.json");
 ensure($catalog === trim(file_get_contents("$root/sdk-moved/catalog.sha256")), 'Wrong installed catalog');
 $sdk = $budget->digest("$root/kit-moved/surface-sdk-$target.zip");
 $exporter = hash_file('sha256', ROOT . '/tests/desktop-export.ps1');
-foreach ($target === 'linux-x64' ? ['info'] : ['info', 'operations'] as $name) {
+foreach ($target === 'linux-x64' ? ['info', 'components'] : ['info', 'operations', 'components'] as $name) {
     $result = desktopExport($root, $target, $name, compact('sdk', 'catalog', 'exporter'));
     $file = ROOT . "/artifacts/desktop-$name.json";
     testReport($file, $result);

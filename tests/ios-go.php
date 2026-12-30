@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/support.php';
 require __DIR__ . '/simulator.php';
+require_once ROOT . '/scripts/rc-components.php';
 
 function sim(string ...$args): string
 {
@@ -99,8 +100,33 @@ function testPlugins(string $bundle, string $device): array
         echo "iPhone: twelve native plugin operations verified\n";
         return compact('pid', 'installed', 'build', 'operations', 'classes', 'results');
     } finally {
-        file_put_contents($launcher, $original);
-        unlink($probe);
+        ensure(file_put_contents($launcher, $original) === strlen($original), 'Cannot restore the plugin launcher');
+        ensure(unlink($probe), 'Cannot remove the temporary plugin probe');
+    }
+}
+
+// Use the same binary and installed dependencies in a separate process.
+// Only the temporary app copy on the disposable simulator is instrumented.
+function testGoComponents(string $bundle, string $device): array
+{
+    $launcher = "$bundle/surface-app/app/project/app.php";
+    $original = file_get_contents($launcher);
+    $file = __DIR__ . '/runtime/desktop-components/app.php';
+    try {
+        ensure(copy($file, $launcher), 'Cannot stage the component probe');
+        $installed = installGo($bundle, $device);
+        [$pid, $path] = launchGo($device, 'components.json');
+        until(static fn() => is_file($path), 'Simulator component results', 45);
+        $report = readJson($path);
+        $proof = rcComponents($report, 'ios', 1);
+        $frame = 'artifacts/iPhone-components.png';
+        sim('io', $device, 'screenshot', $frame);
+        $screen = hash_file('sha256', $frame);
+        sim('terminate', $device, 'dev.surfacephp.go');
+        echo 'iPhone components: ', json_encode($proof, JSON_THROW_ON_ERROR), "\n";
+        return compact('device', 'pid', 'installed', 'report', 'screen');
+    } finally {
+        ensure(file_put_contents($launcher, $original) === strlen($original), 'Cannot restore Go launcher');
     }
 }
 
@@ -212,7 +238,7 @@ function testPairing(string $bundle, string $device, string $model): array
         putenv('SIMCTL_CHILD_GO_TEST_URL');
         putenv('SIMCTL_CHILD_GO_TEST_TOKEN');
         stopTest($server);
-        file_put_contents($launcher, $original);
+        ensure(file_put_contents($launcher, $original) === strlen($original), 'Cannot restore the pairing launcher');
     }
 }
 
@@ -251,8 +277,17 @@ foreach (['iPhone', 'iPad'] as $model) {
         sim('bootstatus', $device, '-b');
         if ($model === 'iPhone' && in_array('--plugins', $argv, true)) {
             $report['plugins'] = testPlugins($bundle, $device);
+            if (in_array('--candidate', $argv, true)) {
+                $report['components'] = testGoComponents($bundle, $device);
+            }
         }
         $report['pairing'][$model] = testPairing($bundle, $device, $model);
+        $project = "$bundle/surface-app/app/project";
+        ensure(
+            hash_file('sha256', "$project/app.php") === $report['original']['app.php']
+            && !file_exists("$project/probe.php"),
+            'Instrumented launcher survived the simulator run',
+        );
     } finally {
         sim('shutdown', $device);
     }

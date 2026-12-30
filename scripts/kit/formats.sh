@@ -98,10 +98,11 @@ digest="$(sha256sum "$file" | cut -d' ' -f1)"
 cp "$file" altered
 echo modified >> altered
 if gpg --batch --status-fd 1 --verify "$file.sig" altered > status; then exit 1; fi
-grep -F '[GNUPG:] BADSIG ' status
+grep -F "[GNUPG:] BADSIG ${key: -16} " status
 receipt() {
     jq -n --arg format "$format" --arg digest "$digest" --arg runtime "$(sha256sum "$root/surface.bin" | cut -d' ' -f1)" \
-        --arg sandbox "$1" '{format:$format,sha256:$digest,runtime:$runtime,extract:"PASS",signature:"PASS",tamper:"PASS",sandbox:$sandbox}' > "$out/$format.json"
+        --arg sandbox "$1" --arg signer "$key" \
+        '{format:$format,sha256:$digest,runtime:$runtime,extract:"PASS",signature:"PASS",tamper:"PASS",sandbox:$sandbox,signer:$signer}' > "$out/$format.json"
 }
 if [[ "$format" == flatpak ]]; then
     receipt NOT_RUN

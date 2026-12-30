@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/rc-archive.php';
+require_once __DIR__ . '/rc-components.php';
 require_once __DIR__ . '/android-version.php';
 require_once __DIR__ . '/package-catalog.php';
 require_once ROOT . '/tests/ios-simulator.php';
@@ -234,9 +235,19 @@ function rcIosObservations(string $folder, object $report, array $original, obje
         && $report->status === 'PASS' && $report->level === 'emulator', 'Stale Go tests or application');
     rcIosPlugins($report->plugins, $pins->go);
     $pairs = $report->pairing;
+    $component = $report->components;
+    $components = rcComponents($component->report, 'ios', 1);
+    ensure($component->device === $pairs->iPhone->device
+        && $component->installed->{RC_IOS_LAUNCHER} === hash_file('sha256', ROOT . '/tests/runtime/desktop-components/app.php')
+        && !property_exists($component->installed, RC_IOS_PROBE)
+        && !in_array($component->pid, [$pairs->iPhone->pid, $report->plugins->pid], true)
+        && $component->screen === rcIosPng("$folder/iPhone-components.png")
+        && !in_array($component->screen, [$pairs->iPhone->screens->connected->sha256, $pairs->iPhone->screens->reload->sha256], true),
+        'Wrong iOS component probe, screenshot or process');
+    $components['screen'] = $component->screen;
     ensure(count((array) $pairs) === 2 && $pairs->iPhone->device !== $pairs->iPad->device
         && $report->plugins->pid !== $pairs->iPhone->pid, 'Missing simulator or new application process');
-    foreach ([$report->plugins, $pairs->iPhone, $pairs->iPad] as $item) {
+    foreach ([$report->plugins, $component, $pairs->iPhone, $pairs->iPad] as $item) {
         $installed = $item->installed;
         ensure(is_int($item->pid) && $item->pid > 0 && $installed->uuid === $original['uuid']
             && $installed->{RC_IOS_TRANSPORT} === $sources['PreviewTransport.php']
@@ -270,7 +281,8 @@ function rcIosObservations(string $folder, object $report, array $original, obje
         }
         ensure($screens->connected->sha256 !== $screens->reload->sha256, 'Identical simulator screenshots');
     }
-    return ['operations' => RC_IOS_OPS, 'classes' => rcIosClasses(), 'pairing' => $pairs, 'level' => 'emulator/PHP API'];
+    return ['operations' => RC_IOS_OPS, 'classes' => rcIosClasses(), 'components' => $components,
+        'pairing' => $pairs, 'level' => 'emulator/PHP API'];
 }
 
 function rcIosCheck(string $folder, array $resources = RC_MOBILE_RESOURCES): array

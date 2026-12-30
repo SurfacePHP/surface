@@ -10,7 +10,7 @@ require_once __DIR__ . '/collect.php';
 // Read their reports as data; do not execute anything from the uploaded ZIPs.
 function kitLine(string $log, string $text): void
 {
-    ensure(substr_count($log, "Z $text\n") === 1, "Missing or repeated observation: $text");
+    ensure(preg_match_all('/^\S+Z ' . preg_quote($text, '/') . '$/m', $log) === 1, "Missing or repeated observation: $text");
 }
 
 function kitJson(string $file): object
@@ -27,7 +27,13 @@ function confirmManifest(string $dir, string $platform, object $files, string $l
     $pin = $inventory['manifest.json'];
     unset($inventory['manifest.json']);
     ensure($manifest->platform === $platform && array_keys($inventory) === rehearsalFiles($platform)
-        && rcExactMap($manifest->files, $inventory) && rcHash($pin), 'Unexpected rehearsal inventory');
+        && rcExactMap($manifest->files, $inventory) && $pin === hash_file('sha256', "$dir/manifest.json")
+        && array_all($inventory, fn($digest) => is_string($digest) && rcHash($digest)), 'Unexpected rehearsal inventory');
+    $remaining = KIT_OBSERVATION_LIMIT;
+    foreach ($inventory as $name => $_) {
+        $size = filesize("$dir/$name");
+        ensure($size > 0 && ($remaining -= $size) >= 0, 'Invalid rehearsal size');
+    }
     kitLine($log, "Rehearsal manifest $platform: $pin");
 }
 
@@ -39,7 +45,9 @@ function confirmKitInput(HostedBuild $build, string $platform, object $origin, s
     $base = rehearsalReport($report, $build, $platform);
     $input = readJson("$dir/input.json");
     $result = $report->result;
-    ensure($input->platform === $platform && $input->origin == $origin && $input->source == $build->source
+    ensure($input->platform === $platform && is_object($input->origin)
+        && testReportJson((array) $input->origin) === testReportJson((array) $origin)
+        && rcExactMap($input->source, (array) $build->source)
         && $input->version === ($build->source->sdk ?? $build->source->version)
         && $input->sdk === $result->sdk && $input->catalog === $result->catalog
         && rcExactMap($input->archive, (array) $result->archive), 'Rehearsed a different kit');
@@ -92,22 +100,32 @@ function confirmInstaller(object $report, string $format, string $log): void
         ensure(preg_match('/^dev\.probe\.[0-9a-f]{32}$/D', $report->id)
             && $report->signing === 'temporary' && $report->downgrade === 'rejected', 'Wrong MSIX identity or downgrade');
         preg_match_all('/Z Activated ' . preg_quote($report->id, '/') . '_([a-z0-9]+)!App PID ([1-9]\d*)$/m', $log, $matches);
-        ensure(count($matches[0]) === 2 && count(array_unique($matches[1])) === 1, 'Wrong MSIX activation');
+        ensure(count($matches[0]) === 2 && count(array_unique($matches[1])) === 1
+            && count(array_unique($matches[2])) === 2, 'Wrong MSIX activation');
         kitLine($log, 'PASS MSIX: install, upgrade, runtime, downgrade rejection and removal');
     } else {
         ensure(preg_match('/^dev\.surfacephp\.probe\.[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/D', $report->id)
             && $report->signing === 'ad hoc app, unsigned installer', 'Wrong PKG identifier or signing mode');
         kitLine($log, 'PASS macOS Installer: install, upgrade, runtime and cleanup');
     }
-    foreach ($report->builds as $build) {
+    $previous = -1;
+    foreach ($report->builds as $index => $build) {
         ensure($build->count === 2 && rcHash(strtolower($build->sha256)), 'Missing installed runtime result');
         if ($windows) {
-            ensure($build->installed === "{$report->id}_{$build->version}.0_x64__{$matches[1][0]}", 'Wrong registered package');
-            kitLine($log, "PASS installed MSIX $build->version.0, Count: 2, SHA-256 $build->sha256");
+            ensure($build->installed === "{$report->id}_{$build->version}.0_x64__{$matches[1][0]}"
+                && $build->pid === (int) $matches[2][$index], 'Wrong registered package or activation PID');
+            $activation = strpos($log, $matches[0][$index]);
+            ensure($activation > $previous, 'Wrong MSIX activation order');
+            $previous = $activation;
+            $line = "PASS installed MSIX $build->version.0, Count: 2, SHA-256 $build->sha256";
         } else {
             ensure($build->receipt === true, 'Missing PKG receipt');
-            kitLine($log, "PASS installed PKG $build->version.42: Count: 2, SHA-256 $build->sha256");
+            $line = "PASS installed PKG $build->version.42: Count: 2, SHA-256 $build->sha256";
         }
+        kitLine($log, $line);
+        $position = strpos($log, "Z $line\n");
+        ensure($position > $previous, 'Unexpected installation order');
+        $previous = $position;
     }
 }
 
@@ -115,19 +133,24 @@ function confirmFormats(string $dir, string $runtime, string $log): array
 {
     ensure(substr_count($log, 'Z [GNUPG:] VALIDSIG ') === 5 && substr_count($log, 'Z [GNUPG:] BADSIG ') === 5,
         'Missing GPG signature checks');
-    $formats = [];
+    $formats = $keys = [];
     foreach (KIT_FORMATS as $format) {
         $path = "$dir/formats/$format.json";
         $row = readJson($path);
-        ensure($row->format === $format && rcHash($row->sha256) && $row->runtime === $runtime
+        ensure($row->format === $format && rcHash($row->sha256) && $row->runtime === $runtime && rcHash($runtime)
+            && preg_match('/^(?:[0-9A-F]{40}|[0-9A-F]{64})$/D', $row->signer)
             && $row->extract === 'PASS' && $row->signature === 'PASS' && $row->tamper === 'PASS'
             && $row->sandbox === ($format === 'flatpak' ? 'PASS' : 'N/A'), "Wrong $format result");
+        $short = substr($row->signer, -16);
+        ensure(substr_count($log, "Z [GNUPG:] VALIDSIG $row->signer ") === 1
+            && substr_count($log, "Z [GNUPG:] BADSIG $short ") === 1, "Missing signature or tamper check: $format");
+        $keys[] = $row->signer;
         kitLine($log, hash_file('sha256', $path) . "  ./$format.json");
         kitLine($log, "PASS $format extracted runtime: Count: 2");
         $formats[$format] = $row->sha256;
     }
     kitLine($log, 'PASS Flatpak sandbox: Count: 2');
-    ensure(count(array_unique($formats)) === 5, 'Reused package');
+    ensure(count(array_unique($formats)) === 5 && count(array_unique($keys)) === 5, 'Reused package or signing key');
     return $formats;
 }
 
@@ -141,7 +164,7 @@ function confirmDevice(object $report, object $kit): void
     $sdk = dirname($cli);
     $dir = $test->install->commands[0]->argv[3];
     ensure($report->schema === 1 && str_starts_with($report->host, 'Linux ') && $report->targets === ['linux']
-        && $report->sdkSha256 === $kit->sdk && $report->version === $p->sdk
+        && $report->sdkSha256 === $kit->sdk && $report->version === $p->sdk && str_starts_with($report->php, 'PHP 8.5.12 ')
         && $report->fixturesSha256 === null && $report->assetHashes == new stdClass()
         && $report->androidRuntime == new stdClass() && count($report->catalogs) === 1
         && rcExactMap($report->catalogs[0], ['entries' => 85, 'sha256' => $kit->catalog,
@@ -149,8 +172,11 @@ function confirmDevice(object $report, object $kit): void
             'studioBase' => trim(file_get_contents(ROOT . '/scripts/studio-revision'))])
         && array_keys((array) $report->selection) === ['device'] && $report->selection->device->version === $version
         && $report->selection->device->sha256 === $kit->files->{"catalog/packages/device-$version.zip"}
+        && rcExactMap($report->selection->device->native, [])
         && rcExactMap($report->projects, ['empty' => [], 'device' => ['device']])
-        && basename($dir) === basename($kit->archive->name, '.zip') && basename($sdk) === 'Установка SDK'
+        && $dir === '/home/runner/work/_temp/rehearsal/clean/' . basename($kit->archive->name, '.zip')
+        && preg_match('~^/tmp/surface-acceptance-[0-9a-f]{24}/Установка SDK$~D', $sdk)
+        && array_all($test->install->commands, fn($call) => $call->cwd === dirname($sdk))
         && basename($cli) === 'surface' && $test->install->plugins === 84 && $test->install->selected === 1
         && $test->install->cliSha256 === $kit->executables->surface
         && array_column($test->install->commands, 'argv') === [['sh', "$dir/install.sh", '--from', $dir], [$cli, '--version'],
@@ -161,6 +187,8 @@ function confirmDevice(object $report, object $kit): void
     }
     rcVerifyResults($report, ['install', 'composer/empty', 'linux/empty', 'composer/device', 'linux/device', 'remove/device']);
     ensure(array_all((array) $test, fn($row) => $row->level === 'runtime'), 'Wrong Device evidence level');
+    ensure($test->{'composer/empty'}->commands[0]->argv[2] !== $test->{'composer/device'}->commands[0]->argv[2],
+        'Reused the empty project');
     foreach ($report->projects as $group => $selected) {
         $libs = $selected ? [$library => $kit->assets->$library] : [];
         $entries = $selected ? ['device' => readJson(ROOT . '/plugins/device/composer.json')->extra->surfacephp] : [];
@@ -170,9 +198,8 @@ function confirmDevice(object $report, object $kit): void
     }
 }
 
-function confirmLinux(string $dir, object $kit, string $log): array
+function confirmStudio(string $dir, object $kit, string $log): object
 {
-    confirmDevice(readJson("$dir/device/results.json"), $kit);
     $studio = readJson("$dir/studio/observations.json");
     $binary = $kit->executables->{'surface-core.bin'};
     ensure(rcHash($binary) && rcHash($studio->deb) && $studio->package === 'dev.surfacephp.app' && $studio->version === '1.0.0'
@@ -185,6 +212,11 @@ function confirmLinux(string $dir, object $kit, string $log): array
     kitLine($log, 'Studio DEB: verified metadata, files and extracted application');
     kitLine($log, 'Studio stopped; independent ZIP launched and accepted input after removing the project');
     kitLine($log, 'PASS Linux clean kit, Android APK, Studio ZIP and DEB');
+    return $studio;
+}
+
+function confirmShortcut(string $dir, object $kit, string $log): object
+{
     $events = readJson("$dir/shortcut/events.json");
     $rgb = $events->pixels;
     ensure($events->status === 'PASS' && $events->sha256 === $kit->files->{'examples/nsh-shortcut/app.php'}
@@ -192,9 +224,14 @@ function confirmLinux(string $dir, object $kit, string $log): array
         && str_contains($events->events->cleared, 'Unassigned') && $rgb->observed === $rgb->references->correct
         && count(array_unique([$rgb->observed, $rgb->empty, $rgb->references->incorrect])) === 3
         && preg_match('/^[1-9]\d{1,3}x24\+12\+\d{1,4}$/D', $rgb->crop), 'Wrong shortcut events or references');
+    $dimensions = null;
     foreach (KIT_SCREENSHOTS as $name) {
         $file = "$dir/shortcut/$name.png";
-        ensure(getimagesize($file)[2] === IMAGETYPE_PNG, 'Missing shortcut frame');
+        [$width, $height, $type] = getimagesize($file);
+        $dimensions ??= [$width, $height];
+        ensure($type === IMAGETYPE_PNG && $dimensions === [$width, $height] && $width <= 1024 && $height <= 768
+            && $width === (int) $rgb->crop + 24 && $height >= (int) explode('+', $rgb->crop)[2] + 24,
+            'Missing or mismatched shortcut frame');
         $expected = match ($name) {
             'initial', 'cleared' => $rgb->empty,
             'correct', 'recorded' => $rgb->observed,
@@ -209,7 +246,15 @@ function confirmLinux(string $dir, object $kit, string $log): array
     }
     kitLine($log, "Shortcut RGB: $rgb->observed, ctrl+k=$rgb->observed, ctri+k={$rgb->references->incorrect}");
     kitLine($log, 'PASS ShortcutInput: Unassigned, Recorded: ctrl+k, Unassigned');
-    $formats = confirmFormats($dir, $binary, $log);
+    return $rgb;
+}
+
+function confirmLinux(string $dir, object $kit, string $log): array
+{
+    confirmDevice(readJson("$dir/device/results.json"), $kit);
+    $studio = confirmStudio($dir, $kit, $log);
+    $rgb = confirmShortcut($dir, $kit, $log);
+    $formats = confirmFormats($dir, $kit->executables->{'surface-core.bin'}, $log);
     return compact('formats', 'studio', 'rgb') + ['device' => 6];
 }
 

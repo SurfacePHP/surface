@@ -96,7 +96,8 @@ function rcInventory(string $root, RcStream $budget): array
     foreach (new RecursiveIteratorIterator($entries, RecursiveIteratorIterator::SELF_FIRST) as $entry) {
         ensure(!$entry->isLink() && ($entry->isDir() || $entry->isFile()), 'Unexpected artifact entry');
         if ($entry->isFile()) {
-            $name = rcPath(substr($entry->getPathname(), strlen($root) + 1));
+            $path = substr($entry->getPathname(), strlen($root) + 1);
+            $name = rcPath(str_replace(DIRECTORY_SEPARATOR, '/', $path));
             $files[$name] = $budget->digest($entry->getPathname());
         }
     }

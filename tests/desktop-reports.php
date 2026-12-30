@@ -105,7 +105,7 @@ $work = workspace('desktop-reports');
 $catalog = realpath($argv[1]) . '/catalog.json';
 $digest = hash_file('sha256', $catalog);
 $sdk = hash('sha256', 'test SDK');
-foreach (['info', 'operations'] as $name) {
+foreach (['info', 'operations', 'components'] as $name) {
     $inventory = operationsInventory(dirname($catalog), $name, $digest);
     $packages = desktopFixturePackages("$work/$name", $catalog, $name);
     $metadata = [
@@ -116,7 +116,7 @@ foreach (['info', 'operations'] as $name) {
         'development' => true,
     ];
     $input = (object) ['name' => $name, 'sdk' => $sdk, 'catalog' => $digest];
-    $targets = $name === 'info' ? ['linux-x64', 'windows-x64', 'macos-arm64'] : ['windows-x64', 'macos-arm64'];
+    $targets = $name === 'operations' ? ['windows-x64', 'macos-arm64'] : ['linux-x64', 'windows-x64', 'macos-arm64'];
     foreach ($targets as $target) {
         $hash = static function ($path) use ($target) {
             $hashes = rcSourceHashes(ROOT . "/$path", $target === 'windows-x64');
@@ -139,6 +139,10 @@ foreach (['info', 'operations'] as $name) {
                 ]);
                 $launch['events'] = [];
                 $launch += desktopInfoResult($out, $home, $pass, $hash('tests/runtime/desktop-info/app.php'));
+            } elseif ($name === 'components') {
+                $launch['events'] = [];
+                $requests = array_map(static fn() => bin2hex(random_bytes(16)), array_flip(COMPONENT_REQUESTS));
+                $launch['components'] = expectedComponents(explode('-', $target)[0], $pass, $requests);
             } else {
                 $launch['events'] = desktopFixtureEvents(explode('-', $target)[0], $pass);
             }
@@ -158,6 +162,10 @@ foreach (['info', 'operations'] as $name) {
             ensure($proof['launches'] === 2 && !file_exists("$home/data/observed"), 'Incomplete app restart');
             $count = rejectInfoChanges($target, $input, $report, $inventory);
             ensure($count === 20, 'Incomplete metadata rejections');
+        } elseif ($name === 'components') {
+            ensure($proof['launches'] === 2 && $proof['components'][0]['views'] === 11, 'Missing component views');
+            $count = rejectComponentChanges($target, $input, $report, $inventory);
+            ensure($count === 29, 'Incomplete component rejections');
         } else {
             ensure($proof['observations'] === [56, 55] && $proof['packages'] === 16, 'Incomplete operations');
             $count = rejectOperationsChanges($target, $input, $report, $inventory);

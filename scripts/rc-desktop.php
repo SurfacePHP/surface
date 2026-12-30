@@ -61,9 +61,17 @@ function operationsObservations(string $target, object $input, object $report, a
             "Unexpected $target package: $slug");
     }
     ensure(is_array($report->launches) && array_keys($report->launches) === [0, 1], 'Expected two desktop launches');
-    $counts = $markers = [];
+    $counts = $markers = $components = $requests = [];
     foreach ($report->launches as $index => $launch) {
         $pass = $index + 1;
+        if ($name === 'components') {
+            ensure($launch->pass === $pass && $launch->exit === 0 && $launch->events === [], 'Wrong component launch');
+            $components[] = rcComponents($launch->components, explode('-', $target)[0], $pass);
+            $ids = array_values((array) $launch->components->requests);
+            ensure(!array_intersect($requests, $ids), 'Reused component request across launches');
+            $requests = $ids;
+            continue;
+        }
         if ($name === 'info') {
             ensure($launch->pass === $pass && $launch->exit === 0 && $launch->events === []
                 && $launch->storage === ($index === 0 ? 'created' : 'restored and removed')
@@ -80,6 +88,9 @@ function operationsObservations(string $target, object $input, object $report, a
             ensure(array_search($key, $order, true) < array_search("done-$key", $order, true), "Premature completion: $key");
         }
         $counts[] = count($order);
+    }
+    if ($name === 'components') {
+        return ['target' => $target, 'components' => $components, 'launches' => 2];
     }
     if ($name === 'info') {
         return ['target' => $target, 'metadata' => $metadata, 'launches' => 2, 'storage' => 'created, recovered, removed'];
@@ -173,19 +184,56 @@ function rejectInfoChanges(string $target, object $input, object $report, array 
     return count($changes);
 }
 
+function rejectComponentChanges(string $target, object $input, object $report, array $inventory): int
+{
+    $changes = [
+        static fn($r) => $r->launches[1]->components->requests = $r->launches[0]->components->requests,
+        static fn($r) => $r->launches[1]->components->requests->after = $r->launches[1]->components->requests->before,
+        static fn($r) => $r->launches[0]->components->native->after = 'Before',
+        static fn($r) => $r->launches[1]->components->native->rich = 'Rich 1',
+        static fn($r) => $r->launches[0]->components->native->editor = 'Original',
+        static fn($r) => $r->launches[1]->components->native->empty = 'Before',
+        static fn($r) => $r->launches[0]->components->native->os = 'other',
+        static fn($r) => array_pop($r->launches[0]->components->dispatch),
+        static fn($r) => array_pop($r->launches[1]->components->rejected),
+        static fn($r) => $r->launches[1]->components->dispatch[4][1]->emoji = 'wrong',
+        static fn($r) => $r->launches[1]->exit = 1,
+    ];
+    foreach (COMPONENT_PACKAGES as $slug) {
+        $changes[] = static fn($r) => $r->packages->$slug->zip = '';
+    }
+    foreach ($report->launches[0]->components->root->children as $n => $_) {
+        $changes[] = static fn($r) => $r->launches[0]->components->root->children[$n]->props->attributes = null;
+    }
+    foreach ($changes as $change) {
+        $copy = json_decode(json_encode($report, JSON_THROW_ON_ERROR), flags: JSON_THROW_ON_ERROR);
+        $change($copy);
+        try {
+            operationsObservations($target, $input, $copy, $inventory);
+        } catch (RuntimeException) {
+            continue;
+        }
+        throw new LogicException("Accepted changed $target component report");
+    }
+    return count($changes);
+}
+
 function rcDesktopExports(string $folder, string $target, string $sdk, string $catalog): array
 {
     $results = [];
-    foreach ($target === 'linux-x64' ? ['info'] : ['info', 'operations'] as $name) {
+    foreach ($target === 'linux-x64' ? ['info', 'components'] : ['info', 'operations', 'components'] as $name) {
         $file = "$folder/desktop-$name.json";
         $report = readJson($file);
         $input = (object) compact('sdk', 'catalog', 'name');
         $inventory = operationsInventory("$folder/release/catalog", $name, $catalog);
         $checked = operationsObservations($target, $input, $report, $inventory);
-        $rejected = $name === 'info'
-            ? rejectInfoChanges($target, $input, $report, $inventory)
-            : rejectOperationsChanges($target, $input, $report, $inventory);
-        ensure($rejected === ($name === 'info' ? 20 : 152), 'Incomplete desktop rejection tests');
+        [$reject, $total] = match ($name) {
+            'info' => [rejectInfoChanges(...), 20],
+            'components' => [rejectComponentChanges(...), 29],
+            'operations' => [rejectOperationsChanges(...), 152],
+        };
+        $rejected = $reject($target, $input, $report, $inventory);
+        ensure($rejected === $total, 'Incomplete desktop rejection tests');
         $results[$name] = $checked + ['rejected' => $rejected, 'sha256' => hash_file('sha256', $file)];
     }
     return $results;

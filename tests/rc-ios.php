@@ -124,9 +124,18 @@ function iosReportFixture(string $out, object $pins, array $go): object
         + ['unauthorized' => 401, 'pid' => 46, 'installed' => $installed + [RC_IOS_LAUNCHER => str_repeat('2', 64)]];
     }
     writeJson("$out/simulators.json", ['devices' => ['com.apple.CoreSimulator.SimRuntime.iOS-18-5' => $devices]]);
+    $requests = array_map(static fn() => bin2hex(random_bytes(16)), array_flip(COMPONENT_REQUESTS));
+    $components = [
+        'pid' => 43,
+        'device' => $pairing['iPhone']['device'],
+        'screen' => iosScreenshotFixture($out, 'iPhone-components'),
+        'installed' => $installed
+            + [RC_IOS_LAUNCHER => hash_file('sha256', ROOT . '/tests/runtime/desktop-components/app.php')],
+        'report' => expectedComponents('ios', 1, $requests),
+    ];
     writeJson(
         "$out/ios-go.json",
-        compact('plugins', 'original', 'pairing')
+        compact('plugins', 'original', 'pairing', 'components')
         + [
             'archive' => $go['archive'],
             'test' => hash_file('sha256', __DIR__ . '/ios-go.php'),
@@ -170,7 +179,11 @@ $resources = array_map(fn($digest) => hash('sha256', $digest), RC_MOBILE_RESOURC
 rcRefuse(fn() => rcIosCheck($out), 'mobile resource');
 $result = rcIosCheck($out, $resources);
 ensure(
-    count($result['go']['packages']) === 33 && $result['go']['files'] > 500 && count($result['operations']) === 12,
+    count($result['go']['packages']) === 33
+    && $result['go']['files'] > 500
+    && count($result['operations']) === 12
+    && $result['components']['packages'] === COMPONENT_PACKAGES
+    && $result['components']['calls'] === 11,
     'Incomplete simulator verification',
 );
 $zip = new ZipArchive();
@@ -193,6 +206,15 @@ foreach ([
     'plugins.installed.uuid' => '00000000-0000-0000-0000-000000000002',
     'plugins.results.network.connected' => 'true',
     'plugins.pid' => 46,
+    'components.pid' => 42,
+    'components.device' => $report->pairing->iPad->device,
+    'components.screen' => $report->pairing->iPhone->screens->connected->sha256,
+    'components.installed.' . RC_IOS_LAUNCHER => rcProbeLauncher(),
+    'components.report.native.os' => 'macos',
+    'components.report.native.rich' => '',
+    'components.report.requests.write' => $report->components->report->requests->after,
+    'components.report.dispatch' => [],
+    'components.report.root.children' => [],
     'pairing.iPad.unauthorized' => 200,
     'pairing.iPhone.pid' => false,
     'pairing.iPad.device' => $report->pairing->iPhone->device,
@@ -214,4 +236,5 @@ foreach ([
 }
 copy("$out/iPad-connected.png", "$out/iPad-reload.png");
 rcRefuse(fn() => rcIosObservations($out, $report, $go, $pins), 'reload evidence');
-echo "PASS: synthetic simulator evidence, 33 packages, 12 operations, altered observations and screenshots\n";
+echo
+    "PASS: synthetic simulator evidence, 33 packages, 12 operations, 11 component calls, altered observations and screenshots\n";

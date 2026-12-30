@@ -281,8 +281,8 @@ function prepareVerifiedKit(string $snapshot, object $source, string $target, in
     $sources = [...array_values($docs), ...array_values(rcSourceMap($target)), ...RC_GUIDES, 'scripts/rc-guides.php', 'scripts/component-versions.json',
         'scripts/studio-revision', 'scripts/package-sdk-release.php', 'scripts/studio-catalog.php', 'scripts/studio-formats.patch',
         'scripts/studio-build.php', 'installer/install.sh', 'tests/desktop-probes.php', 'tests/package-abi.php',
-        'scripts/rc-desktop.php', 'scripts/desktop-operations.php', 'tests/desktop-export.ps1',
-        'tests/runtime/desktop-info/app.php', 'tests/runtime/desktop-operations/app.php'];
+        'scripts/rc-desktop.php', 'scripts/desktop-operations.php', 'scripts/rc-components.php', 'tests/desktop-export.ps1',
+        'tests/runtime/desktop-info/app.php', 'tests/runtime/desktop-operations/app.php', 'tests/runtime/desktop-components/app.php'];
     if ($target === 'windows-x64') {
         $sources[] = 'installer/install.ps1';
         $prefix = 'platform/windows/installer';
