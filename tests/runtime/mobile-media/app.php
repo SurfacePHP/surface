@@ -129,8 +129,9 @@ function mediaAction(string $name): Generator
             $result['cancel'] = yield AudioRecorder::cancel();
             break;
         case 'Print':
+            static $printed = 0;
             $result['available'] = yield Printing::available();
-            $pdf = Pdf::text('Surface test preview');
+            $pdf = Pdf::text($printed++ === 0 ? 'Surface test preview' : 'Surface another preview');
             $result['document'] = hash('sha256', $pdf);
             $result['outcome'] = yield Printing::pdf($pdf, 'Surface Test');
             break;

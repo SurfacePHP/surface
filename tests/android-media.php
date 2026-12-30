@@ -26,6 +26,8 @@ const MEDIA_ACTIONS = [
     'Print',
 ];
 
+const MEDIA_PAGES = [13 => 'Surface test preview', 14 => 'Surface another preview'];
+
 function checkMediaRows(array $rows): void
 {
     ensure(
@@ -84,7 +86,7 @@ function checkMediaRows(array $rows): void
         $expected = match ($name) {
             'Print' => [
                 'available' => true,
-                'document' => hash('sha256', Pdf::text('Surface test preview')),
+                'document' => hash('sha256', Pdf::text(MEDIA_PAGES[$n])),
                 'outcome' => 'cancelled',
             ],
             'Deny' => ['start' => 'denied', 'permission' => false],
@@ -161,20 +163,85 @@ function mediaPermission(string $id, string $name): void
     tapNode($node);
 }
 
-function mediaPreviewReady(string $foreground, array $items): bool
+function mediaPreviewPage(string $foreground, array $items): ?array
 {
-    if (!preg_match('~\b(com\.(?:android|google\.android)\.printspooler)/~', $foreground, $match)) {
-        return false;
+    if (!preg_match(
+        '~\b(com\.(?:android|google\.android)\.printspooler)/(?:\1)?\.ui\.PrintActivity\}~',
+        $foreground,
+        $match,
+    )) {
+        return null;
     }
-    return array_any(
-        $items,
-        static fn($n) => (
-            $n['package'] === $match[1]
-            && basename($n['resource-id']) === 'print_button'
-            && $n['enabled'] === 'true'
-            && $n['clickable'] === 'true'
-        ),
-    );
+    $nodes = [];
+    $unselected = false;
+    foreach ($items as $item) {
+        if ($item['package'] !== $match[1]) {
+            return null;
+        }
+        $unselected = $unselected || $item['text'] === 'Select a printer';
+        $key = basename($item['resource-id']);
+        if (!in_array(
+            $key,
+            ['destination_spinner', 'preview_page', 'page_content', 'page_number', 'print_button'],
+            true,
+        )) {
+            continue;
+        }
+        if (isset($nodes[$key]) || $item['enabled'] !== 'true' || $item['resource-id'] !== "$match[1]:id/$key") {
+            return null;
+        }
+        $nodes[$key] = $item;
+    }
+    // A fresh AVD shows the rendered page before a destination is selected.
+    // In that state the spooler deliberately omits the submit button.
+    $page = $nodes['preview_page'] ?? [];
+    if (
+        ($nodes['destination_spinner']['clickable'] ?? '') !== 'true'
+        || (isset($nodes['print_button']) ? $nodes['print_button']['clickable'] !== 'true' : !$unselected)
+        || ($page['clickable'] ?? '') !== 'true'
+        || ($page['checked'] ?? '') !== 'true'
+        || ($page['content-desc'] ?? '') !== 'Page 1 of 1'
+        || ($nodes['page_number']['text'] ?? '') !== '1/1'
+        || !preg_match('/^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/D', $nodes['page_content']['bounds'] ?? '', $box)
+    ) {
+        return null;
+    }
+    [$left, $top, $right, $bottom] = array_map('intval', array_slice($box, 1));
+    return ($right - $left) >= 595 && ($bottom - $top) >= 842 ? [$left, $top, $right, $bottom] : null;
+}
+
+function mediaPreviewInk(GdImage $image, array $box, int $index): ?array
+{
+    [$left, $top, $right, $bottom] = $box;
+    if ($left < 0 || $top < 0 || $right > imagesx($image) || $bottom > imagesy($image)) {
+        return null;
+    }
+    // Pdf::text writes 12 pt Courier at (42, 790) on a 595 x 842 pt page.
+    // Check both gaps and ink for every character, including trailing white
+    // space. The second document has a longer middle word to expose stale UI.
+    $scale = min(($right - $left) / 595, ($bottom - $top) / 842);
+    if ($scale < 1 || $scale > 3) {
+        return null;
+    }
+    $ink = [];
+    foreach (str_split(MEDIA_PAGES[$index] . '  ') as $i => $letter) {
+        $start = $left + (int) round((42 + (7.2 * $i)) * $scale);
+        $end = $left + (int) round((42 + (7.2 * ($i + 1))) * $scale);
+        $count = 0;
+        for ($y = $top + (int) round(38 * $scale); $y <= ($top + (int) round(58 * $scale)); ++$y) {
+            for ($x = $start; $x < $end; ++$x) {
+                $color = imagecolorsforindex($image, imagecolorat($image, $x, $y));
+                if (max($color['red'], $color['green'], $color['blue']) < 155 && $color['alpha'] === 0) {
+                    ++$count;
+                }
+            }
+        }
+        if ($letter === ' ' ? $count > 3 : $count < (7 * ($scale ** 2)) || $count > (45 * ($scale ** 2))) {
+            return null;
+        }
+        $ink[] = $count;
+    }
+    return $ink;
 }
 
 function mediaCancelPrint(int $index): void
@@ -192,20 +259,29 @@ function mediaCancelPrint(int $index): void
                 ],
                 true,
             )));
-            $ready = mediaPreviewReady($foreground, $items);
-            $history[] = compact('foreground', 'items', 'ready');
+            $box = mediaPreviewPage($foreground, $items);
+            $ink = $box ? mediaPreviewInk(imagecreatefrompng(capture("preview-$index")), $box, $index) : null;
+            $last = $history[array_key_last($history)] ?? null;
+            $ready =
+                $ink !== null
+                && $last
+                && $last['foreground'] === $foreground
+                && $last['box'] === $box
+                && $last['ink'] === $ink;
+            $history[] = compact('foreground', 'items', 'box', 'ink', 'ready');
             writeJson(ARTIFACTS . "/preview-$index-history.json", $history);
-            return $ready ? compact('foreground', 'items') : false;
+            return $ready ? compact('foreground', 'items', 'box', 'ink') : false;
         },
         'PDF preview on the emulator',
         30,
     );
+    $sheet['sha256'] = hash_file('sha256', ARTIFACTS . "/preview-$index.png");
     testReport(ARTIFACTS . "/preview-$index.json", $sheet);
-    capture("preview-$index");
     // Back is the only input sent to the print spooler. Never submit a job.
     ensure(focus() === $sheet['foreground'], 'Print window lost focus');
     pressKey('BACK');
     until(static fn() => str_contains(focus(), PACKAGE), 'Back from the print spooler', 15);
+    echo "Android preview $index: one rendered page, stable text layout, BACK only\n";
 }
 
 function mediaBackground(string $kept, string $pid): array

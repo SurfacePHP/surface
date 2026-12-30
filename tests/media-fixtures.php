@@ -56,6 +56,8 @@ function fixtureMediaRows(object $crops): array
         'document' => hash('sha256', Pdf::text('Surface test preview')),
         'outcome' => 'cancelled',
     ];
+    $again = $print;
+    $again['document'] = hash('sha256', Pdf::text('Surface another preview'));
     $record = ['started' => true, 'duplicate' => 'busy'];
     $cancel = ['active' => true, 'again' => false];
     $first = 'recording-101.m4a';
@@ -74,7 +76,7 @@ function fixtureMediaRows(object $crops): array
         ['Record', $record, 'recording', true, [$first, 'recording-104.m4a']],
         ['Discard', $cancel, 'idle', true, [$first]],
         ['Print', $print, 'idle', true, [$first]],
-        ['Print', $print, 'idle', true, [$first]],
+        ['Print', $again, 'idle', true, [$first]],
     ] as [$name, $result, $state, $granted, $files]) {
         $rows[] = (object) [
             'name' => $name,
@@ -86,22 +88,54 @@ function fixtureMediaRows(object $crops): array
     return $rows;
 }
 
-$button = [
+$node = static fn(string $id, string $text = '') => [
     'package' => 'com.android.printspooler',
-    'resource-id' => 'com.android.printspooler:id/print_button',
+    'resource-id' => "com.android.printspooler:id/$id",
+    'text' => $text,
     'enabled' => 'true',
     'clickable' => 'true',
 ];
+$page = [
+    $node('destination_spinner'),
+    $node('', 'Select a printer'),
+    $node('preview_page') + ['checked' => 'true', 'content-desc' => 'Page 1 of 1'],
+    $node('page_number', '1/1'),
+    $node('page_content') + ['bounds' => '[4,6][599,848]'],
+];
+$button = $node('print_button');
 $focus = 'mCurrentFocus=Window{001 u0 com.android.printspooler/.ui.PrintActivity}';
-ensure(mediaPreviewReady($focus, [$button]), 'Missing preview button');
-ensure(!mediaPreviewReady('app', [$button]) && !mediaPreviewReady($focus, []), 'Wrong preview window');
+$box = [4, 6, 599, 848];
+ensure(mediaPreviewPage($focus, $page) === $box, 'Missing page without a selected printer');
+$selected = $page;
+$selected[1]['text'] = 'Save as PDF';
+ensure(mediaPreviewPage($focus, [...$selected, $button]) === $box, 'Missing page with a button');
+ensure(mediaPreviewPage('app', $page) === null && mediaPreviewPage($focus, [$button]) === null, 'Wrong preview window');
+foreach (array_keys($page) as $key) {
+    $other = $page;
+    unset($other[$key]);
+    ensure(mediaPreviewPage($focus, $other) === null, 'Accepted an incomplete page');
+}
 foreach ([
     'package' => MEDIA_APP,
     'enabled' => 'false',
     'clickable' => 'false',
     'resource-id' => 'other',
 ] as $key => $value) {
-    ensure(!mediaPreviewReady($focus, [[$key => $value] + $button]), 'Wrong print control');
+    ensure(mediaPreviewPage($focus, [...$selected, [$key => $value] + $button]) === null, 'Wrong print control');
+}
+foreach (MEDIA_PAGES as $index => $text) {
+    $img = imagecreatetruecolor(600, 850);
+    imagefill($img, 0, 0, 0xffffff);
+    ensure(mediaPreviewInk($img, $box, $index) === null, 'Accepted a blank page');
+    foreach (str_split($text) as $i => $letter) {
+        if ($letter !== ' ') {
+            $x = 47 + (int) round(7.2 * $i);
+            imagefilledrectangle($img, $x, 50, $x + 3, 57, 0);
+        }
+    }
+    ensure(mediaPreviewInk($img, $box, $index) !== null, 'Missing document ink');
+    ensure(mediaPreviewInk($img, $box, 27 - $index) === null, 'Accepted the other document');
+    ensure(mediaPreviewInk($img, [4, 6, 700, 850], $index) === null, 'Accepted invalid page bounds');
 }
 $jpeg = mediaJpeg();
 $crops = fixtureCrops($jpeg);
@@ -135,6 +169,7 @@ $changes = [
     static fn($r) => $r[12]->result->again = true,
     static fn($r) => $r[13]->result->outcome = 'submitted',
     static fn($r) => $r[14]->result->document = str_repeat('a', 64),
+    static fn($r) => $r[14]->result->document = $r[13]->result->document,
     static fn($r) => $r[14]->name = 'Record',
 ];
 foreach ($changes as $index => $change) {
