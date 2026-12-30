@@ -26,7 +26,10 @@ file_put_contents("$home/receive", <<<'SH'
     #!/bin/sh
     set -eu
     test "$#" -eq 1
-    printf '%s\n' "$1" >> "$SURFACE_TEST_CALLBACKS/received"
+    # Each launch publishes one complete receipt, even when the same URI is sent twice.
+    receipt="$(mktemp "$SURFACE_TEST_CALLBACKS/pending.XXXXXXXX")"
+    printf '%s' "$1" > "$receipt"
+    mv "$receipt" "$SURFACE_TEST_CALLBACKS/received.${receipt##*.}"
     SH);
 chmod("$home/receive", 0700);
 $binding = 'surface-test.desktop';
@@ -56,6 +59,11 @@ ensure($fixture === hash_file('sha256', "$bundle/app/app.php"), 'Wrong standalon
 $expected = ['http://127.0.0.1:18765/check?source=kit', 'mailto:demo@example.invalid?subject=Demo&body=A%20%26%20B',
     'tel:+12025550123', 'sms:+12025550123'];
 sort($expected);
+$deliveries = static function (string $out): array {
+    $actual = array_map('file_get_contents', glob("$out/received.*"));
+    sort($actual);
+    return $actual;
+};
 foreach ([1, 2] as $pass) {
     $out = "$home/results$pass";
     directory($out);
@@ -69,10 +77,17 @@ foreach ([1, 2] as $pass) {
     foreach (['web', 'email', 'phone', 'sms'] as $op) {
         ensure($values->$op->value === true, "URI rejected: $op");
     }
-    until(fn() => is_file("$out/received") && count(file("$out/received")) >= 4, 'Four URI deliveries', 15);
+    try {
+        until(fn() => count($deliveries($out)) >= 4, "Four URI deliveries on launch $pass", 15);
+    } catch (RuntimeException $error) {
+        $received = $deliveries($out);
+        $missing = array_map(static fn($uri) => parse_url($uri, PHP_URL_SCHEME), array_diff($expected, $received));
+        echo "Launch $pass: GTK accepted four URIs, received ", count($received),
+            ', pending files ', count(glob("$out/pending.*")), ', missing schemes: ', implode(', ', $missing), "\n";
+        throw $error;
+    }
     $ui->close();
-    $actual = file("$out/received", FILE_IGNORE_NEW_LINES);
-    sort($actual);
+    $actual = $deliveries($out);
     ensure($actual === $expected, 'Wrong or duplicate callback URI');
     $path = $values->directory->value;
     ensure(is_string($path) && str_starts_with($path, "$home/") && !in_array('..', explode('/', $path), true),
@@ -91,6 +106,10 @@ foreach ([1, 2] as $pass) {
         'Unexpected standalone AppInfo or formatting');
     $observations[] = ['info' => $info, 'directory' => substr($path, strlen($home)), 'received' => $actual];
     echo "PASS $pass: four GTK deliveries, directory, metadata present\n";
+}
+foreach ([1, 2] as $pass) {
+    $out = "$home/results$pass";
+    ensure(glob("$out/pending.*") === [] && $deliveries($out) === $expected, "Late or unfinished URI on launch $pass");
 }
 ensure($observations[0] == $observations[1], 'Inconsistent results across launches');
 testReport("$ui->artifacts/host.json", compact('fixture', 'observations'));
