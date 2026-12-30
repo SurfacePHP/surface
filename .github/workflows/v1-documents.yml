@@ -34,11 +34,11 @@ jobs:
           parent=36eb1a647b462a06429aa6a4d4f03e43cf17e7ab
           git diff --exit-code "$parent" -- tests/acceptance.php tests/acceptance-profiles.php tests/{display,ocr}.php plugins/files
           if [[ "$DRIVER" == original ]]; then
-            for path in tests/linux-documents.php tests/runtime/plugin-extensions/app.php; do
+            for path in tests/linux-documents.php tests/runtime/plugin-extensions/app.php tests/x11/src/main.rs; do
               git show "$parent:$path" > "$path"
             done
           fi
-          sha256sum tests/linux-documents.php tests/runtime/plugin-extensions/app.php tests/{display,document-rows,ocr}.php
+          sha256sum tests/linux-documents.php tests/runtime/plugin-extensions/app.php tests/{display,document-rows,ocr}.php tests/x11/src/main.rs
           endpoint="repos/$GITHUB_REPOSITORY/actions/artifacts/18240174813"
           gh api "$endpoint" | jq -e '
             .name == "linux-sdk" and .expired == false and .workflow_run.id == 52745073920 and

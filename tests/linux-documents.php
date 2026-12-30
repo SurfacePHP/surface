@@ -58,6 +58,7 @@ writeJson("$ui->artifacts/inputs.json", [
     'hostSha256' => hash_file('sha256', "$bundle/surface.bin"),
     'probeSha256' => hash_file('sha256', __FILE__),
     'rowsSha256' => hash_file('sha256', __DIR__ . '/document-rows.php'),
+    'pointerSha256' => hash_file('sha256', __DIR__ . '/x11/src/main.rs'),
     'appSha256' => hash_file('sha256', "$bundle/app/app.php"),
     'filesSha256' => hash_file('sha256', "$bundle/lib/plugins/libsurface_plugin_files.so"),
 ]);
@@ -138,6 +139,9 @@ $select = static function (string $label, string $path, string $name, string $ex
 ): void {
     $press($label);
     $ui->focus('Select a file');
+    // The last button click leaves the pointer above the Desktop shortcut.
+    // Its tooltip can cover the second filename through the entire selection.
+    $ui->command('move', 390, 240);
     $ui->shot("$name-dialog");
     if ($path === '') {
         $ui->command('key', 'escape');
@@ -178,8 +182,21 @@ $select = static function (string $label, string $path, string $name, string $ex
             $ui->command('click', ...$rows['bravo']);
             usleep(250000);
             $ui->command('key', 'ctrl', 'a');
-            usleep(300000);
-            $ui->shot("$name-selection");
+            $ui->command('move', 390, 240);
+            $selection = [];
+            until(
+                static function () use ($ui, $name, $rows, &$selection): bool {
+                    $file = $ui->shot("$name-selection");
+                    [$width, $height] = getimagesize($file);
+                    $rgb = output(['magick', $file, '-alpha', 'off', '-depth', '8', 'rgb:-']);
+                    $counts = documentHighlights($rgb, $width, $height, $rows);
+                    $selection[] = ['sha256' => hash_file('sha256', $file), 'counts' => $counts];
+                    writeJson("$ui->artifacts/$name-selection.json", $selection);
+                    return documentsSelected($counts);
+                },
+                "Both rows highlighted in the GTK dialog: $name",
+                8,
+            );
             $ui->command('key', 'enter');
         }
     }
