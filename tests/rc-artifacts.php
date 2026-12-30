@@ -15,10 +15,9 @@ ensure(RcStream::multiplier($hosted) === 32 && RcStream::multiplier([]) === 1, '
 foreach ($hosted as $key => $_) {
     $incomplete = $hosted;
     unset($incomplete[$key]);
-    ensure(
-        RcStream::multiplier($incomplete) === 1 && RcStream::multiplier([$key => 'other'] + $hosted) === 1,
-        "Unexpected fast path without $key",
-    );
+    $changed = [$key => 'other'] + $hosted;
+    ensure(RcStream::multiplier($incomplete) === 1, "Unexpected fast path without $key");
+    ensure(RcStream::multiplier($changed) === 1, "Unexpected fast path with different $key");
 }
 rcRefuse(fn() => new RcStream(0), '1 to 3 MiB/s');
 rcRefuse(fn() => new RcStream(4), '1 to 3 MiB/s');
