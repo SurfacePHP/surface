@@ -24,6 +24,16 @@ jobs:
           php-version: '8.5'
           extensions: zip, dom, mbstring
           coverage: none
+      - name: Check diagnostic entry points
+        run: |
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
+            -o "$RUNNER_TEMP/actionlint.tar.gz"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum -c -
+          tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/actionlint.tar.gz" actionlint
+          "$RUNNER_TEMP/actionlint" -color=false .github/workflows/v1-intents.yml
+          bash -n tests/ci-intents.sh
+          php -l tests/{android-intents,android-providers,calendar-window}.php
       - name: Verify both drivers and pin the original installed SDK
         env:
           GH_TOKEN: ${{ github.token }}
@@ -37,6 +47,15 @@ jobs:
             for path in tests/android-intents.php tests/android-providers.php tests/android-provider/LocalCalendar.java; do
               git show "$parent:$path" > "$path"
             done
+          else
+            for id in 18245155390 18250126250 18250431435; do
+              gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$id.zip"
+            done
+            sha256sum -c - <<'CHECKSUMS'
+          81197a3b92f780307d33d99646b42212cc21ede542966b1835d1da01da418e81  18245155390.zip
+          06a25f5247ae2d2e380a06ab28f3cbebef557236817dfba9fba3aed97aa9ba68  18250126250.zip
+          b859b95312dc7a1bf8ba817f30523056d388ddb36272fead4d7bd0d487595057  18250431435.zip
+          CHECKSUMS
           fi
           sha256sum tests/{android-intents,android-providers,calendar-window}.php tests/runtime/android-intents/app.php tests/android-provider/LocalCalendar.java
           endpoint="repos/$GITHUB_REPOSITORY/actions/artifacts/18240174813"
@@ -62,6 +81,8 @@ jobs:
           export SURFACE_ANDROID_EMULATOR_SDK="$ANDROID_HOME" SURFACE_ANDROID_PARTITION_MB=2048
           sg kvm -c 'exec bash tests/setup-android-emulator.sh'
       - name: Test the system calendar and local provider on three fresh emulators
+        env:
+          DRIVER: ${{ matrix.driver }}
         run: bash tests/ci-intents.sh
       - name: Keep the first failure and all subsequent observations
         if: always()

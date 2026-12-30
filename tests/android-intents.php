@@ -164,7 +164,8 @@ foreach ([[0, 'Picker'], [1, 'Contact'], [3, 'Setup'], [3, 'Agenda'], [2, 'Event
                 $before = $parse(focus());
                 $path = capture($label . '-' . count($history));
                 $after = $parse(focus());
-                $text = textOf(words($path));
+                ensure(array_slice(getimagesize($path), 0, 2) === [1080, 2400], 'Unexpected intent display');
+                $text = intentText($label, words($path));
                 $ready = intentReady($label, $before, $after, $text);
                 $history[] = compact('before', 'after', 'ready') + ['sha256' => hash_file('sha256', $path)];
                 writeJson(ARTIFACTS . "/$label.json", $history);
@@ -187,10 +188,8 @@ foreach ([[0, 'Picker'], [1, 'Contact'], [3, 'Setup'], [3, 'Agenda'], [2, 'Event
             until(
                 static function () {
                     $selected = textOf(screen('selected'));
-                    return (
-                        str_contains($selected, 'Surface Probe')
-                        && str_contains(str_replace('-', '', $selected), '5550100')
-                    );
+                    $matches = preg_match('/\bSurface Probe 555-?0100\b/', $selected) === 1;
+                    return $matches && !str_contains($selected, 'Pending');
                 },
                 'Saved contact returned to the PHP app',
                 15,
