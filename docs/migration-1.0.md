@@ -168,6 +168,13 @@ values. Catch argument errors before dispatch and handle rejected requests
 in the error callback. After a timeout in an editor, check whether a change
 was saved before repeating it.
 
+For preview, update the server and rebuild Surface Go or the Dev Client
+from the same source. Pair again and edit a label while the app is open.
+Check that the new label appears and that app state survives the edit.
+Older protocol 1 clients still pair. If a reload takes longer than the
+six-second poll timeout and the app stops updating, save a fresh edit to
+restart the worker. Check the result before repeating any user action.
+
 On macOS, `Network::status()` now uses the same path snapshot as iOS.
 Check `connected` for a route. `internet`, `validated` and `metered` are
 `null` when the system cannot report those capabilities. A captive portal

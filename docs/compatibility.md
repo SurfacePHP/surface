@@ -36,7 +36,11 @@ verifier requires the matching candidate branch and rejects integration runs.
   codes in order: beta 1–99, RC 101–199, final 200 per release. For example,
   `1.0.0-rc.1` uses 2000101, `1.0.0-rc.2` uses 2000102 and `1.0.0` uses 2000200.
 - Preview protocol **1** supports manual and QR pairing. An incompatible
-  protocol returns HTTP 426. Use an updated worker and matching client.
+  protocol returns HTTP 426. `pollId` and `recoverPoll` are optional.
+  Recovery requires support on both ends. The server retains pending
+  startup calls for the same poll and worker for up to 30 seconds.
+  A new edit or another client's request invalidates the saved reply.
+  Recovery does not resend user actions.
   Surface Go has 23 native and 10 NSH packages. Build a separate client
   for AdMob or additional native capabilities. Preview runs PHP on the
   worker. Test device paths, services and storage again in standalone mode.

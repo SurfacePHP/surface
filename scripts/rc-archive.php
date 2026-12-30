@@ -47,8 +47,8 @@ final class RcStream
         ]);
     }
 
-    // Only the public observer and installation jobs opt in. The requested
-    // rate, archive sizes, member validation and digest checks stay unchanged.
+    // Opt in per hosted verification step. Archive sizes, member validation
+    // and digest checks stay unchanged.
     public static function multiplier(array $environment): int
     {
         return ($environment['SURFACE_CI_ARCHIVES'] ?? null) === '1'

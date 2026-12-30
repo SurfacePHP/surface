@@ -285,7 +285,11 @@ jobs:
           composer install --no-dev --no-interaction --no-progress
           ditto -x -k artifacts/SurfaceGo.app.zip "$RUNNER_TEMP/ios-pairing"
           php tests/ios-go.php "$RUNNER_TEMP/ios-pairing/SurfacePHP.app" --plugins --candidate
-          php scripts/rc-ios.php artifacts
+      - name: Verify both iOS simulator archives and match the recorded results
+        if: inputs.candidate
+        env:
+          SURFACE_CI_ARCHIVES: '1'
+        run: php scripts/rc-ios.php artifacts
       - name: Cache simulator packages for PHP-only changes
         if: inputs.ios_only && steps.go.outputs.hit != 'true'
         run: |

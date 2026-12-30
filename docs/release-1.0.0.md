@@ -27,6 +27,10 @@ its original path.
 
 ## Changes in development
 
+- A slow preview reload can now recover pending startup calls such as
+  `Platform.info` after the poll times out. Update the preview server and
+  rebuild Surface Go or your Dev Client together. [Protocol 1](compatibility.md#version-boundaries)
+  still supports pairing with older clients.
 - macOS exports sign native plugin libraries in `Contents/Frameworks/plugins`
   and seal plugin settings in `Contents/Resources/plugins`. Rebuild apps that
   use Force Update or other desktop settings with the updated SDK.

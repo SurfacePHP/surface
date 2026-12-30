@@ -50,7 +50,8 @@ function rcJobPolicy(bool $php): array
             'Verify iOS archive layout and reject simulator signatures for distribution',
             'Launch iOS simulator application', 'Package interactive counter using the simulator smoke runtime',
             'Build and launch Surface Go on the iOS simulator',
-            'Test twelve Go operations, preview and stateful reload on iPhone and iPad'],
+            'Test twelve Go operations, preview and stateful reload on iPhone and iPad',
+            'Verify both iOS simulator archives and match the recorded results'],
     ];
     foreach (['arm64-v8a', 'x86_64'] as $target) {
         $checks["sdk / android-web ($target)"] = ['Build web PHP CLI and verify symbols'];

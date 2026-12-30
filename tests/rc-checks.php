@@ -32,6 +32,14 @@ foreach ([
 ] as $change) {
     rcRefuse(fn() => rcVerifyRun($source, 42, rcChange($run, $change), $jobs));
 }
+$ios = $jobs['apple / ios'];
+foreach ([
+    'Test twelve Go operations, preview and stateful reload on iPhone and iPad',
+    'Verify both iOS simulator archives and match the recorded results',
+] as $required) {
+    $steps = array_filter($ios->steps, fn($step) => $step->name !== $required);
+    rcRefuse(fn() => $verify([$ios->name => rcChange($ios, ['steps' => $steps])] + $jobs), $required);
+}
 $windows = $jobs['sdk / windows'];
 foreach ([
     'Test per-user setup, recovery, shortcuts and uninstall',

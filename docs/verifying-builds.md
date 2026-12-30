@@ -32,10 +32,13 @@ Start the profiles as soon as that job succeeds, while the remaining SDK
 jobs finish. The ten profiles can run concurrently on separate Linux hosts.
 The Android plugin suite goes first when capacity is limited.
 
-The observer, offline replay and installation checks opt in to higher I/O
-limits on GitHub-hosted runners in the public repository: 32 MiB/s for
-extraction and 96 MiB/s for downloads and hashing. Local defaults remain
-1 and 3 MiB/s. Both paths check the same sizes, hashes and file inventories.
+The iOS archive check, observer, offline replay and installation checks opt
+in to higher I/O limits on GitHub-hosted runners in the public repository:
+32 MiB/s for extraction and 96 MiB/s for downloads and hashing. Local defaults
+remain 1 and 3 MiB/s. Both paths check the same sizes, hashes and file
+inventories. The SDK run records the iPhone and iPad tests separately from
+archive verification. Both steps must pass. The observer checks the uploaded
+apps and screenshots again and compares `ios-verified.json` byte for byte.
 
 ```bash
 repo=SurfacePHP/surface
