@@ -151,10 +151,11 @@ jobs:
       candidate: true
 
   apple-plugins:
-    needs: source
+    # Both probes build from the checkout alone. Request their runners while
+    # the source job creates the catalog. All three jobs remain mandatory.
+    if: github.repository == 'SurfacePHP/surface' && github.event.repository.private == false
     strategy:
       fail-fast: false
-      max-parallel: 1
       matrix:
         target: [macos, ios]
     runs-on: macos-15

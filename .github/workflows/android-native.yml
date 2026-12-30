@@ -50,7 +50,7 @@ permissions:
   actions: read
 
 env:
-  CARGO_BUILD_JOBS: ${{ (inputs.surface_go || inputs.template) && '3' || '1' }}
+  CARGO_BUILD_JOBS: ${{ (inputs.surface_go || inputs.template) && (github.event.repository.private == false && '4' || '3') || '1' }}
   CARGO_INCREMENTAL: 0
   CARGO_PROFILE_DEV_DEBUG: 0
   JOBS: 4
@@ -80,7 +80,7 @@ jobs:
           packages: 'platform-tools'
       - name: Install Android build dependencies
         run: |
-          sudo apt-get update
+          sudo apt-get -o Acquire::Languages=none update
           sudo apt-get install -y clang libclang-dev autoconf bison re2c libxml2-dev cmake perl pkg-config
           sdkmanager 'ndk;25.2.9519653' 'platforms;android-36' 'build-tools;36.0.0'
           echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/25.2.9519653" >> "$GITHUB_ENV"
