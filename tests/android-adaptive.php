@@ -55,9 +55,8 @@ function waitForProtection(bool $enabled): void
 // global setting becomes visible to its observer. An existing empty value is
 // also interpreted as "no override" by RawFoldingFeatureProducer. Exercise
 // actual changes of geometry without deleting that key between transitions.
-function clearGeometry(): void
+function clearGeometry(bool $empty): void
 {
-    global $empty;
     if ($empty) {
         deviceShell('settings', 'put', 'global', 'display_features', "''");
     } else {
@@ -67,7 +66,7 @@ function clearGeometry(): void
     ensure($actual === ($empty ? '' : 'null'), 'Hinge not cleared');
 }
 
-function windowTest(): void
+function windowTest(bool $empty): void
 {
     locate('Ready', 'initial');
     tap(...button(0, 'Dim'));
@@ -95,7 +94,7 @@ function windowTest(): void
         $display = openHinge();
         $splitMs = (hrtime(true) - $start) / 1e6;
         $start = hrtime(true);
-        clearGeometry();
+        clearGeometry($empty);
         // The centre of the Protect button is in the gap when split.
         button(1, 'Protect');
         $singleMs = (hrtime(true) - $start) / 1e6;
@@ -198,7 +197,7 @@ try {
         }
     }
     if ($example === 'window') {
-        windowTest();
+        windowTest($empty);
         return;
     }
     locate('compact');
@@ -229,7 +228,7 @@ try {
     locate('hinge');
     deviceShell('settings', 'put', 'global', 'display_features', 'fold-[540,0,540,2400]-half-opened');
     locate('halfOpened', 'fold');
-    clearGeometry();
+    clearGeometry($empty);
     locate('compact', 'unfolded', absent: ['fold', 'hinge', 'halfopened']);
 } finally {
     if (isset($pid)) {

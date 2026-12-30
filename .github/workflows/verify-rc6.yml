@@ -93,7 +93,7 @@ jobs:
       matrix:
         # Larger checks are requested independently as each producer finishes.
         suite: >-
-          ${{ fromJSON(format('["catalog","split","rc-macos-probes","mobile-android","mobile-ios"{0}{1}{2}{3}{4}{5}{6}{7}{8}{9}{10}{11}{12}{13}{14}{15}]',
+          ${{ fromJSON(format('["catalog","split","rc-macos-probes","mobile-android","mobile-ios"{0}{1}{2}{3}{4}{5}{6}{7}{8}{9}{10}{11}{12}{13}{14}{15}{16}]',
               contains(github.event.head_commit.message, '[linux-kit]') && ',"linux-x64"' || '',
               contains(github.event.head_commit.message, '[windows-kit]') && ',"windows-x64"' || '',
               contains(github.event.head_commit.message, '[profiles]') && ',"profiles"' || '',
@@ -111,7 +111,8 @@ jobs:
               contains(github.event.head_commit.message, '[host-win]') && ',"host-windows-x64"' || '',
               contains(github.event.head_commit.message, '[host-mac]') && ',"host-macos-arm64"' || '',
               contains(github.event.head_commit.message, '[rebuild-index]') && ',"rebuild-index"' || '',
-              contains(github.event.head_commit.message, '[deployments]') && ',"deployments"' || '')) }}
+              contains(github.event.head_commit.message, '[deployments]') && ',"deployments"' || '',
+              contains(github.event.head_commit.message, '[verify-ops]') && ',"operations-windows-x64"' || '')) }}
     env:
       TZ: UTC
       SUITE: ${{ matrix.suite }}
@@ -135,7 +136,7 @@ jobs:
         run: |
           test "$(git -C candidate rev-parse HEAD)" = "$SHA"
           test "$(git -C candidate rev-parse 'HEAD^{tree}')" = bf83cde4d2605a7099356a594d2c713c250cd914
-          php -l observer/scripts/verify-rc6.php observer/scripts/rc6-{profiles,guides,runs,restore,samples,rebuild,host-proof,index,cache,deployments}.php
+          php -l observer/scripts/verify-rc6.php observer/scripts/rc6-{profiles,guides,runs,restore,samples,rebuild,host-proof,index,cache,deployments,operations,operations-proof}.php
           php observer/scripts/rc-source.php ci/rc/1.0.0-rc.6
           php candidate/scripts/rc-source.php ci/rc/1.0.0-rc.6
           if [[ "$SUITE" == catalog || "$SUITE" == *-x64 || "$SUITE" == *macos-arm64 ]]; then

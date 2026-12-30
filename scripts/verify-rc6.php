@@ -27,6 +27,7 @@ function originalJob(object $source, int $id, string $name, string $runner, ?arr
         52635396256, 52631717098 => [473624151, 'rc6-installers', 'push'],
         52636376737 => [473594181, 'rc6-formats', 'push'],
         52633119363 => [473611375, 'rc6-desktop', 'push'],
+        52709420789 => [474067259, 'rc6-operations', 'push'],
         WEB_RUN => [446470115, 'native-sdk', 'workflow_dispatch'],
         GO_RUN => [446470113, 'android-native', 'workflow_dispatch'],
         PROFILE_RUN => [460705971, 'desktop-probes', 'workflow_dispatch'],
@@ -270,6 +271,16 @@ if ($benchmark) {
         && hash_file('sha256', "$kit/install.sh") === hash_file('sha256', ROOT . '/installer/install.sh'),
         'Different installer or SDK manifest');
     $result = compact('sdk');
+} elseif ($suite === 'operations-windows-x64') {
+    // The macOS job failed during codesign. Only the unmodified Windows kit
+    // ran this export twice. Do not credit a future SDK fix to this delivery.
+    require_once __DIR__ . '/rc6-operations-proof.php';
+    $data = candidateArtifact($source, 'rc-catalog', $root);
+    $result = operationsProof($root, 'windows-x64', "$data/catalog", [
+        52709420789, 163127702446, 18223844231, 'a2cd33dacc60bcb41e057254ec592af42298d95cfd802ed1d97b52ff88864ee9',
+        '8f99f7bdc78fcb694d1f6949294e7253bc8c13ec', 'b69e54b485669c3ad832672aeaa38799fcd8e758',
+        '4c13d58e5fda27ef0ace59dcb308e71848b1ddd291fa4f161fdea5c4ac0eb2df',
+    ]);
 } elseif ($suite === 'deployments') {
     require_once __DIR__ . '/rc6-host-proof.php';
     require_once __DIR__ . '/rc6-deployments.php';
