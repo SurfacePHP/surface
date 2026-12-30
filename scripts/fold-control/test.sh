@@ -9,8 +9,8 @@ if [[ "${1:-}" != --inside ]]; then
     (
         cd "$(dirname "$here")"
         mkdir "$work/classes"
-        javac --release 11 -classpath "$jar" -d "$work/classes" Control.java
-        "$tools/d8" --lib "$jar" --min-api 33 --output "$work" "$work/classes/dev/surfacephp/foldcontrol/Control.class"
+        javac --release 11 -classpath "$jar" -d "$work/classes" Control.java SettingsTrace.java
+        "$tools/d8" --lib "$jar" --min-api 33 --output "$work" "$work/classes/dev/surfacephp/foldcontrol/"*.class
         "$tools/aapt" package -M AndroidManifest.xml -I "$jar" -F "$work/raw.apk"
         cd "$work"
         "$tools/aapt" add raw.apk classes.dex
@@ -37,6 +37,51 @@ missed=0
 wait_for() {
     timeout 25 "${device[@]}" logcat -v brief --pid="$pid" -m 1 -e "$1" -s FoldControl
 }
+if [[ "${OBSERVE_SETTINGS:-false}" == true ]]; then
+    # Never repeat a missing input. Each block compares an insertion into an
+    # absent key to writes to existing geometry and to an existing empty key.
+    # The diagnostic records the first read, a delayed read and the last layout.
+    shell settings delete global display_features
+    "${device[@]}" logcat -c
+    shell am start -W -n "$pkg/.Control" --ez trace true
+    pid="$(shell pidof "$pkg")"
+    [[ "$pid" =~ ^[0-9]+$ ]]
+    wait_for registered
+    wait_for 'ExtensionDisplayFeatures\[  \]'
+    shell dumpsys content | grep 'display_features: pid=' > "$out/observers.txt" || true
+    shell cmd device_state state > "$out/device-state.txt"
+    n=0
+    for trial in {1..24}; do
+        from=absent
+        for to in hinge flat hinge empty hinge absent; do
+            case "$to" in
+                hinge) shell settings put global display_features 'hinge-[530,0,550,2400]-flat' ;;
+                flat) shell settings put global display_features 'fold-[540,0,540,2400]-flat' ;;
+                empty) shell settings put global display_features "''" ;;
+                absent) shell settings delete global display_features ;;
+            esac
+            n=$((n + 1))
+            line="$(wait_for "sample=$n ")"
+            expected=$to
+            if [[ "$to" == absent || "$to" == empty ]]; then expected=none; fi
+            [[ "$line" == *" later=$to "* ]]
+            state=PASS
+            if [[ "$line" != *" window=$expected "* ]]; then
+                state=MISSED
+                missed=$((missed + 1))
+            fi
+            [[ "$(shell pidof "$pkg")" == "$pid" ]]
+            echo "$trial $from $to $state ${line#*sample=}" | tee -a "$out/results.txt"
+            from=$to
+        done
+    done
+    "${device[@]}" logcat -v brief --pid="$pid" -d -s FoldControl > "$out/control.log"
+    "${device[@]}" uninstall "$pkg"
+    [[ "$n" == 144 && "$(wc -l < "$out/results.txt")" == "$n" ]]
+    awk '{print $2, $3, $4, $6, $7, $9}' "$out/results.txt" | sort | uniq -c
+    echo "Control: $missed of $n layouts missing at 350 ms"
+    exit "$((missed != 0))"
+fi
 for trial in {1..6}; do
     for initial in absent flat; do
         shell am force-stop "$pkg"

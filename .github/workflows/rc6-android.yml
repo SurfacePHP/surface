@@ -9,7 +9,7 @@ jobs:
   control:
     if: >-
       github.repository == 'SurfacePHP/surface' && github.event.repository.private == false &&
-      contains(github.event.head_commit.message, '[fold-control]')
+      (contains(github.event.head_commit.message, '[fold-control]') || contains(github.event.head_commit.message, '[settings-trace]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -17,6 +17,8 @@ jobs:
         with:
           persist-credentials: false
       - name: Compare absent and preconfigured folds in a plain Java Activity
+        env:
+          OBSERVE_SETTINGS: ${{ contains(github.event.head_commit.message, '[settings-trace]') }}
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" platform-tools 'platforms;android-36' 'build-tools;36.0.0'
           test -c /dev/kvm
@@ -29,7 +31,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: fold-control-${{ github.run_attempt }}
+          name: fold-${{ contains(github.event.head_commit.message, '[settings-trace]') && 'settings' || 'control' }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/fold-control/
           if-no-files-found: error
           retention-days: 14
