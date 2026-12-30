@@ -355,7 +355,7 @@ function mediaAudio(object $row): array
         $pcm = output(['ffmpeg', '-nostdin', '-v', 'error', '-xerror', '-i', $path, '-f', 's16le', 'pipe:1']);
         ensure(strlen($pcm) >= 88200 && (strlen($pcm) % 2) === 0, 'No decodable audio samples');
         echo "PASS Android: AAC mono $s->sample_rate Hz, $s->nb_frames frames. Emulator input only.\n";
-        return ['sha256' => $hash, 'stream' => $s, 'samples' => intdiv(strlen($pcm), 2)];
+        return ['sha256' => $hash, 'bytes' => strlen($raw), 'stream' => $s, 'samples' => intdiv(strlen($pcm), 2)];
     } finally {
         unlink($path);
     }

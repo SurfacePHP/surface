@@ -81,6 +81,8 @@ rejectMedia(static fn() => $verify($identity, $packages, $missing, $log), 'Unexp
 $different = $inventory;
 $different['media.json'] = $different['results.json'];
 rejectMedia(static fn() => $verify($identity, $packages, $different, $log), 'Different media capture');
+$backwards = preg_replace('/06:30:40/', '06:31:11', $log, 1);
+rejectMedia(static fn() => $verify($identity, $packages, $inventory, $backwards), 'Out-of-order media timestamps');
 foreach ([
     [...$events, $events[2]],
     array_reverse($events),
@@ -95,6 +97,7 @@ ensure(count(mediaMembers('android')) === 33 && count(mediaMembers('ios')) === 4
 $background = (object) ['state' => 'state=STOPPED', 'files' => [$rows[6]->result->file], 'pid' => '1234'];
 $audio = (object) [
     'sha256' => $rows[6]->result->sha256,
+    'bytes' => $rows[6]->result->bytes,
     'stream' => (object) [
         'codec_name' => 'aac',
         'codec_type' => 'audio',
@@ -118,6 +121,7 @@ foreach ([
     static fn($r) => $r->crashes = 'error',
     static fn($r) => $r->actions = array_reverse(MEDIA_ACTIONS),
     static fn($r) => $r->audio->sha256 = str_repeat('d', 64),
+    static fn($r) => $r->audio->bytes++,
     static fn($r) => $r->audio->samples = 100000,
     static fn($r) => $r->audio->stream->duration = '3.2',
     static fn($r) => $r->audio->stream->nb_frames = '130',

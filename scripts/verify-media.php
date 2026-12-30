@@ -33,7 +33,8 @@ function verifyMediaAudio(object $result, array $rows, object $audio, object $ba
     ensure(is_string($result->pid) && preg_match('/^[1-9]\d*$/D', $result->pid)
         && $result->pid === $background->pid && $background->state === 'state=STOPPED'
         && $background->files === [$saved->file] && $rows[14]->files === $background->files
-        && $audio->sha256 === $saved->sha256 && $stream->codec_name === 'aac' && $stream->codec_type === 'audio'
+        && $audio->sha256 === $saved->sha256 && $audio->bytes === $saved->bytes
+        && $stream->codec_name === 'aac' && $stream->codec_type === 'audio'
         && $stream->sample_rate === '44100' && $stream->channels === 1
         && is_string($stream->nb_frames) && ctype_digit($stream->nb_frames) && (int) $stream->nb_frames > 30
         && is_string($stream->duration) && is_numeric($stream->duration) && (float) $stream->duration >= 1
@@ -116,12 +117,16 @@ function verifyMediaActions(string $dir, object $result, array $rows, array $fil
 
 function verifyMediaLog(string $os, string $log, string $result, string $entry, ?object $audio): void
 {
-    $events = [];
-    foreach (explode("\n", $log) as $line) {
-        if (preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+Z ((?:Verified 50 installed Composer ZIPs;|Android (?:callback|preview) |PASS (?:android: invalid JPEG|ios: invalid JPEG|Android: AAC |Android media: |iOS simulator: )).*)$/D', rtrim($line, "\r"), $match)) {
-            $events[] = $match[1];
-        }
-    }
+    // Most of the log is compiler output. Retain just the timestamped
+    // observations, without allocating an array of every build line.
+    $pattern = '/^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{7}Z) '
+        . '((?:Verified 50 installed Composer ZIPs;|Android (?:callback|preview) |'
+        . 'PASS (?:android: invalid JPEG|ios: invalid JPEG|Android: AAC |Android media: |iOS simulator: ))[^\r\n]*)\r?$/m';
+    ensure(preg_match_all($pattern, $log, $matches) !== false, 'Cannot parse media log');
+    [, $timestamps, $events] = $matches;
+    $ordered = $timestamps;
+    sort($ordered, SORT_STRING);
+    ensure($ordered === $timestamps, 'Out-of-order media timestamps');
     $expected = ["Verified 50 installed Composer ZIPs; entry SHA-256 $entry"];
     if ($os === 'android') $expected[] = 'Android callback 0: Crops';
     $expected[] = "PASS $os: invalid JPEG, 8 bounds rejections, 8 EXIF orientations, 7648 decoded pixels";
