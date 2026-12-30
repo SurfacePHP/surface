@@ -70,7 +70,7 @@ try {
             'value' => ['os' => 'ios'],
         ]);
         $result = json_decode($reply, flags: JSON_THROW_ON_ERROR);
-        ensure(empty($result->calls), 'Repeated startup call');
+        ensure(($result->calls ?? []) === [], 'Repeated startup call');
         return $result->root->props->text;
     };
     ensure($respond($initial) === 'Connected 1 medium ios', 'Missing initial screen state');
@@ -96,7 +96,7 @@ try {
     ensure($respond($next) === 'Reloaded 2 medium ios', 'Missing resumed response');
     ensure($initial->calls[0]->id !== $next->calls[0]->id, 'Reused earlier worker callback');
     $again = json_decode($client->snapshot(), flags: JSON_THROW_ON_ERROR);
-    ensure(empty($again->calls) && $again->root->props->text === 'Reloaded 2 medium ios', 'Duplicate after recovery');
+    ensure(($again->calls ?? []) === [] && $again->root->props->text === 'Reloaded 2 medium ios', 'Duplicate recovery');
     echo "PASS: Reloaded 2 medium ios, one HTTP timeout and one fresh platform callback\n";
 } finally {
     stopTest($server);

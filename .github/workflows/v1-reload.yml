@@ -11,11 +11,11 @@ jobs:
     timeout-minutes: 10
     env:
       BASE: f92ee338e8303392b08cece3ef944103c6f9e41d
-      FIX: 2bc98c17e9e1aed10795d5b47b8e96a0e8019e67
+      FIX_TREE: 16022078a7755083e509284f42cb2fc07aa6ed35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 3
+          fetch-depth: 5
           persist-credentials: false
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
         with:
@@ -26,11 +26,14 @@ jobs:
       - name: Verify source trees and create a separate control checkout
         run: |
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          test "$(git rev-parse HEAD^)" = "$FIX"
-          test "$(git rev-parse HEAD^^)" = "$BASE"
-          test "$(git rev-parse "$FIX^{tree}")" = 3229b76e78958063e81308e3dce8d6cf2a03ae6d
+          git merge-base --is-ancestor "$BASE" HEAD
           test "$(git rev-parse "$BASE^{tree}")" = 6c7ea12171149a7a70b7e02041a053ce6fc8cb53
-          test "$(git diff --name-only "$FIX")" = .github/workflows/v1-reload.yml
+          (
+            export GIT_INDEX_FILE="$RUNNER_TEMP/comparison-index"
+            git read-tree HEAD
+            git update-index --force-remove .github/workflows/v1-reload.yml
+            test "$(git write-tree)" = "$FIX_TREE"
+          )
           git diff --exit-code "$BASE" -- composer.json composer.lock autoload.php
           composer install --prefer-dist --no-interaction --no-plugins --no-scripts
           mkdir "$RUNNER_TEMP/control" "$RUNNER_TEMP/offline"
