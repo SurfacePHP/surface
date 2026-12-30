@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require __DIR__ . '/android.php';
+require __DIR__ . '/calendar-window.php';
 [, $serial, $port, $apk] = $argv;
 ensure(
     $serial === 'emulator-5560' && $port === '5038' && getenv('SURFACE_ANDROID_EPHEMERAL') === '1',
@@ -109,11 +110,45 @@ foreach ([[0, 'Picker'], [1, 'Contact'], [3, 'Setup'], [3, 'Agenda'], [2, 'Event
         10,
     );
     sleep(1);
-    $text = textOf(screen("$label-result"));
-    if ($label === 'Event' && str_contains($focus, 'com.google.android.gms.auth.uiflows.addaccount.')) {
-        pressKey('4');
+    if ($label === 'Event') {
+        // An offline calendar may immediately transfer focus to the account
+        // prompt. Match the actual window on both sides of every capture.
+        // Never send another INSERT or proceed through the sign-in UI.
+        $report = [
+            'first' => calendarWindow($focus),
+            'driverSha256' => hash_file('sha256', __FILE__),
+            'parserSha256' => hash_file('sha256', __DIR__ . '/calendar-window.php'),
+            'samples' => [],
+        ];
+        $outcome = until(
+            static function () use (&$report) {
+                $before = calendarWindow(focus());
+                $path = capture('Event-' . count($report['samples']));
+                $after = calendarWindow(focus());
+                $text = textOf(words($path));
+                $result = calendarOutcome($before, $after, $text);
+                $report['samples'][] = compact('before', 'after', 'result')
+                + [
+                    'title' => str_contains($text, 'Surface Meeting'),
+                    'empty' => str_contains($text, 'No calendars'),
+                    'sha256' => hash_file('sha256', $path),
+                ];
+                writeJson(ARTIFACTS . '/calendar.json', $report);
+                if ($result) {
+                    ensure(copy($path, ARTIFACTS . '/Event-result.png'), 'Missing final calendar frame');
+                }
+                return $result;
+            },
+            'Stable calendar handler',
+            15,
+        );
+        echo "Calendar hand-off: $outcome\n";
+        if ($outcome === 'account-required') {
+            pressKey('4');
+        }
         continue;
     }
+    $text = textOf(screen("$label-result"));
     ensure(
         str_contains(strtolower($focus), $index < 2 ? 'contacts' : 'calendar')
         || !$index && str_contains($text, 'Choose a contact'),
@@ -154,7 +189,5 @@ foreach ([[0, 'Picker'], [1, 'Contact'], [3, 'Setup'], [3, 'Agenda'], [2, 'Event
         }
     } elseif ($label === 'Agenda') {
         ensure(str_contains($text, 'Jun') && str_contains($text, '2030'), $text);
-    } elseif ($label === 'Event') {
-        ensure(str_contains($text, 'Surface Meeting') || str_contains($text, 'No calendars'), $text);
     }
 }

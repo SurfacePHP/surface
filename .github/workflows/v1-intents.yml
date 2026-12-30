@@ -1,0 +1,82 @@
+name: Verify Android calendar hand-off
+on:
+  push:
+    branches: [ci/v1-intents]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  calendar:
+    if: github.repository == 'SurfacePHP/surface' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        driver: [original, observed]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 5
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.5'
+          extensions: zip, dom, mbstring
+          coverage: none
+      - name: Verify both drivers and pin the original installed SDK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRIVER: ${{ matrix.driver }}
+        run: |
+          php tests/calendar-window.php
+          parent=36eb1a647b462a06429aa6a4d4f03e43cf17e7ab
+          git diff --exit-code "$parent" -- tests/runtime/android-intents tests/android-apps.php tests/android-provider plugins/calendar
+          if [[ "$DRIVER" == original ]]; then
+            for path in tests/android-intents.php tests/android-providers.php; do
+              git show "$parent:$path" > "$path"
+            done
+          fi
+          sha256sum tests/{android-intents,android-providers,calendar-window}.php tests/runtime/android-intents/app.php
+          endpoint="repos/$GITHUB_REPOSITORY/actions/artifacts/18240174813"
+          gh api "$endpoint" | jq -e '
+            .name == "linux-sdk" and .expired == false and .workflow_run.id == 52745073920 and
+            .workflow_run.head_sha == "36eb1a647b462a06429aa6a4d4f03e43cf17e7ab" and
+            .digest == "sha256:1bda7d4e36304e1ee06efe06febec4d084f2a95f770fdd2254b34d3b74fc7b2b"'
+          gh api "$endpoint/zip" > "$RUNNER_TEMP/kit.zip"
+          echo "1bda7d4e36304e1ee06efe06febec4d084f2a95f770fdd2254b34d3b74fc7b2b  $RUNNER_TEMP/kit.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/kit.zip" -d candidate
+          echo '4f3873337e1681c4097ffd2ef55032f48ef4ec55a532e72b70811ecf40f1b6f6  candidate/release/surface-sdk-linux-x64.zip' | sha256sum -c -
+      - name: Prepare Android 15 with the public profile settings
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y imagemagick libzip4t64 libonig5 libsodium23 libcurl4t64 libicu74 \
+            tesseract-ocr tesseract-ocr-rus libgtk-4-1 libwebkitgtk-6.0-4 libsecret-1-0
+          bash tests/ci-image-tools.sh
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" platform-tools 'platforms;android-36' 'build-tools;36.0.0'
+          test -c /dev/kvm
+          sudo chgrp kvm /dev/kvm
+          sudo usermod -aG kvm "$USER"
+          sudo chmod g+rw /dev/kvm
+          export SURFACE_ANDROID_EMULATOR_SDK="$ANDROID_HOME" SURFACE_ANDROID_PARTITION_MB=2048
+          sg kvm -c 'exec bash tests/setup-android-emulator.sh'
+      - name: Test the system calendar and local provider on three fresh emulators
+        run: bash tests/ci-intents.sh
+      - name: Keep the first failure and all subsequent observations
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: calendar-${{ matrix.driver }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            observations/*/results.json
+            observations/*/profiles/android-plugins-build.json
+            observations/*/profiles/android-plugins-main/results.json
+            observations/*/profiles/android-plugins-main/intents/calendar.json
+            observations/*/profiles/android-plugins-main/intents/Event-*.png
+            observations/*/profiles/android-plugins-main/intents/Agenda-result.png
+            observations/*/profiles/android-plugins-main/intents/failure.png
+            observations/*/profiles/android-plugins-main/intents/test.log
+            observations/*/profiles/android-plugins-main/providers/calendar.json
+            observations/*/profiles/android-plugins-main/providers/*.png
