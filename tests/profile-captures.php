@@ -19,7 +19,7 @@ ensure(
     && $input->suite === $argv[1]
     && $input->sha === trim(output(['git', 'rev-parse', 'HEAD'], ROOT))
     && $input->sdk === $profile->sdkSha256
-    && $input->sdk === (new RcStream())->digest($archive)
+    && $input->sdk === new RcStream()->digest($archive)
     && $input->test === hash_file('sha256', __DIR__ . '/ci-installed.sh')
     && $profile->profiles === ['plugins']
     && $profile->targets === [$android ? 'android' : 'linux']

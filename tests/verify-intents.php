@@ -222,10 +222,18 @@ function testIntentWindows(): int
     $saved->ready = true;
     $word = static fn(int $top, string $text) => "5\t1\t1\t1\t1\t1\t43\t$top\t72\t30\t99\t$text\n";
     $details = 'Add to contacts First name Surface Last name Probe Phone 555-0100';
-    $sheet = $word(197, 'Pending') . $word(1100, 'Speech: available') . $word(1217, 'Add to contacts')
-        . $word(1475, 'First name Surface') . $word(1666, 'Last name Probe') . $word(1878, 'Phone 555-0100');
-    ensure(contactSheetText($sheet) === $details
-        && contactSheetText($word(1136, 'Pending') . $word(1137, 'Editor')) === 'Editor', 'Incorrect editor bounds');
+    $sheet =
+        $word(197, 'Pending')
+        . $word(1100, 'Speech: available')
+        . $word(1217, 'Add to contacts')
+        . $word(1475, 'First name Surface')
+        . $word(1666, 'Last name Probe')
+        . $word(1878, 'Phone 555-0100');
+    ensure(
+        contactSheetText($sheet) === $details
+        && contactSheetText($word(1136, 'Pending') . $word(1137, 'Editor')) === 'Editor',
+        'Incorrect editor bounds',
+    );
     rcRefuse(fn() => contactSheetText($word(2390, 'Surface')), 'Invalid Android text bounds');
     rcRefuse(fn() => contactSheetText($word(-1, 'Probe')), 'Invalid Android text bounds');
     $contactFrames = [[$old, 'Pending'], [$ready, $details]];
@@ -264,7 +272,12 @@ function testIntentWindows(): int
         ['Contact', [$saved], [[$ready, 'Surface Probe 555-0100']], $ready],
         ['Contact', [$saved], [[$ready, contactSheetText($word(1100, $details))]], $ready],
         ['Contact', [$saved], [[$ready, contactSheetText($sheet . $word(1152, 'Pending'))]], $ready],
-        ['Contact', [rcChange($saved, ['before' => $contact . 'Other', 'after' => $contact . 'Other'])], [[$ready, $details]], $ready],
+        [
+            'Contact',
+            [rcChange($saved, ['before' => $contact . 'Other', 'after' => $contact . 'Other'])],
+            [[$ready, $details]],
+            $ready,
+        ],
         ['Contact', [$pending, $saved], $contactFrames, $old],
         ['Contact', [$saved, $saved], [[$ready, $details], [$ready, $details]], $ready],
         ['Contact', [$agenda], [[$ready, $details]], $ready],

@@ -319,7 +319,11 @@ function checkLinuxReports(bool $retained): void
         $version = $pins->plugins->$slug;
         $kit->files->{"catalog/packages/$slug-$version.zip"} = $digest("$slug.zip");
         $kit->assets->{"linux/libsurface_plugin_$slug.so"} = $digest("$slug.so");
-        $selection->$slug = (object) ['version' => $version, 'sha256' => $digest("$slug.zip"), 'native' => new stdClass()];
+        $selection->$slug = (object) [
+            'version' => $version,
+            'sha256' => $digest("$slug.zip"),
+            'native' => new stdClass(),
+        ];
         $projects->$slug = [$slug];
     }
     if ($retained) {
@@ -422,8 +426,16 @@ function checkLinuxReports(bool $retained): void
     }
     if ($retained) {
         $report->command = [
-            'checks/acceptance.php', $dir, '--report', '/home/runner/work/_temp/rehearsal/Selected packages',
-            '--platform', 'linux', '--package', 'files', '--package', 'clipboard',
+            'checks/acceptance.php',
+            $dir,
+            '--report',
+            '/home/runner/work/_temp/rehearsal/Selected packages',
+            '--platform',
+            'linux',
+            '--package',
+            'files',
+            '--package',
+            'clipboard',
         ];
         confirmLinuxProjects($report, $kit, true);
         foreach ([
