@@ -53,4 +53,5 @@ jobs:
           path: |
             ${{ runner.temp }}/metrics/results/*.json
             ${{ runner.temp }}/metrics/results/*/metrics.json
+            ${{ runner.temp }}/metrics/results/*/exports.json
             ${{ runner.temp }}/metrics/results/*/*.png
