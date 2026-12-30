@@ -169,6 +169,25 @@ foreach ([
 iosArchiveFixture($out, $pins, false);
 $go = ['uuid' => $uuid, 'sdk' => '18.5', 'archive' => iosArchiveFixture($out, $pins, true)];
 $report = iosReportFixture($out, $pins, $go);
+$lines = [
+    'iPad Connected 1 medium',
+    '[Surface Go] INFO: tick response in 7.387s',
+    '[Surface Go] INFO: Recovered preview poll with pending calls',
+    '[Surface Go] INFO: snapshot response in 0.007s',
+    '[Surface Go] INFO: event response in 0.001s',
+    'iPad Reloaded 2 medium',
+];
+$trace = static fn(array $rows) => rcIosRecovery(
+    implode("\r\n", array_map(static fn($line) => '2026-12-30T17:01:00.0000000Z ' . $line, $rows)),
+    $report->pairing->iPad,
+);
+ensure($trace($lines) === ['pollMs' => 7387, 'replies' => 1], 'Wrong poll duration');
+foreach (array_keys($lines) as $key) {
+    rcRefuse(fn() => $trace(array_diff_key($lines, [$key => true])));
+}
+rcRefuse(fn() => $trace([1 => '[Surface Go] INFO: tick response in 2.100s'] + $lines));
+rcRefuse(fn() => $trace([...$lines, ...$lines]));
+rcRefuse(fn() => $trace([$lines[0], $lines[1], $lines[4], $lines[2], $lines[3], $lines[5]]));
 $smoke = [
     'ok' => true,
     'platform' => 'ios',

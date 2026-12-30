@@ -290,6 +290,47 @@ function rcIosObservations(string $folder, object $report, array $original, obje
         'pairing' => $pairs, 'level' => 'emulator/PHP API'];
 }
 
+// A delay in a fixture alone does not establish that the simulator lost a
+// response. Check the worker's actual trace between the two iPad captures.
+function rcIosRecovery(string $log, object $pair): array
+{
+    $before = 'iPad ' . $pair->screens->connected->text;
+    $after = 'iPad ' . $pair->screens->reload->text;
+    $stage = $replies = $pollMs = 0;
+    foreach (explode("\n", $log) as $line) {
+        if (!preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+Z (.+)$/D', rtrim($line, "\r"), $match)) {
+            continue;
+        }
+        $text = $match[1];
+        if ($text === $before) {
+            ensure($stage === 0, 'Repeated iPad connection');
+            $stage = 1;
+        } elseif ($text === $after) {
+            ensure($stage === 5, 'Missing iPad timeout recovery before reload');
+            $stage = 6;
+        } elseif ($stage >= 1 && $stage < 6 && str_starts_with($text, '[Surface Go] INFO: ')) {
+            $trace = substr($text, strlen('[Surface Go] INFO: '));
+            if ($stage === 1 && preg_match('/^tick response in (\d{1,3})\.(\d{3})s$/D', $trace, $m)) {
+                $time = 1000 * (int) $m[1] + (int) $m[2];
+                if ($time * 1000 >= $pair->delayUs) {
+                    $pollMs = $time;
+                    $stage = 2;
+                }
+            } elseif ($trace === 'Recovered preview poll with pending calls') {
+                ensure(in_array($stage, [2, 4], true), 'Unexpected iPad recovery');
+                ++$replies;
+                $stage = 3;
+            } elseif ($stage === 3 && preg_match('/^snapshot response in \d+\.\d{3}s$/D', $trace)) {
+                $stage = 4;
+            } elseif ($stage === 4 && preg_match('/^event response in \d+\.\d{3}s$/D', $trace)) {
+                $stage = 5;
+            }
+        }
+    }
+    ensure($pair->delayUs === 7_250_000 && $stage === 6 && $replies > 0, 'No complete iPad timeout recovery');
+    return compact('pollMs', 'replies');
+}
+
 function rcIosCheck(string $folder, array $resources = RC_MOBILE_RESOURCES): array
 {
     $pins = readJson(__DIR__ . '/component-versions.json');

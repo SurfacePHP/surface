@@ -144,9 +144,11 @@ function verifySuite(HostedBuild $build, string $root, string $suite): array
             $data = sdkArtifact($build, "rc-$os-probes", $root);
             $result[$os] = rcApple(readJson("$data/probes.json"), $os);
         }
-        $data = sdkArtifact($build, 'ios-native-smoke', $root);
+        $data = sdkArtifact($build, 'ios-native-smoke', $root, $producerLog);
         $result['simulator'] = rcIosCheck($data);
         ensure(file_get_contents("$data/ios-verified.json") === testReportJson($result['simulator']), 'Different iOS observations');
+        $result['recovery'] = rcIosRecovery($producerLog, $result['simulator']['pairing']->iPad);
+        echo 'Verified iPad recovery after a ', $result['recovery']['pollMs'], " ms poll\n";
         return $result;
     }
     $data = sdkArtifact($build, 'rc-catalog', $root, $producerLog);

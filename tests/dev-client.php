@@ -74,7 +74,7 @@ final class InterruptedDelivery implements Psr\Http\Client\ClientInterface
         if ($this->loseResponses > 0 && in_array($body->action, ['tick', 'snapshot'], true)) {
             $frame = json_decode((string) $response->getBody(), flags: JSON_THROW_ON_ERROR);
             $response->getBody()->rewind();
-            if (!empty($frame->snapshot->calls)) {
+            if (($frame->snapshot->calls ?? []) !== []) {
                 $this->lost[] = [$body, $frame->snapshot->calls];
                 --$this->loseResponses;
                 return new GuzzleHttp\Psr7\Response(503);
@@ -293,15 +293,19 @@ try {
         12,
     );
     ensure(
-        count($http->lost) === 2 && count($recovered->calls ?? []) === 1
+        count($http->lost) === 2
+        && count($recovered->calls ?? []) === 1
         && $recovered->calls[0]->method === 'Platform.info',
         'Lost startup calls during reload',
     );
     [[$poll, $first], [$repeat, $second]] = $http->lost;
     ensure(
-        $poll->action === 'tick' && $repeat->action === 'snapshot'
-        && $repeat->recoverPoll === $poll->pollId && $first == $second
-        && $first[0] == $recovered->calls[0] && $first[1]->method === 'Preview.plugin',
+        $poll->action === 'tick'
+        && $repeat->action === 'snapshot'
+        && $repeat->recoverPoll === $poll->pollId
+        && $first == $second
+        && $first[0] == $recovered->calls[0]
+        && $first[1]->method === 'Preview.plugin',
         'Different startup calls on reconnect',
     );
     $connection->dispatch('', '__service_result', [
@@ -311,12 +315,12 @@ try {
     ]);
     until(fn() => str_contains($connection->tick() ?? '', 'ios device-result'), 'both startup responses', 8);
     ensure(
-        $http->results === [$first[0]->id, $first[1]->id] && count(DevClientProbe::$calls) === $calls + 1,
+        $http->results === [$first[0]->id, $first[1]->id] && count(DevClientProbe::$calls) === ($calls + 1),
         'Repeated device operation after reconnect',
     );
     $probe = new PreviewTransport($url, $token);
     $recover = static fn($key) => $probe->request(['action' => 'snapshot', 'recoverPoll' => $key]);
-    ensure(empty($recover($poll->pollId)->calls), 'Replayed an acknowledged call');
+    ensure(($recover($poll->pollId)->calls ?? []) === [], 'Replayed an acknowledged call');
     foreach (['missing', 'different', 'changed'] as $stage) {
         $id = bin2hex(random_bytes(16));
         file_put_contents("$project/app.php", "$reload\n// $stage");
@@ -330,10 +334,12 @@ try {
             file_put_contents("$project/app.php", "<?php Surface\\App::run(new Surface\\Text('last', 'New worker'));");
             ensure($recover($id)->root->id === 'last', 'A new worker received old calls');
         } else {
-            $next = $stage === 'missing' ? $probe->request(['action' => 'snapshot']) : $recover(bin2hex(random_bytes(16)));
-            ensure(empty($next->calls), 'Delivered calls to an unrelated client');
+            $next = $stage === 'missing'
+                ? $probe->request(['action' => 'snapshot'])
+                : $recover(bin2hex(random_bytes(16)));
+            ensure(($next->calls ?? []) === [], 'Delivered calls to an unrelated client');
         }
-        ensure(empty($recover($id)->calls), 'Stale recovery ticket');
+        ensure(($recover($id)->calls ?? []) === [], 'Stale recovery ticket');
     }
     echo "Reload recovered two lost frames with one device operation; unrelated and replaced workers isolated\n";
 } finally {
