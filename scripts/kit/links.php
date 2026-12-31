@@ -68,7 +68,10 @@ foreach ([1, 2] as $pass) {
     $out = "$home/results$pass";
     directory($out);
     $ui->env['SURFACE_TEST_CALLBACKS'] = $out;
-    $ui->start(["$bundle/surface"], 'Surface Host', "host-$pass");
+    // OpenURI may start the handler from the portal's activation environment.
+    // Keep the app's profile, but never reuse the first launch's session or sockets.
+    $ui->env['XDG_RUNTIME_DIR'] = temporary($home, "runtime$pass-");
+    $ui->start(['dbus-run-session', '--', "$bundle/surface"], 'Surface Host', "host-$pass");
     until(fn() => $ui->pid() && is_file("$out/result.json"), 'Six NSH callbacks', 15);
     $result = readJson("$out/result.json");
     $values = $result->values;

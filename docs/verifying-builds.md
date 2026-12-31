@@ -171,7 +171,10 @@ job is diagnostic evidence only.
 
 - Linux: install from the guide with only loopback networking, run Studio,
   build an APK, test keyboard shortcuts and observe four URI deliveries
-  twice through a temporary handler. Check AppImage, pacman, DEB, RPM and
+  twice through a temporary handler. Both launches share the application
+  profile. Each gets a fresh D-Bus session and runtime directory so an
+  OpenURI portal cannot reuse the previous launch's receipt directory.
+  Check AppImage, pacman, DEB, RPM and
   Flatpak signatures, reject tampered packages and run the Flatpak sandbox.
   Preserve `Selected packages/results.json` with `SURFACE_VERIFY_REPORT`.
   Check the twelve results for empty, Clipboard, Files and combined projects,
