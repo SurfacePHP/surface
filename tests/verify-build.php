@@ -138,9 +138,29 @@ rcRefuse(fn() => new HostedBuild($source, $runs, static fn() => null, 42), 'sepa
 foreach ([[null, 48], [47, 47], [47, 42]] as [$id, $trial]) {
     rcRefuse(fn() => new HostedBuild($source, $runs, static fn() => null, $id, $trial), 'separate rehearsal');
 }
-foreach (array_keys(RC_TARGETS) as $target) {
-    testKitRehearsal($target, $components, $source, $runs, $workflow, $original, $upload);
+if (($argv[1] ?? null) === '--integration-fixture') {
+    ensure($components->sdk === '1.0.0-rc.6', 'Wrong integration fixture');
+    testKitRehearsal('linux-x64', $components, $source, $runs, $workflow, $original, $upload, true);
+    echo "PASS: integration rehearsal on the RC.6 compatibility baseline\n";
+    exit(0);
 }
+foreach (array_keys(RC_TARGETS) as $target) {
+    testKitRehearsal($target, $components, $source, $runs, $workflow, $original, $upload, false);
+}
+
+// The verifier reads component pins from its own checkout. Keep the historical
+// integration rehearsal isolated from the candidate and its release metadata.
+$fixture = workspace('integration-rehearsal');
+$inputs = output(['git', 'ls-files', '-z'], ROOT);
+foreach (explode("\0", rtrim($inputs, "\0")) as $path) {
+    directory(dirname("$fixture/$path"));
+    ensure(!is_link(ROOT . "/$path") && copy(ROOT . "/$path", "$fixture/$path"), "Missing fixture input: $path");
+}
+writeJson("$fixture/scripts/component-versions.json", rcChange($components, [
+    'sdk' => '1.0.0-rc.6',
+    'studio' => '1.0.0-rc.6',
+]));
+run([PHP_BINARY, "$fixture/tests/verify-build.php", '--integration-fixture'], $fixture);
 
 function testKitRehearsal(
     string $target,
@@ -150,9 +170,9 @@ function testKitRehearsal(
     object $workflow,
     object $original,
     object $upload,
+    bool $integration,
 ): void {
     $work = workspace('kit-rehearsal');
-    $integration = $target === 'linux-x64';
     if ($integration) {
         $source = rcChange($source, [
             'branch' => 'ci/v1-integration',
@@ -328,7 +348,7 @@ function testKitRehearsal(
         'Different kit report' => ["$target.json" => '{}'] + $bundle,
         'Changed kit' => ["$target.sha256" => 'wrong'] + $bundle,
     ];
-    if ($integration) {
+    if ($target === 'linux-x64') {
         $corrupt['Different installed SDK'] =
             ['profiles.json' => str_replace('"PASS": 216', '"PASS": 215', $bundle['profiles.json'])] + $bundle;
     }
