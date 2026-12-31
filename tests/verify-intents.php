@@ -259,6 +259,10 @@ function testIntentWindows(): int
     $unreachable = rcChange($offline, ['result' => 'account-unreachable']);
     $failure = 'Something went wrong There was a problem communicating with Google servers. Try again later.';
     $failedFrame = [[$ready, "5:44 $failure"]];
+    $wifi =
+        "Something went wrong You don't have a network connection. This could be a temporary problem. "
+        . 'Try again or connect to another Wi-Fi network.';
+    $networkFrame = [[$ready, "7:48 O $wifi"]];
     $other = str_replace('ErrorActivity', 'PreAddAccountActivity', $account);
     $wrongClass = rcChange($unreachable, ['before' => $other, 'after' => $other]);
     ensure(
@@ -267,7 +271,8 @@ function testIntentWindows(): int
         && verifyIntentHistory('Event', [$event], $eventFrames, $ready) === 'editor'
         && verifyIntentHistory('Event', [$empty], [[$ready, 'No calendars']], $ready) === 'no-calendars'
         && verifyIntentHistory('Event', [$transfer, $offline], $offlineFrames, $ready) === 'account-required'
-        && verifyIntentHistory('Event', [$unreachable], $failedFrame, $ready) === 'account-unreachable',
+        && verifyIntentHistory('Event', [$unreachable], $failedFrame, $ready) === 'account-unreachable'
+        && verifyIntentHistory('Event', [$unreachable], $networkFrame, $ready) === 'account-unreachable',
         'Wrong handler',
     );
     $bad = [
@@ -315,6 +320,16 @@ function testIntentWindows(): int
         ['Event', [$unreachable], [[$ready, "No calendars $failure"]], $ready],
         ['Event', [$unreachable], [[$ready, "Surface Meeting $failure"]], $ready],
         ['Event', [$unreachable, $unreachable], [...$failedFrame, ...$failedFrame], $ready],
+        ['Event', [$offline], $networkFrame, $ready],
+        ['Event', [$wrongClass], $networkFrame, $ready],
+        ['Event', [rcChange($unreachable, ['before' => $other])], $networkFrame, $ready],
+        ['Event', [$unreachable], [[$ready, "Checking info... $wifi"]], $ready],
+        ['Event', [$unreachable], [[$ready, "Pending $wifi"]], $ready],
+        ['Event', [$unreachable], [[$ready, "$failure $wifi"]], $ready],
+        ['Event', [$unreachable], [[$ready, "$wifi No connection"]], $ready],
+        ['Event', [$offline], [[$ready, str_replace('Something went wrong ', '', $wifi)]], $ready],
+        ['Event', [$unreachable], [[$ready, str_replace('Wi-Fi', 'mobile', $wifi)]], $ready],
+        ['Event', [$unreachable], [[$ready, "Something went wrong You don't have a network connection."]], $ready],
     ];
     foreach ($bad as $arguments) {
         rcRefuse(fn() => verifyIntentHistory(...$arguments));

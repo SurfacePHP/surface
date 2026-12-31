@@ -161,6 +161,13 @@ function intentActivity(?string $window, string $label): bool
 
 function verifyAccountFrame(string $activity, string $text): ?string
 {
+    if (preg_match('/temporary problem|another Wi-Fi network/', $text)) {
+        $message = "Something went wrong You don't have a network connection. This could be a temporary problem. "
+            . 'Try again or connect to another Wi-Fi network.';
+        return $activity === 'com.google.android.gms/com.google.android.gms.auth.uiflows.addaccount.ErrorActivity'
+            && !preg_match('/Checking info|communicating with Google/', $text)
+            && preg_match('/(?:^| )' . preg_quote($message, '/') . '$/D', $text) ? 'account-unreachable' : null;
+    }
     $prompt = preg_match('/Checking info|network connection/', $text);
     if (!preg_match('/Something went wrong|communicating with Google/', $text)) {
         return $prompt ? 'account-required' : null;

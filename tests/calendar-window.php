@@ -27,8 +27,19 @@ function calendarOutcome(?string $before, ?string $after, string $text): ?string
         && !$empty
     ) {
         // On the isolated emulator Google Play services can finish the
-        // account check before the first frame. Only accept its specific
-        // offline error, never a generic failure or an unrelated dialog.
+        // account check before the first frame. The full Wi-Fi error also
+        // contains "network connection", which alone describes a prompt.
+        if (str_contains($text, 'temporary problem') || str_contains($text, 'another Wi-Fi network')) {
+            $network =
+                "Something went wrong You don't have a network connection. "
+                . 'This could be a temporary problem. Try again or connect to another Wi-Fi network.';
+            return $before === 'com.google.android.gms/com.google.android.gms.auth.uiflows.addaccount.ErrorActivity'
+            && ($text === $network || str_ends_with($text, " $network"))
+            && !str_contains($text, 'Checking info')
+            && !str_contains($text, 'communicating with Google')
+                ? 'account-unreachable'
+                : null;
+        }
         if (str_contains($text, 'Something went wrong') || str_contains($text, 'communicating with Google')) {
             return $before === 'com.google.android.gms/com.google.android.gms.auth.uiflows.addaccount.ErrorActivity'
             && preg_match(
@@ -94,6 +105,9 @@ if (PHP_SAPI === 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE
     $account = $window('com.google.android.gms/.auth.uiflows.addaccount.AddAccountActivity');
     $error = $window('com.google.android.gms/.auth.uiflows.addaccount.ErrorActivity');
     $offline = 'Something went wrong There was a problem communicating with Google servers. Try again later.';
+    $wifi =
+        "Something went wrong You don't have a network connection. This could be a temporary problem. "
+        . 'Try again or connect to another Wi-Fi network.';
     $foreign = 'com.example.unrelated/com.google.android.gms.auth.uiflows.addaccount.AddAccountActivity';
     ensure(
         $editor !== null
@@ -104,9 +118,11 @@ if (PHP_SAPI === 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE
         && calendarOutcome($editor, $editor, 'No calendars') === 'no-calendars'
         && calendarOutcome($account, $account, 'Checking info') === 'account-required'
         && calendarOutcome($error, $error, 'You do not have a network connection.') === 'account-required'
+        && calendarOutcome($error, $error, "7:48 O $wifi") === 'account-unreachable'
         && calendarOutcome($error, $error, $offline) === 'account-unreachable',
         'Missing handler',
     );
+    $rejected = 0;
     foreach ([
         [$editor,           $account,          'Checking info'],
         [$editor,           $account,          'Surface Meeting'],
@@ -135,8 +151,18 @@ if (PHP_SAPI === 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE
         [$error,            $error,            "Checking info... $offline"],
         [$error,            $error,            "Surface Meeting $offline"],
         [$error,            $error,            "No calendars $offline"],
+        [$error,            $account,          $wifi],
+        [$account,          $account,          $wifi],
+        [$error,            $error,            "Checking info... $wifi"],
+        [$error,            $error,            "Pending $wifi"],
+        [$error,            $error,            "$offline $wifi"],
+        [$error,            $error,            "$wifi No connection"],
+        [$error,            $error,            str_replace('Something went wrong ', '', $wifi)],
+        [$error,            $error,            str_replace('another Wi-Fi network.', 'a different service.', $wifi)],
+        [$error,            $error,            "Something went wrong You don't have a network connection."],
     ] as $sample) {
         ensure(calendarOutcome(...$sample) === null, 'Accepted a transient or unrelated window');
+        ++$rejected;
     }
     $contact = contactWindow('mCurrentFocus=Window{6ad0 u0 com.google.android.contacts/.ContactsEditorliteActivity}');
     $details = 'Add to contacts First name Surface Last name Probe Phone 555-0100';
@@ -178,6 +204,7 @@ if (PHP_SAPI === 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE
         ['Agenda', $account, $account, 'June 2030'],
     ] as $sample) {
         ensure(!intentReady(...$sample), 'Accepted stale or unrelated contact or agenda');
+        ++$rejected;
     }
-    echo "PASS: calendar, account prompt and offline error, contact sheet and agenda, 44 rejected transitions\n";
+    echo "PASS: calendar, account prompt and offline error, contact sheet and agenda, $rejected rejected transitions\n";
 }

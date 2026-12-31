@@ -129,7 +129,8 @@ to the system handler. The observer matches the focused activity on both
 sides of each screenshot with its text. `account-required`,
 `account-unreachable` and `no-calendars` record unavailable states.
 `account-unreachable` requires the Google account setup error activity
-and the full server communication error. None confirms a saved event.
+and either the full server communication error or the full offline message
+ending in “Try again or connect to another Wi-Fi network.” None confirms a saved event.
 The test does not sign in. A separate local provider checks CalendarContract
 after cancellation (zero rows) and after saving (one `Surface Meeting`
 starting one hour after the request and lasting 30 minutes). Run
