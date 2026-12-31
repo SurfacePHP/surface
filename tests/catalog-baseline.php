@@ -13,7 +13,7 @@ $kit = realpath($argv[2]);
 $sdk = dirname($cli);
 $root = workspace('catalog-baseline');
 $index = readJson("$kit/catalog/catalog.json");
-ensure($index->sdk === '1.0.0-rc.6' && count((array) $index->packages) === 85, 'Wrong RC.6 input');
+ensure($index->sdk === '1.0.0-rc.7' && count((array) $index->packages) === 85, 'Wrong candidate input');
 $portable = require __DIR__ . '/../packages/portable.php';
 foreach (inTreePlugins() as $slug => $pin) {
     $name = "surfacephp/$slug";
@@ -30,8 +30,9 @@ chmod("$fixture/php.bin", 0700);
 // The bundled PHP may depend on libraries unavailable on the test host.
 ensure(is_dir("$sdk/lib") && symlink("$sdk/lib", "$fixture/lib"), 'Cannot share the SDK runtime libraries');
 $template = readJson("$sdk/templates/composer.json");
-ensure($template->provide->{'surfacephp/surface'} === '1.0.0-rc.6', 'Unexpected SDK template');
+ensure($template->provide->{'surfacephp/surface'} === '1.0.0-rc.7', 'Unexpected SDK template');
 $baselines = [
+    '1.0.0-rc.6' => 'e356f6522c1ac3e4d6cb8d5d2e85a5ef7145b5da1af886cd0dc1ab4e807251fa',
     '1.0.0-rc.5' => 'f61cac1ba27bd2d162ff7f7d28ab3a0ffba0878e9a335fc1e7cc4659c78c3aaf',
     '1.0.0-rc.4' => 'fb664be1bad25b9b2e061c74e079974075e50e70b8522bf8a81fb067d593143d',
     '1.0.0-rc.3' => 'eff5ec1cc1456f1380712f25a5fd6768b60a541380d1b35ce5cabe68e7d84113',
