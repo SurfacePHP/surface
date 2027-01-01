@@ -19,7 +19,7 @@
 
 ## Installation
 
-With the local 1.0.0-rc.1 SDK, run `surface plugin add photos` from the
+With the local 1.0.0 SDK, run `surface plugin add photos` from the
 project directory. With Composer:
 
 ```sh
@@ -61,7 +61,7 @@ When access is limited, offer `presentLimitedPicker()` only on a supporting
 system. Resubscribe with `nextChange()` after handling each change. Use `pick()`
 when a library or the embedded view is unavailable.
 
-**Migration to 1.0.0-rc.1:** rebuild the standalone host. Linux and Windows
+**Migration to 1.0.0:** rebuild the standalone host. Linux and Windows
 now validate selected JPEG, PNG, GIF and WebP images, respect `maxDimension`
 and re-encode JPEGs when `quality` is specified. Scaling preserves the aspect
 ratio and PNG transparency; scaling an animation yields a still JPEG. The

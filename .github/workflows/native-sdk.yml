@@ -468,6 +468,18 @@ jobs:
             # Refresh the group for -accel-check in this already running shell.
             sg kvm -c 'exec bash tests/setup-android-emulator.sh'
           fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: matrix.suite == 'desktop'
+        with:
+          ref: 1ca4312a69437faea96267d8e4ee6148bde33ff9
+          path: .surface/baseline
+          persist-credentials: false
+      - name: Rebuild the historical catalog for offline migration
+        if: matrix.suite == 'desktop'
+        working-directory: .surface/baseline
+        run: |
+          php -d date.timezone=UTC scripts/package-catalog.php "$RUNNER_TEMP/baseline/catalog" --dev-client tools/local-dev-client
+          echo "62f81f1c37ce347ebc5d8cf93dbe6062ce469048be50e2fe31b7492e2ddbc2e6  $RUNNER_TEMP/baseline/catalog/catalog.json" | sha256sum -c -
       - name: Test the installed SDK and launchers with only loopback networking
         run: bash tests/ci-installed.sh "${{ matrix.suite }}"
       - name: Verify the installed observations against their SDK and logs

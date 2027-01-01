@@ -19,7 +19,7 @@
 
 ## Installation
 
-Run `surface plugin add contacts` in a local 1.0.0-rc.1 project. With Composer:
+Run `surface plugin add contacts` in a local 1.0.0 project. With Composer:
 
 ```sh
 composer require surfacephp/contacts
@@ -55,7 +55,7 @@ Pass `waitForResult: true` to wait for the editor to return. `saved` means
 the editor returned `RESULT_OK`. `unconfirmed` covers cancellation and
 editors that do not report saves. Neither result requires reading the address book.
 
-In 1.0.0-rc.1 Android waits up to 240 seconds for the picker or editor
+In 1.0.0 Android waits up to 240 seconds for the picker or editor
 and 25 seconds for the selected contact provider. Invalid provider URIs,
 unreadable phone numbers and timeouts reject the request. A timeout cannot
 confirm whether an editor saved the contact; check before trying again.
@@ -80,7 +80,7 @@ using synthetic contacts.
 
 Linux, Windows and macOS: pick reads the first phone number from a user-selected UTF-8 vCard (1 MiB maximum). add opens a temporary vCard in the default handler. Saving is unconfirmed. Requires Zenity on Linux. Temporary exports may remain after early app exit.
 
-Migration to 1.0.0-rc.1: Linux cancellation returns `null` even if GTK writes
+Migration to 1.0.0: Linux cancellation returns `null` even if GTK writes
 diagnostics. Handle a missing dialog, five-minute timeout, invalid card or
 absent phone number in your error callback. The PHP signatures are unchanged.
 See `tests/linux-actions.php` in the SDK for a synthetic vCard round trip.

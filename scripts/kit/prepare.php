@@ -128,7 +128,7 @@ function rehearseKit(HostedBuild $build, object $origin, string $platform, strin
     $components = readJson(__DIR__ . '/../component-versions.json');
     ensure(!$expected && rcGuideLinks($entries) === $result->guideLinks && $pins->sdk === $version
         && rcExactMap($pins->source, (array) $build->source + ['run' => $build->pins->sdk])
-        && $pins->channel === ($build->integration ? 'integration' : 'prerelease')
+        && $pins->channel === ($build->integration ? 'integration' : ($version === '1.0.0' ? 'stable' : 'prerelease'))
         && array_keys((array) $pins->platforms) === [$platform]
         && rcExactMap($pins->platforms->$platform, ['sha256' => $result->sdk, 'url' => "surface-sdk-$platform.zip"])
         && $pins->catalogSha256 === $result->catalog && $pins->target === '1.0.0' && $pins->abi === 1

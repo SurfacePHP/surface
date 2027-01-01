@@ -58,7 +58,7 @@ Deferred Android jobs with optional notification. schedule replaces the same pos
 
 </details>
 
-## Migration to 1.0.0-rc.1
+## Migration to 1.0.0
 
 Keep the original IDs and call `drain()` once when returning to the
 foreground. Handle a rejected request and a `false` scheduling result.

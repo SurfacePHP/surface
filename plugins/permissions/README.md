@@ -71,7 +71,7 @@ Run the packaged app and request access from a foreground button. Only one
 prompt can be active. Denial resolves with `granted: false`; a timeout
 or missing purpose is reported through the error callback.
 
-## Migration to 1.0.0-rc.1
+## Migration to 1.0.0
 
 Keep the existing permission names. On Android, iOS and macOS a prompt expires after
 120 seconds and the client ignores its late result. Call `status()` again

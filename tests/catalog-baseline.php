@@ -13,7 +13,10 @@ $kit = realpath($argv[2]);
 $sdk = dirname($cli);
 $root = workspace('catalog-baseline');
 $index = readJson("$kit/catalog/catalog.json");
-ensure($index->sdk === '1.0.0-rc.7' && count((array) $index->packages) === 85, 'Wrong candidate input');
+ensure($index->sdk === '1.0.0' && count((array) $index->packages) === 85, 'Wrong release input');
+foreach ($index->packages as $package) {
+    ensure($package->version === '1.0.0', 'Expected a stable package');
+}
 $portable = require __DIR__ . '/../packages/portable.php';
 foreach (inTreePlugins() as $slug => $pin) {
     $name = "surfacephp/$slug";
@@ -30,8 +33,11 @@ chmod("$fixture/php.bin", 0700);
 // The bundled PHP may depend on libraries unavailable on the test host.
 ensure(is_dir("$sdk/lib") && symlink("$sdk/lib", "$fixture/lib"), 'Cannot share the SDK runtime libraries');
 $template = readJson("$sdk/templates/composer.json");
-ensure($template->provide->{'surfacephp/surface'} === '1.0.0-rc.7', 'Unexpected SDK template');
+ensure($template->provide->{'surfacephp/surface'} === '1.0.0', 'Unexpected SDK template');
+$history = getenv('RUNNER_TEMP') . '/baseline';
+$index = readJson("$history/catalog/catalog.json");
 $baselines = [
+    '1.0.0-rc.7' => '62f81f1c37ce347ebc5d8cf93dbe6062ce469048be50e2fe31b7492e2ddbc2e6',
     '1.0.0-rc.6' => 'e356f6522c1ac3e4d6cb8d5d2e85a5ef7145b5da1af886cd0dc1ab4e807251fa',
     '1.0.0-rc.5' => 'f61cac1ba27bd2d162ff7f7d28ab3a0ffba0878e9a335fc1e7cc4659c78c3aaf',
     '1.0.0-rc.4' => 'fb664be1bad25b9b2e061c74e079974075e50e70b8522bf8a81fb067d593143d',
@@ -54,7 +60,7 @@ foreach ($baselines as $version => $digest) {
     ensure(hash_file('sha256', "$work/catalog/catalog.json") === $digest, "Changed $version catalog");
     foreach ($index->packages as $name => $entry) {
         $file = 'catalog/packages/' . basename($name) . "-$entry->version.zip";
-        ensure(copy("$kit/$file", "$work/$file") && hash_file('sha256', "$work/$file") === $entry->sha256, $file);
+        ensure(copy("$history/$file", "$work/$file") && hash_file('sha256', "$work/$file") === $entry->sha256, $file);
     }
     file_put_contents("$fixture/catalog.sha256", $digest);
     file_put_contents("$fixture/sdk-version", $version);

@@ -1,6 +1,6 @@
 [package]
 name = "surface-android-libraries"
-version = "1.0.0-rc.7"
+version = "1.0.0"
 edition = "2024"
 publish = false
 

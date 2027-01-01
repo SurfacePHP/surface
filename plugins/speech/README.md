@@ -19,7 +19,7 @@
 
 ## Installation
 
-With the local 1.0.0-rc.1 kit run `surface plugin add speech` in your app.
+With the local 1.0.0 kit run `surface plugin add speech` in your app.
 For a Composer installation:
 
 ```sh
@@ -79,7 +79,7 @@ The callback receives a session ID. Read events with next until end. stop reques
 
 Asynchronous calls return a request ID. The callback receives the result and a nullable error string.
 Keep one pending `next()` per session. To retry after an error or abort,
-start another session. During migration to 1.0.0-rc.1 keep the existing PHP
+start another session. During migration to 1.0.0 keep the existing PHP
 signatures and handle a failed `recognize()` callback before using its ID.
 The SDK's `tests/linux-speech.php` exercises cancellation, retry and shutdown
 against inert helper programs without accessing a microphone.

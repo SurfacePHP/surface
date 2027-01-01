@@ -19,7 +19,7 @@
 
 ## Installation
 
-Run `surface plugin add qr-scanner` in a local 1.0.0-rc.1 project. With Composer
+Run `surface plugin add qr-scanner` in a local 1.0.0 project. With Composer
 use the command below.
 
 Android uses ZXing. The development iOS backend uses AVFoundation and
@@ -60,7 +60,7 @@ The plugin requests camera access on demand. Cancellation and leaving the
 foreground resolve to `null`; permission denial and camera errors reject.
 Decoding runs locally. Surface Go forwards only the result to the PHP worker.
 
-Rebuild Android clients with 1.0.0-rc.1 for the permission deadline
+Rebuild Android clients with 1.0.0 for the permission deadline
 (120 seconds) and scan deadline (150 seconds after opening). On timeout the
 scanner releases the camera and rejects the request. Ask the user before
 retrying. The SDK's `tests/android-qr.php` provides the synthetic camera image
@@ -87,7 +87,7 @@ java -cp "$out:$jar" dev.surfacephp.plugins.scanner.DecoderTest
 
 Linux, macOS and Windows: scan a PNG or JPEG selected through a file dialog. This uses local decoding, no webcam or network. Install Zenity on Linux. Cancellation returns null.
 
-Migration to 1.0.0-rc.1: keep the existing PHP call and handle a rejected
+Migration to 1.0.0: keep the existing PHP call and handle a rejected
 request for a failed dialog, missing code or invalid image. Desktop images
 are limited to 24 MiB and 6000 pixels per dimension. The Linux picker times
 out after five minutes and treats cancellation separately from GTK diagnostics.

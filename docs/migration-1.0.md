@@ -1,8 +1,13 @@
-# Migrating to the SurfacePHP 1.0 release candidate
+# Migrating to SurfacePHP 1.0.0
 
-Use a copy of your app and a new SDK directory first. The local channel
-contains prerelease packages. Keep the old SDK, its release folder and
+Use a copy of your app and a new SDK directory first. The stable catalog
+pins each plugin to 1.0.0. Keep the old SDK, its release folder and
 the previous app build until you have verified your data and rollback.
+
+For managed projects, preview changes with `surface plugin update --dry-run`
+before running `surface plugin update`. Keep a backup of the project and
+its lock file. `surface upgrade --rollback` restores the previous SDK
+and Studio; it does not revert project dependencies or user data.
 
 ## Rebuilding native desktop exports
 

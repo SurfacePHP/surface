@@ -88,7 +88,7 @@ Desktop capture returns a private PNG path. On Linux the interactive XDG Screens
 ## Migration
 
 The original protection and capture methods retain their signatures. This
-release requires SurfacePHP 1.0.0-rc.1 or later. Rebuild the host to register
+release requires SurfacePHP 1.0.0 or later. Rebuild the host to register
 the permission and activity cleanup callback. The window remains protected
 until each caller (`protect`, `SystemWindow::preventScreenshots` and
 `SystemWindow::privacyShield`) has released its own flag. Capture can be

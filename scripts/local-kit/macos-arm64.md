@@ -1,4 +1,4 @@
-# SurfacePHP for Apple Silicon · release candidate
+# SurfacePHP for Apple Silicon · 1.0.0
 
 Use a native Apple Silicon session on macOS 14 or later. Extract the whole
 kit, then keep it in a permanent directory for local updates, native libraries

@@ -3,7 +3,7 @@ run-name: ${{ github.ref_name == 'ci/v1-integration' && 'Integration tests' || '
 
 on:
   push:
-    branches: [ci/v1-integration, 'ci/rc/1.0.0-rc.*']
+    branches: [ci/v1-integration, 'ci/rc/1.0.0-rc.*', release/1.0.0]
 
 # No job in this workflow can publish a release, create tags or modify the source.
 permissions:
@@ -92,7 +92,9 @@ jobs:
           test "${#archives[@]}" -eq 85
           php scripts/source-policy.php "${archives[@]}"
           sha256sum candidate/catalog/catalog.json
-          if [[ "$GITHUB_REF_NAME" == ci/v1-integration ]]; then
+          if [[ "$GITHUB_REF_NAME" == release/1.0.0 ]]; then
+            echo "29474d453427030d4b4718bf3eddb3135d1e0c19439abc699741448e969831a8  candidate/catalog/catalog.json" | sha256sum -c -
+          elif [[ "$GITHUB_REF_NAME" == ci/v1-integration ]]; then
             echo "e356f6522c1ac3e4d6cb8d5d2e85a5ef7145b5da1af886cd0dc1ab4e807251fa  candidate/catalog/catalog.json" | sha256sum -c -
           fi
           php tests/desktop-reports.php candidate/catalog

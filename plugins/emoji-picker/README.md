@@ -49,7 +49,7 @@ The select handler receives the native selection payload. Set searchable to fals
 ## Platforms and migration
 
 On Linux, Android, Windows, macOS and iOS rebuild the native host with
-`emoji-picker`. Keep the same handlers in 1.0.0-rc.1. Read the selected
+`emoji-picker`. Keep the same handlers in 1.0.0. Read the selected
 string from `$selection['emoji']`; it can contain several Unicode code
 points. On cancellation leave the previous selection unchanged. Rendering
 depends on the system emoji font. If the view is missing, check the host's

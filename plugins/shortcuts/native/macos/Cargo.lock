@@ -152,7 +152,7 @@ dependencies = [
 
 [[package]]
 name = "surface-plugin-shortcuts-macos"
-version = "1.0.0-rc.2"
+version = "1.0.0"
 dependencies = [
  "serde_json",
  "tempfile",

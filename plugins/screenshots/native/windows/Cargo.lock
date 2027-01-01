@@ -226,7 +226,7 @@ checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
 
 [[package]]
 name = "surface-plugin-screenshots-windows"
-version = "1.0.0-rc.2"
+version = "1.0.0"
 dependencies = [
  "png",
  "serde_json",

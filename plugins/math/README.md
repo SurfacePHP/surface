@@ -47,7 +47,7 @@ Pass a TeX expression without delimiters. Math::markdown accepts mixed Markdown 
 ## Platforms and migration
 
 Use a native host with `math` on Linux, Android, Windows, macOS or iOS.
-Both methods keep their signatures in 1.0.0-rc.1. Use single-quoted PHP
+Both methods keep their signatures in 1.0.0. Use single-quoted PHP
 strings to preserve TeX backslashes and give equations room for fractions
 and superscripts. The renderer supports a subset of TeX; check unfamiliar
 commands before relying on their output. If the feature is absent, rebuild

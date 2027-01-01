@@ -7,7 +7,15 @@ require_once __DIR__ . '/source-policy.php';
 
 function validateCandidate(string $branch, object $pins, array $plugins): string
 {
-    ensure(preg_match('/^1\.0\.0-rc\.[1-9][0-9]?$/D', $pins->sdk) && $branch === "ci/rc/$pins->sdk", 'Expected exact RC branch');
+    if ($pins->sdk === '1.0.0') {
+        ensure($branch === 'release/1.0.0', 'Expected exact RC branch or stable release branch');
+        foreach (['studio', 'go', 'dev-client', 'plugin-skeleton'] as $component) {
+            ensure($pins->$component === $pins->sdk, "Non-stable component: $component");
+        }
+        ensure(array_unique(array_values((array) $pins->plugins)) === ['1.0.0'], 'Non-stable plugin');
+    } else {
+        ensure(preg_match('/^1\.0\.0-rc\.[1-9][0-9]?$/D', $pins->sdk) && $branch === "ci/rc/$pins->sdk", 'Expected exact RC branch');
+    }
     return validatePluginSelection($pins, $plugins);
 }
 

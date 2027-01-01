@@ -50,6 +50,10 @@ $receipt = fn($workflow = null, $jobs = null, $items = null) => rcMetadata(
 );
 ensure($receipt()->version === $pins->sdk, 'Incorrect RC version');
 $roots = array_keys((array) $pins->plugins);
+$mixed = rcChange($pins, ['go' => '1.0.0-rc.2']);
+rcRefuse(fn() => validateCandidate('release/1.0.0', $mixed, $roots), 'Non-stable component');
+$mixed = rcChange($pins, ['plugins' => rcChange($pins->plugins, ['camera' => '1.0.0-rc.2'])]);
+rcRefuse(fn() => validateCandidate('release/1.0.0', $mixed, $roots), 'Non-stable plugin');
 $integration = 'ci/v1-integration';
 $base = rcChange($pins, ['sdk' => '1.0.0-rc.6', 'studio' => '1.0.0-rc.6']);
 ensure(

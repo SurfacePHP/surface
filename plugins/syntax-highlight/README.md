@@ -47,7 +47,7 @@ The code is displayed as text, never executed. Unknown languages fall back to pl
 ## Platforms and migration
 
 On Linux, Android, Windows, macOS and iOS the native feature is `highlight`.
-Keep the same `code()` call for 1.0.0-rc.1. Supply the language explicitly.
+Keep the same `code()` call for 1.0.0. Supply the language explicitly.
 If a client lacks the feature, rebuild it before using the component.
 Use a new ID for a second snippet in the same tree. The SDK's
 `tests/android-features.php` verifies distinct token colors in a PHP

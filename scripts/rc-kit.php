@@ -16,7 +16,7 @@ const RC_KIT_CHECKS = [
 
 function rcIdentity(string $version, string $target): string
 {
-    ensure(isset(RC_TARGETS[$target]) && preg_match('/^1\.0\.0-rc\.[1-9][0-9]?$/D', $version), 'Expected an RC platform');
+    ensure(isset(RC_TARGETS[$target]) && preg_match('/^1\.0\.0(?:-rc\.[1-9][0-9]?)?$/D', $version), 'Expected a release platform');
     return "SurfacePHP-$version-$target";
 }
 
@@ -197,7 +197,7 @@ function rcKitStage(string $path, string $base, array $entries, RcStream $budget
 
 function rcKitArchive(string $output, string $base, array $entries, ?array $prepared = null, int $rate = 3, ?callable $hash = null): array
 {
-    ensure((bool) preg_match('/^SurfacePHP-1\.0\.0-rc\.[1-9][0-9]?-(linux-x64|windows-x64|macos-arm64)$/D', $base),
+    ensure((bool) preg_match('/^SurfacePHP-1\.0\.0(?:-rc\.[1-9][0-9]?)?-(linux-x64|windows-x64|macos-arm64)$/D', $base),
         'Invalid candidate archive name');
     ensure(!isset($entries['INTEGRATION-ONLY.txt']), 'Integration kits cannot be released');
     return writeVerifiedKit($output, $base, $entries, $prepared, $rate, $hash ?? rcKitHashes(...));
@@ -219,7 +219,7 @@ function integrationKitArchive(string $output, string $sha, string $target, arra
 
 function writeVerifiedKit(string $output, string $base, array $entries, ?array $prepared, int $rate, callable $hash): array
 {
-    ensure(preg_match('/^SurfacePHP-(?:1\.0\.0-rc\.[1-9][0-9]?|integration-[a-f0-9]{40})-(linux-x64|windows-x64|macos-arm64)$/D', $base)
+    ensure(preg_match('/^SurfacePHP-(?:1\.0\.0(?:-rc\.[1-9][0-9]?)?|integration-[a-f0-9]{40})-(linux-x64|windows-x64|macos-arm64)$/D', $base)
         && str_starts_with($base, 'SurfacePHP-integration-') === isset($entries['INTEGRATION-ONLY.txt']), 'Invalid kit channel');
     $budget = new RcStream($rate);
     $expected = $hash($entries, $budget);
@@ -343,7 +343,7 @@ function prepareVerifiedKit(string $snapshot, object $source, string $target, in
         $entries['INTEGRATION-ONLY.txt'] = new RcKitText("Test build $integration. Do not distribute or use for updates.\n");
     }
     $entries['versions.json'] = new RcKitText(testReportJson((array) $pins + [
-        'channel' => $integration === null ? 'prerelease' : 'integration',
+        'channel' => $integration === null ? ($version === '1.0.0' ? 'stable' : 'prerelease') : 'integration',
         'target' => '1.0.0', 'abi' => 1, 'studioBase' => trim(file_get_contents(__DIR__ . '/studio-revision')),
         'catalogSha256' => $tested['catalog'], 'source' => (array) $source + ['run' => $run],
         'platforms' => [$target => ['url' => "surface-sdk-$target.zip", 'sha256' => $tested['sdk']]],

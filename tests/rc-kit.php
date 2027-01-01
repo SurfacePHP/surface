@@ -38,7 +38,8 @@ foreach (['start-studio.sh' => 0100755, 'README.md' => 0100644] as $name => $mod
 }
 $zip->close();
 rcRefuse(fn() => rcKitArchive("$work/first", $base, $entries), 'fresh destination');
-foreach (['1.0.0', '1.0.0-rc.02', '1.0.0-rc.100', "1.0.0-rc.2\n", 'v1.0.0-rc.2', 'main'] as $bad) {
+ensure(rcIdentity('1.0.0', 'linux-x64') === 'SurfacePHP-1.0.0-linux-x64', 'Wrong stable name');
+foreach (['1.0.1', '1.0.0-rc.02', '1.0.0-rc.100', "1.0.0-rc.2\n", 'v1.0.0-rc.2', 'main'] as $bad) {
     rcRefuse(fn() => rcIdentity($bad, 'linux-x64'));
     rcRefuse(fn() => rcKitArchive($work, "SurfacePHP-$bad-linux-x64", $entries));
 }
@@ -151,7 +152,7 @@ $source = (object) [
     'sha' => str_repeat('1', 40),
     'tree' => str_repeat('2', 40),
     'version' => $version,
-    'branch' => "ci/rc/$version",
+    'branch' => $version === '1.0.0' ? 'release/1.0.0' : "ci/rc/$version",
 ];
 $entry = rcChange($source, ['job' => new stdClass(), 'artifact' => new stdClass()]);
 $integration = rcChange($source, ['branch' => 'ci/v1-integration', 'version' => "integration-$source->sha"]);

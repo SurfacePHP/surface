@@ -48,7 +48,7 @@ Use the `text` argument for initial content and the change callback for edits.
 ## Platforms and migration
 
 Linux, Android, Windows, macOS and iOS use the native `editor` feature.
-Keep a stable view ID on upgrade to 1.0.0-rc.1. After mounting, update the
+Keep a stable view ID on upgrade to 1.0.0. After mounting, update the
 buffer with `setValue()` and read it with `value()`. A ref callback accepts
 the result and a nullable error; handle that error if a view was removed.
 Save unsaved changes before leaving the screen. The SDK example

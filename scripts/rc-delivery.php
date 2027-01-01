@@ -243,7 +243,7 @@ function verifyPlatformBuild(string $folder, string $target, string $trustedCata
     $kit = "$folder/release";
     $pins = readJson(__DIR__ . '/component-versions.json');
     $version = $pins->sdk;
-    ensure(isset(RC_TARGETS[$target]) && preg_match('/^1\.0\.0-rc\.[1-9][0-9]?$/D', $version), 'Expected a candidate SDK');
+    ensure(isset(RC_TARGETS[$target]) && preg_match('/^1\.0\.0(?:-rc\.[1-9][0-9]?)?$/D', $version), 'Expected a candidate SDK');
     rcValidateCatalog($trustedCatalog, $pins);
     $catalog = rcReleaseFiles($trustedCatalog);
     $inventory = rcReleaseFiles($kit);

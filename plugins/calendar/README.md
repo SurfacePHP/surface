@@ -55,7 +55,7 @@ cancellation and calendar apps that do not report saves. `show` opens the date o
 
 </details>
 
-## Migration to 1.0.0-rc.1
+## Migration to 1.0.0
 
 Rebuild to use the Android editor deadline. With `waitForResult: true` a
 missing result rejects after 240 seconds. The user may still have saved the

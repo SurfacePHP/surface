@@ -1,9 +1,9 @@
-# SurfacePHP for Linux x64 · release candidate
+# SurfacePHP for Linux x64 · 1.0.0
 
 Extract the entire kit into a permanent directory. The installed SDK uses
 the files here for offline packages, native libraries and local updates.
 `versions.json` lists the exact SDK, Studio, plugin and source revisions.
-This is a development build. Use a separate workspace from a stable SDK.
+Use a separate workspace when migrating from an earlier SDK.
 
 [Release notes](docs/release-1.0.0.md) · [Migration](docs/migration-1.0.md) · [Compatibility](docs/compatibility.md)
 

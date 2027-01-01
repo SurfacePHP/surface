@@ -201,7 +201,7 @@ function testKitRehearsal(
         (array) $components
         + [
             'source' => (array) $source + ['run' => $pins->sdk],
-            'channel' => $integration ? 'integration' : 'prerelease',
+            'channel' => $integration ? 'integration' : ($version === '1.0.0' ? 'stable' : 'prerelease'),
             'target' => '1.0.0',
             'abi' => 1,
             'studioBase' => trim(file_get_contents(ROOT . '/scripts/studio-revision')),

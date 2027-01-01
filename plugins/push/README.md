@@ -19,7 +19,7 @@
 
 ## Installation
 
-For a local 1.0.0-rc.1 SDK run `surface plugin add push`. With Composer,
+For a local 1.0.0 SDK run `surface plugin add push`. With Composer,
 use the command below. Rebuild the application after installing the package.
 
 On Linux, Windows or macOS, configure an HTTPS ntfy host (e.g.
@@ -91,7 +91,7 @@ Asynchronous calls return a request ID. The callback receives the result and a n
 
 ## Migration
 
-The 1.0.0-rc.1 desktop host waits up to 10 seconds for the subscription's
+The 1.0.0 desktop host waits up to 10 seconds for the subscription's
 `open` event. A failed first registration now stops and reports an error;
 call `register()` again to retry. An established subscription reconnects
 automatically with `since` set to the last message ID. It suppresses the

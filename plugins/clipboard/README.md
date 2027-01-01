@@ -60,7 +60,7 @@ permissions. The Composer metadata enables native source packaging.
 
 ## Platforms and migration
 
-The 1.0.0-rc.1 API keeps `readText()` and `writeText()` asynchronous. Read
+The 1.0.0 API keeps `readText()` and `writeText()` asynchronous. Read
 from a focused window with a user gesture. An empty string is valid text;
 an absent text clip returns `null`. Handle an unavailable clipboard or a
 write failure through the error callback. Avoid embedded NUL characters.

@@ -1,13 +1,20 @@
 # SurfacePHP 1.0.0 release notes
 
 Check `versions.json` before installing. A kit marked `integration` is a
-disposable CI test identified by commit SHA. For a release candidate, start
+disposable CI test identified by commit SHA. For 1.0.0 Stable, start
 with `START-HERE.md` in the kit. Use a new SDK prefix and keep the kit at
 its original path.
 
+## Support for 1.x
+
+We plan to support the 1.x branch for twelve months from the 1.0.0 release.
+The first six months include new features, improvements, bug fixes and
+security updates. The next six months focus on maintenance, bug fixes
+and security patches.
+
 ## Changes since 0.6.1
 
-- The integration SDK uses [NSH 0.12.0](wiki/Native-API.md#moving-from-nsh-0111-to-0120).
+- The SDK uses [NSH 0.12.0](wiki/Native-API.md#moving-from-nsh-0111-to-0120).
   It includes upstream changes to text layout, virtual lists, GPU scheduling,
   interrupted animations and accessibility. Native release builds use full
   link-time optimization and optimize selected dependencies for size.
@@ -30,7 +37,7 @@ its original path.
   registers its functions before optimization. Local updates verify the
   replacement directory and preserve the previous SDK for rollback.
 
-## Changes in development
+## Other changes in 1.0.0
 
 - A slow preview reload can now recover pending startup calls such as
   `Platform.info` after the poll times out. Update the preview server and

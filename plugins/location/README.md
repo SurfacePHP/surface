@@ -19,7 +19,7 @@
 
 ## Installation
 
-With the offline 1.0.0-rc.1 SDK, run `surface plugin add location`. With Composer:
+With the offline 1.0.0 SDK, run `surface plugin add location`. With Composer:
 
 ```sh
 composer require surfacephp/location
@@ -60,7 +60,7 @@ app leaves the foreground. Permission denial or cancellation resolves to
 no background location permission, tracking service, or continuous updates.
 
 `Location::requestEnable()` opens Android's location settings when needed.
-It resolves to the service state when you return. In 1.0.0-rc.1 the settings
+It resolves to the service state when you return. In 1.0.0 the settings
 screen and permission dialog each have a 120-second deadline. A timeout or
 invalid fix rejects the request. `tests/android-actions.php` in the SDK checks
 denial, disabled services, opening settings and two synthetic foreground fixes.
@@ -83,7 +83,7 @@ failure before retrying.
 
 ## Migration
 
-Rebuild with the 1.0.0-rc.1 desktop library. Linux now resolves a cancelled
+Rebuild with the 1.0.0 desktop library. Linux now resolves a cancelled
 portal request to `false`, validates the coordinates and preserves fractional
 seconds as milliseconds. Each call has a separate session which is closed on
 success, error, timeout and normal exit. `tests/linux-portals.php` exercises

@@ -60,7 +60,7 @@ Foreground NFC text reader and writer. read returns the first UTF-8 or UTF-16 ND
 
 </details>
 
-## Migration to 1.0.0-rc.1
+## Migration to 1.0.0
 
 Rebuild Android and iOS clients. Android settings have a 120-second deadline. The 30-second
 scan deadline includes tag I/O. `cancel()` and leaving the foreground close

@@ -54,7 +54,7 @@ plugin through Composer's installed metadata.
 
 Android, Linux, Windows, macOS and iOS report the running client's platform.
 In a preview session that can differ from the PHP worker's platform. `info()`
-remains synchronous in 1.0.0-rc.1. Rebuild the app with the matching native
+remains synchronous in 1.0.0. Rebuild the app with the matching native
 library and CPU architecture. If loading fails, check `surface check .` and
 the packaged plugin list. Plain PHP has no native host. The SDK's
 `examples/device` uses the values in a visible window.

@@ -48,7 +48,7 @@ Returns a `Surface\NativeRequest` resolving to `connected` (active network capab
 
 ## Platforms and migration
 
-Keep the `status()` call when upgrading to 1.0.0-rc.1. Treat unknown values
+Keep the `status()` call when upgrading to 1.0.0. Treat unknown values
 as unknown: iOS and macOS report path connectivity and an `expensive` flag,
 with `internet`, `validated` and `metered` set to `null`. Earlier macOS
 builds inferred internet access from a default route. Use `connected`

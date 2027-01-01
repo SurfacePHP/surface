@@ -49,7 +49,7 @@ Use a document array for initial content. Read the current document with RichEdi
 ## Platforms and migration
 
 Linux, Android, Windows, macOS and iOS use the native `rich-editor` feature.
-Keep the view ID stable across updates in 1.0.0-rc.1. Treat `onChange` as
+Keep the view ID stable across updates in 1.0.0. Treat `onChange` as
 a revision notification. Call `document()` for the current structured
 content. Wait for `insertText()` to complete before reading the document;
 both callbacks take a result and an error. Handle an unavailable ref when

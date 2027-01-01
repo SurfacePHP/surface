@@ -55,7 +55,7 @@ There is no remote push, scheduled delivery, or background service.
 
 ## Platforms and migration
 
-Rebuild Android clients for the 1.0.0-rc.1 permission deadline of 120 seconds.
+Rebuild Android clients for the 1.0.0 permission deadline of 120 seconds.
 Handle a timeout via the error callback before issuing another request.
 On Linux install `notify-send` and run a desktop notification service in
 the user session. Windows uses toast notifications. macOS and iOS require

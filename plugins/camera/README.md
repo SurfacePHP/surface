@@ -19,7 +19,7 @@
 
 ## Installation
 
-Run `surface plugin add camera` in a local 1.0.0-rc.1 project. For a
+Run `surface plugin add camera` in a local 1.0.0 project. For a
 Composer installation:
 
 ```sh
@@ -66,7 +66,7 @@ valid image. Only one capture may be pending. Delete saved files when no longer 
 For gallery selection, use [Photos](https://github.com/SurfacePHP/photos). Video capture is unavailable.
 Pending requests do not survive app process death.
 
-In 1.0.0-rc.1 Android drops unfinished capture files on timeout (240 seconds)
+In 1.0.0 Android drops unfinished capture files on timeout (240 seconds)
 or host destruction. An expired result is ignored even after a new capture
 starts. Rebuild the preview client as well as the standalone app. The SDK's
 `tests/android-checks.php` verifies the returned JPEGs in a separate receiver.
@@ -106,7 +106,7 @@ request. Cancelling the sheet resolves to `false`. To run the simulated
 sheet and encoder checks, use `tests/apple-callbacks.php --target macos
 --package camera`.
 
-Migration to 1.0.0-rc.1: on Linux and Windows `false` means the user declined.
+Migration to 1.0.0: on Linux and Windows `false` means the user declined.
 Handle a rejected request for a missing helper, confirmation timeout, failed
 capture or invalid JPEG. The capture deadline is 20 seconds; the decoder
 accepts files up to 32 MiB and 8192 pixels per dimension. The SDK regression

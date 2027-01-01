@@ -47,7 +47,7 @@ Write output with Terminal::write after mounting. Connect onData to your own inp
 ## Platforms and migration
 
 Use a native host built with `terminal` on Linux, Android, Windows, macOS
-or iOS. In 1.0.0-rc.1 keep the same view ID and wait for the view to mount.
+or iOS. In 1.0.0 keep the same view ID and wait for the view to mount.
 The `onResize` payload reports `cols` and `rows`. `onData` supplies the
 input string in `data`. Echoing input is up to your application.
 `text()` includes blank rows and scrollback; `reset()` clears both.

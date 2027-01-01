@@ -108,7 +108,7 @@ dependencies = [
 
 [[package]]
 name = "surface-plugin-biometrics-linux"
-version = "1.0.0-rc.2"
+version = "1.0.0"
 dependencies = [
  "dbus",
  "serde_json",

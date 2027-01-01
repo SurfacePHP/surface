@@ -60,7 +60,7 @@ The public [tile service](https://operations.osmfoundation.org/policies/tiles/) 
 
 </details>
 
-## Migration to 1.0.0-rc.1
+## Migration to 1.0.0
 
 Keep using `show()` for external display and `open()` for the mobile map.
 Invalid coordinates, an empty search or an out-of-range zoom throw

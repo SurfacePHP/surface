@@ -19,7 +19,7 @@
 
 ## Installation
 
-From a local 1.0.0-rc.1 project run `surface plugin add text-to-speech`.
+From a local 1.0.0 project run `surface plugin add text-to-speech`.
 For Composer projects:
 
 ```sh
@@ -80,7 +80,7 @@ engine failure. `stop()` interrupts the current utterance and can be repeated.
 Desktop text is limited to 16 KiB, rate to 0.1–4, and a language tag to 47 ASCII
 letters, digits and hyphens. Invalid arguments leave active speech intact.
 
-Migration to 1.0.0-rc.1: rebuild the app with the new host to stop the engine
+Migration to 1.0.0: rebuild the app with the new host to stop the engine
 on normal exit. Call `stop()` when leaving a view or cancelling a task. On
 Linux the helper also exits if its parent dies. The SDK's `tests/linux-actions.php`
 checks interruption, replacement, error and retry with a silent test process.

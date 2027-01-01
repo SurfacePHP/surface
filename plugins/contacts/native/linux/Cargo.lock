@@ -181,7 +181,7 @@ dependencies = [
 
 [[package]]
 name = "surface-plugin-contacts-linux"
-version = "1.0.0-rc.2"
+version = "1.0.0"
 dependencies = [
  "libc",
  "open",

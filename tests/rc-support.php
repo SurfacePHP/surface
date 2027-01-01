@@ -24,7 +24,8 @@ function rcChange(object $item, array $changes): object
 function rcFixture(): array
 {
     $pins = readJson(ROOT . '/scripts/component-versions.json');
-    $source = (object) ['sha' => str_repeat('a', 40), 'tree' => str_repeat('b', 40), 'branch' => "ci/rc/$pins->sdk"];
+    $branch = $pins->sdk === '1.0.0' ? 'release/1.0.0' : "ci/rc/$pins->sdk";
+    $source = (object) ['sha' => str_repeat('a', 40), 'tree' => str_repeat('b', 40), 'branch' => $branch];
     $repo = (object) ['id' => RC_REPO_ID, 'full_name' => RC_REPO, 'private' => false];
     $run = (object) [
         'id' => 42,

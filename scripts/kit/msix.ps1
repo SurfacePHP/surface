@@ -1,7 +1,9 @@
 $ErrorActionPreference = 'Stop'
 if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:GITHUB_REPOSITORY -ne 'SurfacePHP/surface' -or
     $env:GITHUB_EVENT_NAME -ne 'workflow_dispatch' -or $env:RUNNER_OS -ne 'Windows' -or
-    ($env:GITHUB_REF -cne 'refs/heads/ci/v1-integration' -and $env:GITHUB_REF -cne "refs/heads/ci/rc/$env:KIT_VERSION") -or
+    ($env:GITHUB_REF -cne 'refs/heads/ci/v1-integration' -and
+        $env:GITHUB_REF -cne "refs/heads/ci/rc/$env:KIT_VERSION" -and
+        !($env:GITHUB_REF -ceq 'refs/heads/release/1.0.0' -and $env:KIT_VERSION -ceq '1.0.0')) -or
     $env:KIT_NAME -cnotlike 'SurfacePHP-*-windows-x64' -or
     $env:GH_TOKEN -or $env:GITHUB_TOKEN) { throw 'Requires the disposable verifier runner' }
 $out = Join-Path $env:RUNNER_TEMP 'rehearsal'

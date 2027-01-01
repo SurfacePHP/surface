@@ -90,7 +90,7 @@ or shutdown. On iOS, entering the background cancels an open picker. Apple
 accepts recognized MIME types and the `*/*`, `image/*`, `audio/*`, `video/*`
 and `text/*` wildcards.
 Keep `pick()` for the original single-document shape. Rebuild the host for
-multiple selection and desktop/iOS streaming in 1.0.0-rc.1. Always collect
+multiple selection and desktop/iOS streaming in 1.0.0. Always collect
 the `NativeRequest` asynchronously. No storage-wide permission is required.
 
 On Android, iOS and macOS, wait for each operation before starting another. The picker

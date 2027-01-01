@@ -3,7 +3,8 @@ set -euo pipefail
 [[ "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_REPOSITORY" == SurfacePHP/surface &&
    "$GITHUB_EVENT_NAME" == workflow_dispatch && "$(uname -sm)" == "Darwin arm64" && "$UID" != 0 &&
    "$KIT_NAME" == SurfacePHP-*-macos-arm64 && -z "${GH_TOKEN:-}${GITHUB_TOKEN:-}" ]]
-[[ "$GITHUB_REF" == refs/heads/ci/v1-integration || "$GITHUB_REF" == "refs/heads/ci/rc/$KIT_VERSION" ]]
+[[ "$GITHUB_REF" == refs/heads/ci/v1-integration || "$GITHUB_REF" == "refs/heads/ci/rc/$KIT_VERSION" ||
+   ( "$GITHUB_REF" == refs/heads/release/1.0.0 && "$KIT_VERSION" == 1.0.0 ) ]]
 out="$RUNNER_TEMP/rehearsal"
 kit="$out/clean/$KIT_NAME"
 sdk="$out/sdk"

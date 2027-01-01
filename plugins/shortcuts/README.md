@@ -69,7 +69,7 @@ link or macOS `.command` under `~/Applications`. Use a unique `SURFACE_APP_ID`.
 IDs use up to 64 ASCII letters, digits, `_` or `-`. `take()` reads the
 process launch once. Desktop `pin()` returns `false`.
 
-## Migration to 1.0.0-rc.1
+## Migration to 1.0.0
 
 Keep IDs stable and recreate desktop launchers after moving an application.
 Blank identifiers or labels fail in PHP. Handle missing launcher support,

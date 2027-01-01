@@ -89,7 +89,7 @@ jobs:
         id: go
         # Acceptance needs both APKs built from this checkout, including
         # native code. PHP-only repacking is for development runs.
-        if: inputs.surface_go && github.ref != 'refs/heads/ci/v1-integration' && !startsWith(github.ref, 'refs/heads/ci/rc/')
+        if: inputs.surface_go && github.ref != 'refs/heads/ci/v1-integration' && github.ref != 'refs/heads/release/1.0.0' && !startsWith(github.ref, 'refs/heads/ci/rc/')
         with:
           platform: android
       - uses: ./.github/actions/native-cache
@@ -131,7 +131,7 @@ jobs:
         if: inputs.candidate
         run: php tests/android-host.php dist/surface-android.apk dist/mobile/android --build-outputs --report dist/host.json
       - name: Measure the embedded PHP footprint against the pinned RC.5 counter
-        if: inputs.candidate && (github.ref == 'refs/heads/ci/v1-integration' || startsWith(github.ref, 'refs/heads/ci/rc/1.0.0-rc.'))
+        if: inputs.candidate && (github.ref == 'refs/heads/ci/v1-integration' || github.ref == 'refs/heads/release/1.0.0' || startsWith(github.ref, 'refs/heads/ci/rc/1.0.0-rc.'))
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

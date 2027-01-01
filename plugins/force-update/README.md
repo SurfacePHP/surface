@@ -19,7 +19,7 @@
 
 ## Installation
 
-With the local 1.0.0-rc.1 kit, run `surface plugin add force-update` in
+With the local 1.0.0 kit, run `surface plugin add force-update` in
 the app directory. With Composer:
 
 ```sh
@@ -68,7 +68,7 @@ Minimum Android build check and Play Store handoff. Supply your trusted minimum 
 
 ## Desktop support
 
-On Linux, Windows and macOS the local 1.0.0-rc.1 CLI writes the app's build
+On Linux, Windows and macOS the local 1.0.0 CLI writes the app's build
 number and public download page next to the selected library. Configure the
 environment when building or running the app from the CLI. Example on Linux:
 

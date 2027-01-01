@@ -1,7 +1,7 @@
 # surfacephp/cache
 
 Cache small, disposable byte strings in `Surface\Storage`. Install from a
-Composer path repository. Requires PHP 8.4+ and `surfacephp/surface` (1.0.0-rc.2
+Composer path repository. Requires PHP 8.4+ and `surfacephp/surface` (1.0.0
 through 1.x). No native build or additional packages are needed.
 
 ```php

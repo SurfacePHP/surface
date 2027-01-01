@@ -1,10 +1,10 @@
-# SurfacePHP for Windows x64 · release candidate
+# SurfacePHP for Windows x64 · 1.0.0
 
 Extract the whole ZIP first. Keep this directory in its permanent location:
 the installation records its path for local packages and updates. The SDK,
 PHP runtime, Studio, 84 plugin packages, Dev Client and 23 companion DLLs are
 included. `versions.json` records the source revision and version pins.
-This development build has no production Authenticode signature.
+This build has no production Authenticode signature.
 
 [Release notes](docs/release-1.0.0.md) · [Migration](docs/migration-1.0.md) · [Compatibility](docs/compatibility.md)
 

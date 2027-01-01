@@ -51,7 +51,7 @@ Rows are JSON objects. Use numeric measures. Charts::plot accepts custom NSH plo
 ## Platforms and migration
 
 On Linux, Android, Windows, macOS and iOS use a native host built with
-`charts`. No network or data-provider permission is needed. For 1.0.0-rc.1,
+`charts`. No network or data-provider permission is needed. For 1.0.0,
 keep `bar()` and `line()` calls and pass `plot()` a list of mark components.
 An associative outer array or a list used as a row throws
 `InvalidArgumentException`. Supply a nonzero height and matching column keys.

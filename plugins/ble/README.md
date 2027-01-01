@@ -73,7 +73,7 @@ late Android callbacks from completing a later request.
 
 </details>
 
-## Migration to 1.0.0-rc.1
+## Migration to 1.0.0
 
 Rebuild the app or preview client. Permission and enable prompts on Android
 now reject after 120 seconds. Handle denial (`false`) separately from an
